@@ -1,0 +1,40 @@
+[package]
+name = "fluorite_core"
+version = "0.1.0"
+edition = "2021"
+autotests = false
+
+[lib]
+name = "fluorite_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Vulkan support (using ash for low‑level API)
+ash = "0.38"
+# Math types for vectors, matrices
+glam = { version = "0.24", features = ["serde"] }
+# Lazy static singletons
+once_cell = "1.19"
+# Serialization (future use)
+serde = { version = "1.0", features = ["derive"] }
+# Zero-copy memory layouts
+bytemuck = { version = "1.16", features = ["derive"] }
+# Lock-free work-stealing deque
+crossbeam-deque = "0.8"
+# glTF 2.0 3D mesh loading
+gltf = "1.4"
+winit = "0.29"
+
+[[bin]]
+name = "fluorite_cli"
+path = "src/main.rs"
+
+[[test]]
+name = "subsystems_tests"
+path = "tests/subsystems_tests.rs"
+
+[[test]]
+name = "adversarial_m2_tests"
+path = "tests/adversarial_m2_tests.rs"
+
+
