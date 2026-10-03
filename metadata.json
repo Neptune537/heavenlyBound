@@ -1,0 +1,6 @@
+{
+  "name": "Command & Conquer: Fluoridian Core",
+  "description": "Tactical RTS and First-Person Visor Combat simulation featuring C&C Generals Skirmish, 3D Cockpit Combat, and Strategic Base Command.",
+  "permissions": [],
+  "capabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

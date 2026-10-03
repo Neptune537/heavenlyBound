@@ -1,0 +1,514 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { CncGameStateEngine } from '../services/gameState';
+import { CNC_BUILDINGS, CNC_UNITS } from '../services/cncDatabase';
+import { BuildingDefinition, UnitDefinition, GeneralPower } from '../types/game';
+import { 
+  Shield, 
+  Zap, 
+  Crosshair, 
+  DollarSign, 
+  Hammer, 
+  Award, 
+  Wrench, 
+  Trash2, 
+  Radio, 
+  Plane, 
+  Bomb, 
+  Car, 
+  Flame, 
+  Package, 
+  Skull,
+  Bot
+} from 'lucide-react';
+import { soundManager } from '../services/sound';
+
+interface CncCommandBarProps {
+  engine: CncGameStateEngine;
+  onRefresh: () => void;
+}
+
+type CommandTab = 'buildings' | 'vehicles' | 'powers';
+
+export const CncCommandBar: React.FC<CncCommandBarProps> = ({ engine, onRefresh }) => {
+  const [activeTab, setActiveTab] = useState<CommandTab>('buildings');
+  const [radarAngle, setRadarAngle] = useState(0);
+  const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Radar sweep animation
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRadarAngle(prev => (prev + 0.05) % (Math.PI * 2));
+    }, 40);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Minimap rendering
+  useEffect(() => {
+    const canvas = minimapCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const mapWorldWidth = 1600;
+    const mapWorldHeight = 1000;
+
+    // Background
+    ctx.fillStyle = '#060B12';
+    ctx.fillRect(0, 0, w, h);
+
+    // Grid lines
+    ctx.strokeStyle = '#0F1A2A';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 25) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 0; y < h; y += 25) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Resource spots
+    ctx.fillStyle = '#00E5FF';
+    for (const spot of engine.metalSpots) {
+      const mx = (spot.x / mapWorldWidth) * w;
+      const my = (spot.y / mapWorldHeight) * h;
+      ctx.beginPath();
+      ctx.arc(mx, my, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Buildings
+    for (const b of engine.buildings) {
+      const bx = (b.x / mapWorldWidth) * w;
+      const by = (b.y / mapWorldHeight) * h;
+      ctx.fillStyle = b.isEnemy ? '#EF4444' : '#3B82F6';
+      ctx.fillRect(bx - 3, by - 3, 6, 6);
+    }
+
+    // Units
+    for (const u of engine.units) {
+      const ux = (u.x / mapWorldWidth) * w;
+      const uy = (u.y / mapWorldHeight) * h;
+      ctx.fillStyle = u.isEnemy ? '#F87171' : u.isSelected ? '#00FF9D' : '#60A5FA';
+      ctx.beginPath();
+      ctx.arc(ux, uy, u.isSelected ? 2.5 : 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Radar sweep line
+    ctx.strokeStyle = 'rgba(0, 255, 157, 0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, h / 2);
+    ctx.lineTo(w / 2 + Math.cos(radarAngle) * (w / 1.5), h / 2 + Math.sin(radarAngle) * (h / 1.5));
+    ctx.stroke();
+  }, [engine.buildings, engine.metalSpots, engine.units, radarAngle]);
+
+  // Selected Unit or Building for Inspector
+  const selectedUnit = engine.units.find(u => u.isSelected && !u.isEnemy);
+  const selectedBuilding = engine.buildings.find(b => b.isSelected && !b.isEnemy);
+
+  // Available Buildings for player faction
+  const factionBuildings = CNC_BUILDINGS.filter(b => b.faction === engine.playerFaction);
+  // Available Units for player faction
+  const factionUnits = CNC_UNITS.filter(u => u.faction === engine.playerFaction);
+
+  const getBuildingIcon = (iconName: string) => {
+    switch (iconName) {
+      case 'Shield': return <Shield className="w-4 h-4 text-cyan-400" />;
+      case 'Zap': return <Zap className="w-4 h-4 text-amber-400" />;
+      case 'Hammer': return <Hammer className="w-4 h-4 text-emerald-400" />;
+      case 'Crosshair': return <Crosshair className="w-4 h-4 text-red-400" />;
+      case 'Package': return <Package className="w-4 h-4 text-yellow-400" />;
+      case 'Radio': return <Radio className="w-4 h-4 text-cyan-400" />;
+      case 'Skull': return <Skull className="w-4 h-4 text-orange-400" />;
+      default: return <Hammer className="w-4 h-4 text-cyan-400" />;
+    }
+  };
+
+  const getPowerIcon = (iconName: string) => {
+    switch (iconName) {
+      case 'Plane': return <Plane className="w-4 h-4 text-cyan-300" />;
+      case 'Bomb': return <Bomb className="w-4 h-4 text-amber-300" />;
+      case 'Radio': return <Radio className="w-4 h-4 text-red-400" />;
+      case 'Wrench': return <Wrench className="w-4 h-4 text-emerald-400" />;
+      default: return <Award className="w-4 h-4 text-cyan-300" />;
+    }
+  };
+
+  return (
+    <div className="w-full bg-[#0D1219] border-t-2 border-[#384A5C] text-gray-200 select-none shadow-2xl flex flex-col font-mono">
+      {/* 1. Top Ribbon: Faction, Credits, Power Grid, Generals Rank */}
+      <div className="h-9 px-4 bg-[#090D14] border-b border-[#1E293B] flex items-center justify-between text-xs">
+        {/* Faction Badge */}
+        <div className="flex items-center space-x-2">
+          <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
+          <span className="font-black tracking-widest text-cyan-300 uppercase">
+            FACTION: {engine.playerFaction}
+          </span>
+        </div>
+
+        {/* Credits */}
+        <div className="flex items-center space-x-1.5 bg-[#131C29] px-3 py-1 rounded border border-cyan-500/30">
+          <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="text-gray-400">CREDITS:</span>
+          <span className="font-bold text-emerald-400 text-sm">
+            ${Math.round(engine.credits).toLocaleString()}
+          </span>
+        </div>
+
+        {/* Power Grid */}
+        <div className="flex items-center space-x-2 bg-[#131C29] px-3 py-1 rounded border border-[#1E293B]">
+          <Zap className="w-3.5 h-3.5 text-amber-400" />
+          <span className="text-gray-400">POWER:</span>
+          <span className={`font-bold ${engine.hasLowPower ? 'text-red-400 animate-pulse' : 'text-amber-400'}`}>
+            {engine.powerConsumed} / {engine.powerProduced} GW
+          </span>
+          {engine.hasLowPower && (
+            <span className="bg-red-950 text-red-300 text-[10px] px-1.5 py-0.2 rounded font-bold border border-red-500">
+              LOW POWER
+            </span>
+          )}
+        </div>
+
+        {/* Generals Rank */}
+        <div className="flex items-center space-x-2">
+          <Award className="w-4 h-4 text-amber-400" />
+          <span className="text-gray-400">RANK: 3-STAR GENERAL</span>
+          <span className="text-amber-300 font-bold">({engine.generalsXp} XP)</span>
+        </div>
+      </div>
+
+      {/* 2. Bottom Main Command Console */}
+      <div className="h-44 px-3 py-2 flex items-stretch space-x-3 bg-gradient-to-b from-[#111722] to-[#0A0E17]">
+        {/* Left: Minimap / Radar */}
+        <div className="w-48 bg-[#070B10] border border-cyan-500/40 rounded p-1 flex flex-col items-center justify-between shrink-0 shadow-inner">
+          <canvas
+            ref={minimapCanvasRef}
+            width={180}
+            height={110}
+            className="w-full h-28 rounded bg-black/60 block border border-cyan-900/50"
+          />
+          <div className="w-full flex items-center justify-between px-1 text-[10px] text-cyan-400/80">
+            <span>SECTOR 07</span>
+            <span className="text-emerald-400 font-bold">RADAR ONLINE</span>
+          </div>
+        </div>
+
+        {/* Middle: Selection Inspector */}
+        <div className="w-72 bg-[#090E16] border border-[#1F2C3F] rounded p-2.5 flex flex-col justify-between shrink-0">
+          {selectedUnit ? (
+            <div className="h-full flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between border-b border-[#1E293B] pb-1 mb-2">
+                  <span className="font-bold text-cyan-300 text-xs flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 text-cyan-400" />
+                    {selectedUnit.name.toUpperCase()}
+                  </span>
+                  <span className="text-[10px] bg-cyan-950 text-cyan-300 px-1.5 py-0.5 rounded border border-cyan-700">
+                    LVL {Math.min(3, 1 + Math.floor(selectedUnit.kills / 3))}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 text-xs text-gray-300">
+                  <div className="flex justify-between text-[11px]">
+                    <span>HULL HEALTH:</span>
+                    <span className="font-bold text-emerald-400">
+                      {Math.round(selectedUnit.health)} / {selectedUnit.maxHealth}
+                    </span>
+                  </div>
+                  <div className="w-full bg-gray-800 h-1.5 rounded overflow-hidden">
+                    <div
+                      className="bg-emerald-500 h-full"
+                      style={{ width: `${(selectedUnit.health / selectedUnit.maxHealth) * 100}%` }}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-[10px] text-gray-400">
+                    <div>DAMAGE: <span className="text-gray-200 font-bold">{selectedUnit.damage}</span></div>
+                    <div>RANGE: <span className="text-gray-200 font-bold">{selectedUnit.range}m</span></div>
+                    <div>SPEED: <span className="text-gray-200 font-bold">{selectedUnit.speed}</span></div>
+                    <div>KILLS: <span className="text-amber-300 font-bold">{selectedUnit.kills}</span></div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Stance Buttons */}
+              <div className="flex space-x-1.5 pt-1">
+                <button
+                  onClick={() => {
+                    selectedUnit.targetX = null;
+                    selectedUnit.targetY = null;
+                    selectedUnit.targetUnitId = null;
+                    selectedUnit.targetBuildingId = null;
+                    soundManager.playOrder();
+                    onRefresh();
+                  }}
+                  className="flex-1 bg-[#1A2636] hover:bg-[#25374E] text-gray-200 py-1 rounded text-[10px] font-bold border border-gray-600 transition-colors cursor-pointer"
+                >
+                  HALT (S)
+                </button>
+                <button
+                  onClick={() => {
+                    soundManager.playOrder();
+                    engine.log(`[STANCE] ${selectedUnit.name} set to AGGRESSIVE HUNT.`);
+                    onRefresh();
+                  }}
+                  className="flex-1 bg-[#1A2636] hover:bg-[#25374E] text-cyan-300 py-1 rounded text-[10px] font-bold border border-cyan-800 transition-colors cursor-pointer"
+                >
+                  GUARD
+                </button>
+              </div>
+            </div>
+          ) : selectedBuilding ? (
+            <div className="h-full flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between border-b border-[#1E293B] pb-1 mb-2">
+                  <span className="font-bold text-cyan-300 text-xs">
+                    {selectedBuilding.name.toUpperCase()}
+                  </span>
+                  <span className="text-[10px] text-gray-400">STRUCTURE</span>
+                </div>
+
+                <div className="space-y-1.5 text-xs text-gray-300">
+                  <div className="flex justify-between text-[11px]">
+                    <span>STRUCTURE INTEGRITY:</span>
+                    <span className="font-bold text-emerald-400">
+                      {Math.round(selectedBuilding.health)} / {selectedBuilding.maxHealth}
+                    </span>
+                  </div>
+                  <div className="w-full bg-gray-800 h-1.5 rounded overflow-hidden">
+                    <div
+                      className="bg-emerald-500 h-full"
+                      style={{ width: `${(selectedBuilding.health / selectedBuilding.maxHealth) * 100}%` }}
+                    />
+                  </div>
+
+                  {selectedBuilding.productionQueue.length > 0 && (
+                    <div className="pt-1">
+                      <div className="flex justify-between text-[10px] text-amber-300 mb-0.5">
+                        <span>CONSTRUCTING UNIT...</span>
+                        <span>
+                          {Math.round(
+                            (selectedBuilding.productionQueue[0].progress /
+                              selectedBuilding.productionQueue[0].duration) *
+                              100
+                          )}%
+                        </span>
+                      </div>
+                      <div className="w-full bg-gray-800 h-1 rounded overflow-hidden">
+                        <div
+                          className="bg-amber-400 h-full transition-all"
+                          style={{
+                            width: `${
+                              (selectedBuilding.productionQueue[0].progress /
+                                selectedBuilding.productionQueue[0].duration) *
+                              100
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Repair & Sell Buttons */}
+              <div className="flex space-x-2 pt-1">
+                <button
+                  onClick={() => {
+                    if (engine.credits >= 100 && selectedBuilding.health < selectedBuilding.maxHealth) {
+                      engine.credits -= 100;
+                      selectedBuilding.health = Math.min(selectedBuilding.maxHealth, selectedBuilding.health + 200);
+                      soundManager.playSelect();
+                      engine.log(`[REPAIR] Engineers dispatched to ${selectedBuilding.name}.`);
+                      onRefresh();
+                    }
+                  }}
+                  className="flex-1 bg-[#132A1C] hover:bg-[#1C3E2A] text-emerald-300 py-1 rounded text-[10px] font-bold border border-emerald-700 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Wrench className="w-3 h-3" />
+                  REPAIR ($100)
+                </button>
+                <button
+                  onClick={() => {
+                    const refund = Math.round(selectedBuilding.maxHealth * 0.4);
+                    engine.credits += refund;
+                    engine.buildings = engine.buildings.filter(b => b.id !== selectedBuilding.id);
+                    soundManager.playSelect();
+                    engine.log(`[DECOMMISSION] ${selectedBuilding.name} sold for +$${refund}.`);
+                    onRefresh();
+                  }}
+                  className="flex-1 bg-[#3A1414] hover:bg-[#521C1C] text-red-300 py-1 rounded text-[10px] font-bold border border-red-700 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  SELL
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="h-full flex flex-col justify-center items-center text-center text-gray-500">
+              <Crosshair className="w-8 h-8 mb-2 text-gray-600 opacity-60" />
+              <div className="text-xs text-gray-400 font-bold">TACTICAL SENSOR IDLE</div>
+              <div className="text-[10px] text-gray-500 mt-1">Select a unit or building on the field</div>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Build Tabs & Command Action Buttons */}
+        <div className="flex-1 bg-[#090E16] border border-[#1F2C3F] rounded p-2 flex flex-col">
+          {/* Tab Selector */}
+          <div className="flex space-x-2 border-b border-[#1E293B] pb-1.5 mb-2">
+            <button
+              onClick={() => setActiveTab('buildings')}
+              className={`px-3 py-1 rounded text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                activeTab === 'buildings'
+                  ? 'bg-cyan-500 text-black shadow-md shadow-cyan-900/40'
+                  : 'bg-[#151D28] text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              <Hammer className="w-3.5 h-3.5" />
+              BUILDINGS
+            </button>
+
+            <button
+              onClick={() => setActiveTab('vehicles')}
+              className={`px-3 py-1 rounded text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                activeTab === 'vehicles'
+                  ? 'bg-cyan-500 text-black shadow-md shadow-cyan-900/40'
+                  : 'bg-[#151D28] text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              <Car className="w-3.5 h-3.5" />
+              VEHICLES
+            </button>
+
+            <button
+              onClick={() => setActiveTab('powers')}
+              className={`px-3 py-1 rounded text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                activeTab === 'powers'
+                  ? 'bg-amber-500 text-black shadow-md shadow-amber-900/40'
+                  : 'bg-[#151D28] text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5" />
+              GENERALS POWERS
+            </button>
+          </div>
+
+          {/* Action Grid */}
+          <div className="flex-1 overflow-x-auto overflow-y-hidden">
+            <div className="flex space-x-2.5 h-full items-center">
+              {activeTab === 'buildings' &&
+                factionBuildings.map(bldg => {
+                  const canAfford = engine.credits >= bldg.cost;
+                  return (
+                    <button
+                      key={bldg.id}
+                      disabled={!canAfford}
+                      onClick={() => {
+                        engine.startPlacement(bldg);
+                        onRefresh();
+                      }}
+                      className={`h-24 w-28 p-2 rounded border flex flex-col justify-between text-left transition-all shrink-0 cursor-pointer ${
+                        canAfford
+                          ? 'bg-[#131C29] hover:bg-[#1A2638] border-cyan-500/40 hover:border-cyan-400'
+                          : 'bg-[#0E131A] border-gray-800 opacity-50 cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        {getBuildingIcon(bldg.iconName)}
+                        <span className="text-[11px] font-bold text-emerald-400">
+                          ${bldg.cost}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-bold text-gray-200 leading-tight">
+                        {bldg.displayName}
+                      </div>
+                      <div className="text-[9px] text-gray-400 truncate">
+                        {bldg.powerProduced > 0 ? `+${bldg.powerProduced} PWR` : bldg.isSuperweapon ? 'SUPERWEAPON' : 'TACTICAL'}
+                      </div>
+                    </button>
+                  );
+                })}
+
+              {activeTab === 'vehicles' &&
+                factionUnits.map(unit => {
+                  const canAfford = engine.credits >= unit.cost;
+                  return (
+                    <button
+                      key={unit.id}
+                      disabled={!canAfford}
+                      onClick={() => {
+                        engine.queueProduction(unit.id);
+                        onRefresh();
+                      }}
+                      className={`h-24 w-28 p-2 rounded border flex flex-col justify-between text-left transition-all shrink-0 cursor-pointer ${
+                        canAfford
+                          ? 'bg-[#131C29] hover:bg-[#1A2638] border-cyan-500/40 hover:border-cyan-400'
+                          : 'bg-[#0E131A] border-gray-800 opacity-50 cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <Car className="w-4 h-4 text-cyan-400" />
+                        <span className="text-[11px] font-bold text-emerald-400">
+                          ${unit.cost}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-bold text-gray-200 leading-tight">
+                        {unit.displayName}
+                      </div>
+                      <div className="text-[9px] text-gray-400 truncate">
+                        DMG: {unit.damage} | {unit.range}m
+                      </div>
+                    </button>
+                  );
+                })}
+
+              {activeTab === 'powers' &&
+                engine.generalPowers.map(power => {
+                  const onCooldown = power.currentCooldown > 0;
+                  return (
+                    <button
+                      key={power.id}
+                      disabled={onCooldown}
+                      onClick={() => {
+                        engine.pendingGeneralPower = power;
+                        engine.log(`[TARGET ACQUISITION] Select strike coordinates for ${power.name}.`);
+                        onRefresh();
+                      }}
+                      className={`h-24 w-32 p-2 rounded border flex flex-col justify-between text-left transition-all shrink-0 cursor-pointer ${
+                        !onCooldown
+                          ? 'bg-[#221708] hover:bg-[#33220A] border-amber-500/60 hover:border-amber-400'
+                          : 'bg-[#120F0B] border-gray-800 opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        {getPowerIcon(power.icon)}
+                        <span className="text-[10px] font-bold text-amber-400">
+                          {onCooldown ? `${Math.ceil(power.currentCooldown)}s` : 'READY'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-bold text-amber-200 leading-tight">
+                        {power.name}
+                      </div>
+                      <div className="text-[9px] text-amber-400/80 truncate">
+                        {onCooldown ? 'RECHARGING' : 'STRIKE TARGET'}
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
