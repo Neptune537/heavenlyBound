@@ -2,14 +2,14 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CncGameStateEngine } from './services/gameState';
 import { PerspectiveMode, CncFaction } from './types/game';
 import { TopResourceRibbon } from './components/TopResourceRibbon';
-import { CncBattlefield } from './components/CncBattlefield';
+import { CncGlobeBattlefield } from './components/CncGlobeBattlefield';
 import { CncCommandBar } from './components/CncCommandBar';
 import { FirstPersonCombatView } from './components/FirstPersonCombatView';
-import { TacticalDroneRts } from './components/TacticalDroneRts';
-import { FoundryDeck } from './components/FoundryDeck';
+import { BunkerInternalView } from './components/BunkerInternalView';
 import { CncMainMenu } from './components/CncMainMenu';
 import { TacticalCombatLog } from './components/TacticalCombatLog';
 import { NarrativeDeckPanel } from './components/NarrativeDeckPanel';
+import { CyanNetworkMonitor } from './components/CyanNetworkMonitor';
 
 export const App: React.FC = () => {
   // Game engine singleton
@@ -20,6 +20,8 @@ export const App: React.FC = () => {
   const [mode, setMode] = useState<PerspectiveMode>('cncGeneralsClassic');
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(true);
   const [tickCounter, setTickCounter] = useState<number>(0);
+  const [cameraTarget, setCameraTarget] = useState<{ x: number; y: number; id: number } | null>(null);
+  const [showCyanNetworkModal, setShowCyanNetworkModal] = useState<boolean>(false);
 
   // Weather & Atmosphere
   const [weatherState, setWeatherState] = useState<string>('Ion Mist & Acid Rain');
@@ -35,7 +37,19 @@ export const App: React.FC = () => {
     setTickCounter(prev => prev + 1);
   }, []);
 
-  // Main Simulation Loop (20-30 ticks per sec)
+  // Focus camera on player unit or commander
+  const focusOnPlayer = useCallback(() => {
+    const loc = engine.playerLocation;
+    if (loc) {
+      setCameraTarget({ x: loc.x, y: loc.y, id: Date.now() });
+    }
+  }, [engine]);
+
+  const handleJumpCamera = useCallback((x: number, y: number) => {
+    setCameraTarget({ x, y, id: Date.now() });
+  }, []);
+
+  // Main Simulation Loop (25-30 ticks per sec)
   useEffect(() => {
     let lastTime = performance.now();
     let frameCount = 0;
@@ -71,7 +85,6 @@ export const App: React.FC = () => {
   // Global hotkeys
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger hotkeys if typing in input
       if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'SELECT') {
         return;
       }
@@ -79,7 +92,7 @@ export const App: React.FC = () => {
       const key = e.key.toLowerCase();
       if (key === 'v') {
         setMode(prev => (prev === 'firstPersonVisor' ? 'cncGeneralsClassic' : 'firstPersonVisor'));
-        engine.log(`[PERSPECTIVE] Tether switched to: ${mode === 'firstPersonVisor' ? 'RTS' : '3D COCKPIT'}`);
+        engine.log(`[PERSPECTIVE] Tether switched to: ${mode === 'firstPersonVisor' ? 'GLOBE RTS' : '3D COCKPIT'}`);
         triggerRefresh();
       } else if (key === 'i') {
         setShowIntel(prev => !prev);
@@ -101,6 +114,7 @@ export const App: React.FC = () => {
     setHasActiveGame(true);
     setMode('cncGeneralsClassic');
     engine.log(`[COMMAND] New Skirmish initiated on map: ${map}. Player Faction: ${faction.toUpperCase()}.`);
+    focusOnPlayer();
     triggerRefresh();
   };
 
@@ -114,7 +128,6 @@ export const App: React.FC = () => {
     });
   };
 
-  // High contrast style class
   const contrastClass = highContrast ? 'contrast-125 saturate-150 brightness-110' : '';
 
   return (
@@ -130,6 +143,13 @@ export const App: React.FC = () => {
         <FirstPersonCombatView
           engine={engine}
           onExitToRts={() => setMode('cncGeneralsClassic')}
+          onEnterBunkerMode={() => setMode('bunkerInternalView')}
+          onStateChanged={triggerRefresh}
+        />
+      ) : mode === 'bunkerInternalView' ? (
+        <BunkerInternalView
+          engine={engine}
+          onExitBunker={() => setMode('cncGeneralsClassic')}
           onStateChanged={triggerRefresh}
         />
       ) : (
@@ -148,19 +168,18 @@ export const App: React.FC = () => {
             highContrast={highContrast}
             onToggleHighContrast={() => setHighContrast(prev => !prev)}
             onRefresh={triggerRefresh}
+            onFocusPlayer={focusOnPlayer}
+            onOpenCyanNetwork={() => setShowCyanNetworkModal(true)}
           />
 
-          {/* Main Battlefield View (Classic RTS or Drone RTS or Foundry) */}
+          {/* Main Battlefield View: 3D Fluoridian Planetary Globe Playing Field */}
           <div className="relative flex-1 w-full overflow-hidden">
-            {mode === 'cncGeneralsClassic' && (
-              <CncBattlefield engine={engine} onRefresh={triggerRefresh} />
-            )}
-            {mode === 'tacticalDroneRts' && (
-              <TacticalDroneRts engine={engine} onRefresh={triggerRefresh} />
-            )}
-            {mode === 'terminalCommandDeck' && (
-              <FoundryDeck engine={engine} onRefresh={triggerRefresh} />
-            )}
+            <CncGlobeBattlefield
+              engine={engine}
+              onRefresh={triggerRefresh}
+              cameraTarget={cameraTarget}
+              onEnterBunkerMode={() => setMode('bunkerInternalView')}
+            />
 
             {/* Weather Overlay (Ion Precipitation Particles) */}
             {rainActive && (
@@ -183,12 +202,24 @@ export const App: React.FC = () => {
                 />
               </div>
             )}
+
+            {/* Cyan Network Global Monitor Modal */}
+            {showCyanNetworkModal && (
+              <CyanNetworkMonitor
+                engine={engine}
+                onClose={() => setShowCyanNetworkModal(false)}
+                onRefresh={triggerRefresh}
+              />
+            )}
           </div>
 
-          {/* Authentic Command & Conquer Generals Command Bar */}
-          {mode === 'cncGeneralsClassic' && (
-            <CncCommandBar engine={engine} onRefresh={triggerRefresh} />
-          )}
+          {/* Authentic Command & Conquer Generals Command Bar with 3D Holographic Globe Radar */}
+          <CncCommandBar
+            engine={engine}
+            onRefresh={triggerRefresh}
+            onJumpCamera={handleJumpCamera}
+            onEnterBunkerMode={() => setMode('bunkerInternalView')}
+          />
         </div>
       )}
     </div>

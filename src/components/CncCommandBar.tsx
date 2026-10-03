@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { CncGameStateEngine } from '../services/gameState';
 import { CNC_BUILDINGS, CNC_UNITS } from '../services/cncDatabase';
+import { HolographicRadarGlobe } from './HolographicRadarGlobe';
 import { BuildingDefinition, UnitDefinition, GeneralPower } from '../types/game';
 import { 
   Shield, 
@@ -18,98 +19,30 @@ import {
   Flame, 
   Package, 
   Skull,
-  Bot
+  Bot,
+  Footprints,
+  LogOut,
+  Eye,
+  Home
 } from 'lucide-react';
 import { soundManager } from '../services/sound';
 
 interface CncCommandBarProps {
   engine: CncGameStateEngine;
   onRefresh: () => void;
+  onJumpCamera?: (worldX: number, worldY: number) => void;
+  onEnterBunkerMode?: () => void;
 }
 
 type CommandTab = 'buildings' | 'vehicles' | 'powers';
 
-export const CncCommandBar: React.FC<CncCommandBarProps> = ({ engine, onRefresh }) => {
+export const CncCommandBar: React.FC<CncCommandBarProps> = ({ 
+  engine, 
+  onRefresh, 
+  onJumpCamera,
+  onEnterBunkerMode 
+}) => {
   const [activeTab, setActiveTab] = useState<CommandTab>('buildings');
-  const [radarAngle, setRadarAngle] = useState(0);
-  const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  // Radar sweep animation
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setRadarAngle(prev => (prev + 0.05) % (Math.PI * 2));
-    }, 40);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Minimap rendering
-  useEffect(() => {
-    const canvas = minimapCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const w = canvas.width;
-    const h = canvas.height;
-    const mapWorldWidth = 1600;
-    const mapWorldHeight = 1000;
-
-    // Background
-    ctx.fillStyle = '#060B12';
-    ctx.fillRect(0, 0, w, h);
-
-    // Grid lines
-    ctx.strokeStyle = '#0F1A2A';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < w; x += 25) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-      ctx.stroke();
-    }
-    for (let y = 0; y < h; y += 25) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-
-    // Resource spots
-    ctx.fillStyle = '#00E5FF';
-    for (const spot of engine.metalSpots) {
-      const mx = (spot.x / mapWorldWidth) * w;
-      const my = (spot.y / mapWorldHeight) * h;
-      ctx.beginPath();
-      ctx.arc(mx, my, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Buildings
-    for (const b of engine.buildings) {
-      const bx = (b.x / mapWorldWidth) * w;
-      const by = (b.y / mapWorldHeight) * h;
-      ctx.fillStyle = b.isEnemy ? '#EF4444' : '#3B82F6';
-      ctx.fillRect(bx - 3, by - 3, 6, 6);
-    }
-
-    // Units
-    for (const u of engine.units) {
-      const ux = (u.x / mapWorldWidth) * w;
-      const uy = (u.y / mapWorldHeight) * h;
-      ctx.fillStyle = u.isEnemy ? '#F87171' : u.isSelected ? '#00FF9D' : '#60A5FA';
-      ctx.beginPath();
-      ctx.arc(ux, uy, u.isSelected ? 2.5 : 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Radar sweep line
-    ctx.strokeStyle = 'rgba(0, 255, 157, 0.4)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(w / 2, h / 2);
-    ctx.lineTo(w / 2 + Math.cos(radarAngle) * (w / 1.5), h / 2 + Math.sin(radarAngle) * (h / 1.5));
-    ctx.stroke();
-  }, [engine.buildings, engine.metalSpots, engine.units, radarAngle]);
 
   // Selected Unit or Building for Inspector
   const selectedUnit = engine.units.find(u => u.isSelected && !u.isEnemy);
@@ -188,17 +121,20 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({ engine, onRefresh 
 
       {/* 2. Bottom Main Command Console */}
       <div className="h-44 px-3 py-2 flex items-stretch space-x-3 bg-gradient-to-b from-[#111722] to-[#0A0E17]">
-        {/* Left: Minimap / Radar */}
+        {/* Left: 3D Holographic Globe Radar */}
         <div className="w-48 bg-[#070B10] border border-cyan-500/40 rounded p-1 flex flex-col items-center justify-between shrink-0 shadow-inner">
-          <canvas
-            ref={minimapCanvasRef}
-            width={180}
-            height={110}
-            className="w-full h-28 rounded bg-black/60 block border border-cyan-900/50"
-          />
+          <HolographicRadarGlobe engine={engine} onJumpCamera={onJumpCamera} />
           <div className="w-full flex items-center justify-between px-1 text-[10px] text-cyan-400/80">
-            <span>SECTOR 07</span>
-            <span className="text-emerald-400 font-bold">RADAR ONLINE</span>
+            <span>GLOBE RADAR</span>
+            <span
+              className="text-emerald-400 font-bold hover:underline cursor-pointer"
+              onClick={() => {
+                const loc = engine.playerLocation;
+                if (loc) onJumpCamera?.(loc.x, loc.y);
+              }}
+            >
+              LOCATE YOU
+            </span>
           </div>
         </div>
 
@@ -212,9 +148,15 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({ engine, onRefresh 
                     <Shield className="w-3.5 h-3.5 text-cyan-400" />
                     {selectedUnit.name.toUpperCase()}
                   </span>
-                  <span className="text-[10px] bg-cyan-950 text-cyan-300 px-1.5 py-0.5 rounded border border-cyan-700">
-                    LVL {Math.min(3, 1 + Math.floor(selectedUnit.kills / 3))}
-                  </span>
+                  {selectedUnit.id === engine.playerPresence.vehicleUnitId ? (
+                    <span className="text-[10px] bg-emerald-950 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-600 font-bold">
+                      PILOTED
+                    </span>
+                  ) : (
+                    <span className="text-[10px] bg-cyan-950 text-cyan-300 px-1.5 py-0.5 rounded border border-cyan-700">
+                      LVL {Math.min(3, 1 + Math.floor(selectedUnit.kills / 3))}
+                    </span>
+                  )}
                 </div>
 
                 <div className="space-y-1.5 text-xs text-gray-300">
@@ -240,8 +182,31 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({ engine, onRefresh 
                 </div>
               </div>
 
-              {/* Stance Buttons */}
+              {/* Action & Stance Buttons */}
               <div className="flex space-x-1.5 pt-1">
+                {selectedUnit.id === engine.playerPresence.vehicleUnitId ? (
+                  <button
+                    onClick={() => {
+                      engine.disembarkPlayer();
+                      onRefresh();
+                    }}
+                    className="flex-1 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 py-1 rounded text-[10px] font-bold border border-emerald-500 flex items-center justify-center gap-1 transition-colors cursor-pointer animate-pulse"
+                  >
+                    <Footprints className="w-3 h-3 text-emerald-400" />
+                    STEP OUT [E]
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      engine.boardVehicle(selectedUnit);
+                      onRefresh();
+                    }}
+                    className="flex-1 bg-cyan-950 hover:bg-cyan-900 text-cyan-300 py-1 rounded text-[10px] font-bold border border-cyan-600 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <Car className="w-3 h-3 text-cyan-400" />
+                    BOARD [E]
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     selectedUnit.targetX = null;
@@ -320,8 +285,45 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({ engine, onRefresh 
                 </div>
               </div>
 
-              {/* Repair & Sell Buttons */}
-              <div className="flex space-x-2 pt-1">
+              {/* Bunker & Repair & Sell Buttons */}
+              <div className="flex space-x-2 pt-1 flex-wrap gap-y-1">
+                {selectedBuilding.id === engine.playerPresence.garrisonBuildingId ? (
+                  <>
+                    {onEnterBunkerMode && (
+                      <button
+                        onClick={onEnterBunkerMode}
+                        className="flex-1 min-w-[90px] bg-cyan-950 hover:bg-cyan-900 text-cyan-300 py-1 rounded text-[10px] font-bold border border-cyan-400 flex items-center justify-center gap-1 transition-colors cursor-pointer animate-pulse"
+                      >
+                        <Eye className="w-3 h-3 text-cyan-400" />
+                        BUNKER VIEW
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        engine.exitGarrison();
+                        onRefresh();
+                      }}
+                      className="flex-1 min-w-[90px] bg-amber-950 hover:bg-amber-900 text-amber-300 py-1 rounded text-[10px] font-bold border border-amber-500 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-3 h-3 text-amber-400" />
+                      EXIT BUNKER [E]
+                    </button>
+                  </>
+                ) : (
+                  engine.playerPresence.mode !== 'garrison' && (
+                    <button
+                      onClick={() => {
+                        engine.enterBuilding(selectedBuilding);
+                        onRefresh();
+                        onEnterBunkerMode?.();
+                      }}
+                      className="flex-1 min-w-[110px] bg-emerald-950 hover:bg-emerald-900 text-emerald-300 py-1 rounded text-[10px] font-bold border border-emerald-400 flex items-center justify-center gap-1 transition-colors cursor-pointer animate-pulse"
+                    >
+                      <Home className="w-3 h-3 text-emerald-400" />
+                      ENTER BUILDING [E]
+                    </button>
+                  )
+                )}
                 <button
                   onClick={() => {
                     if (engine.credits >= 100 && selectedBuilding.health < selectedBuilding.maxHealth) {
@@ -351,6 +353,40 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({ engine, onRefresh 
                   <Trash2 className="w-3 h-3" />
                   SELL
                 </button>
+              </div>
+            </div>
+          ) : engine.playerPresence.mode === 'foot' ? (
+            <div className="h-full flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between border-b border-[#1E293B] pb-1 mb-2">
+                  <span className="font-bold text-emerald-300 text-xs flex items-center gap-1.5">
+                    <Footprints className="w-3.5 h-3.5 text-emerald-400" />
+                    COMMANDER ON FOOT
+                  </span>
+                  <span className="text-[10px] bg-emerald-950 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-600 font-bold">
+                    ACTIVE
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 text-xs text-gray-300">
+                  <div className="flex justify-between text-[11px]">
+                    <span>VITALS:</span>
+                    <span className="font-bold text-emerald-400">
+                      {Math.round(engine.playerPresence.footCommander.health)} / {engine.playerPresence.footCommander.maxHealth}
+                    </span>
+                  </div>
+                  <div className="w-full bg-gray-800 h-1.5 rounded overflow-hidden">
+                    <div
+                      className="bg-emerald-500 h-full"
+                      style={{ width: `${(engine.playerPresence.footCommander.health / engine.playerPresence.footCommander.maxHealth) * 100}%` }}
+                    />
+                  </div>
+
+                  <div className="pt-1 text-[10px] text-gray-400 space-y-0.5">
+                    <div>WEAPON: <span className="text-cyan-300 font-bold">PLASMA ASSAULT RIFLE</span></div>
+                    <div className="text-emerald-400 italic">Disembarked. Click friendly vehicle to board, or building to hide!</div>
+                  </div>
+                </div>
               </div>
             </div>
           ) : (

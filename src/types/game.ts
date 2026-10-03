@@ -5,8 +5,7 @@ export type CncFaction = 'usa' | 'china' | 'gla' | 'armada' | 'cortex' | 'legion
 export type PerspectiveMode = 
   | 'cncGeneralsClassic' 
   | 'firstPersonVisor' 
-  | 'tacticalDroneRts' 
-  | 'terminalCommandDeck' 
+  | 'bunkerInternalView'
   | 'cncMainMenu';
 
 export type VisorVisionMode = 'standard' | 'nightVision' | 'thermal';

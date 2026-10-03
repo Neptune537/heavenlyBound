@@ -20,6 +20,76 @@ export interface GameSettings {
   mapName: string;
 }
 
+export type PlayerPresenceMode = 'vehicle' | 'foot' | 'garrison';
+
+export interface FootCommander {
+  x: number;
+  y: number;
+  health: number;
+  maxHealth: number;
+  speed: number;
+  heading: number;
+  weapon: 'plasma_rifle';
+  reloadCooldown: number;
+}
+
+export interface PlayerPresence {
+  mode: PlayerPresenceMode;
+  vehicleUnitId: number | null;
+  garrisonBuildingId: number | null;
+  footCommander: FootCommander;
+  isPlayerHidden: boolean;
+  storedVehicleId: number | null;
+}
+
+export interface AtmosphericPlane {
+  id: string;
+  name: string;
+  callsign: string;
+  x: number;
+  y: number;
+  altitude: number;
+  speed: number;
+  heading: number;
+  bank: number;
+  pitch: number;
+  isAirstrike: boolean;
+  targetX: number | null;
+  targetY: number | null;
+  flightTimer: number;
+}
+
+export interface RadioTransmission {
+  id: number;
+  sender: string;
+  callsign: string;
+  message: string;
+  channel: string;
+  timestamp: string;
+  type: 'incoming' | 'outgoing' | 'alert';
+}
+
+export interface IncrementalUpgrade {
+  id: string;
+  name: string;
+  description: string;
+  level: number;
+  maxLevel: number;
+  baseCostCredits: number;
+  baseCostCores: number;
+  costMultiplier: number;
+  benefitDescription: string;
+  iconName: string;
+}
+
+export interface ContinuousAutomationSettings {
+  autoHarvest: boolean;
+  autoBuildBase: boolean;
+  autoProduceUnits: boolean;
+  autoRepair: boolean;
+  autoAirstrike: boolean;
+}
+
 export class CncGameStateEngine {
   public playerFaction: CncFaction = 'usa';
   public credits: number = 10000;
@@ -28,11 +98,193 @@ export class CncGameStateEngine {
   public generalsXp: number = 2400;
   public generalsRank: number = 3;
 
+  // Idle & Incremental Progression
+  public prestigeLevel: number = 0;
+  public prestigeMultiplier: number = 1.0;
+
+  public automationSettings: ContinuousAutomationSettings = {
+    autoHarvest: true,
+    autoBuildBase: true,
+    autoProduceUnits: true,
+    autoRepair: true,
+    autoAirstrike: true,
+  };
+
+  public autoBuildTimer: number = 0;
+  public autoProduceTimer: number = 0;
+  public autoAirstrikeTimer: number = 0;
+
+  public incrementalUpgrades: IncrementalUpgrade[] = [
+    {
+      id: 'crystal_siphon',
+      name: 'Resonance Crystal Siphon',
+      description: 'Autonomous drilling rig tapping deep planetary aether crystal fissures.',
+      level: 1,
+      maxLevel: 50,
+      baseCostCredits: 400,
+      baseCostCores: 50,
+      costMultiplier: 1.25,
+      benefitDescription: '+18 Aether Cores/sec per level',
+      iconName: 'Diamond',
+    },
+    {
+      id: 'credit_printer',
+      name: 'Nanite Treasury Synthesizer',
+      description: 'Continuous automated fabricator converting raw planetary minerals into credits.',
+      level: 1,
+      maxLevel: 50,
+      baseCostCredits: 500,
+      baseCostCores: 20,
+      costMultiplier: 1.22,
+      benefitDescription: '+$65 Credits/sec per level',
+      iconName: 'DollarSign',
+    },
+    {
+      id: 'alloy_extractor',
+      name: 'Molecular Alloy Foundry',
+      description: 'High-temperature plasma smelter producing structural Nanite Alloy.',
+      level: 1,
+      maxLevel: 50,
+      baseCostCredits: 600,
+      baseCostCores: 80,
+      costMultiplier: 1.25,
+      benefitDescription: '+22 Nanite Alloy/sec per level',
+      iconName: 'Layers',
+    },
+    {
+      id: 'orbital_uplink',
+      name: 'Orbital Quantum Supercomputer',
+      description: 'Direct satellite computation stream feeding real-time tactical research.',
+      level: 1,
+      maxLevel: 30,
+      baseCostCredits: 1200,
+      baseCostCores: 150,
+      costMultiplier: 1.30,
+      benefitDescription: '+15 Generals XP/sec per level',
+      iconName: 'Cpu',
+    },
+    {
+      id: 'drone_assembly',
+      name: 'Autonomous Patrol Assembly',
+      description: 'Automated factory sub-routines fabricating armed patrol mechs continuously.',
+      level: 1,
+      maxLevel: 25,
+      baseCostCredits: 2000,
+      baseCostCores: 250,
+      costMultiplier: 1.35,
+      benefitDescription: 'Spawns combat armor automatically every 10s',
+      iconName: 'Bot',
+    },
+    {
+      id: 'kinetic_accelerator',
+      name: 'Vulkan Kinetic Accelerator',
+      description: 'Ordnance magnetic rails for Vanguard-1. Automated precision kinetic strikes.',
+      level: 1,
+      maxLevel: 25,
+      baseCostCredits: 2500,
+      baseCostCores: 300,
+      costMultiplier: 1.35,
+      benefitDescription: 'Vanguard-1 automated kinetic sweeps every 10s & +35% DMG',
+      iconName: 'Plane',
+    },
+    {
+      id: 'repair_nanites',
+      name: 'Regenerative Nanite Mesh',
+      description: 'Airborne repair nanobots continuously restoring hull integrity to all friendly assets.',
+      level: 1,
+      maxLevel: 30,
+      baseCostCredits: 1500,
+      baseCostCores: 180,
+      costMultiplier: 1.28,
+      benefitDescription: '+12 HP/sec passive repair to all structures and units',
+      iconName: 'Shield',
+    },
+    {
+      id: 'cyan_overclock',
+      name: 'Cyan Network Quantum Overclock',
+      description: 'Harmonic synchronization across all 48 planetary network nodes.',
+      level: 0,
+      maxLevel: 20,
+      baseCostCredits: 5000,
+      baseCostCores: 600,
+      costMultiplier: 1.50,
+      benefitDescription: '+25% permanent passive multiplier to ALL income rates',
+      iconName: 'Zap',
+    },
+  ];
+
+  public playerPresence: PlayerPresence = {
+    mode: 'vehicle',
+    vehicleUnitId: null,
+    garrisonBuildingId: null,
+    isPlayerHidden: false,
+    storedVehicleId: null,
+    footCommander: {
+      x: 420,
+      y: 280,
+      health: 120,
+      maxHealth: 120,
+      speed: 95,
+      heading: 0,
+      weapon: 'plasma_rifle',
+      reloadCooldown: 0,
+    },
+  };
+
   public units: LiveUnit[] = [];
   public buildings: LiveBuilding[] = [];
   public projectiles: Projectile[] = [];
   public visualEffects: VisualFx[] = [];
   public metalSpots: MetalResourceSpot[] = [];
+
+  // Real-time atmospheric aircraft flying across the planet
+  public atmosphericPlane: AtmosphericPlane = {
+    id: 'vanguard_01',
+    name: 'Fluoridian Recon Interceptor',
+    callsign: 'Vanguard-1',
+    x: 420,
+    y: 280,
+    altitude: 22,
+    speed: 240,
+    heading: 0.6,
+    bank: 0.15,
+    pitch: 0,
+    isAirstrike: false,
+    targetX: null,
+    targetY: null,
+    flightTimer: 0,
+  };
+
+  // Real-time Tactical Team Comms Transceiver Feed
+  public commsFeed: RadioTransmission[] = [
+    {
+      id: 1,
+      sender: 'Vanguard-1 Lead',
+      callsign: 'Vanguard-1',
+      message: 'Vanguard-1 airborne over Sector Delta. Fluorite sensors clear. Ready for tactical directives.',
+      channel: 'CH-2 AIR WING',
+      timestamp: '00:01:14',
+      type: 'incoming',
+    },
+    {
+      id: 2,
+      sender: 'Base Overwatch',
+      callsign: 'Fluoridian HQ',
+      message: 'Fluorite reactor online. Vulkan pipeline telemetry operating at 60 FPS.',
+      channel: 'CH-1 COMMAND',
+      timestamp: '00:01:28',
+      type: 'incoming',
+    },
+    {
+      id: 3,
+      sender: 'Ironclad Bunker Platoon',
+      callsign: 'Bunker-Alpha',
+      message: 'Blast doors locked and defense lasers calibrated. Awaiting enemy contact.',
+      channel: 'CH-3 DEFENSE',
+      timestamp: '00:01:45',
+      type: 'incoming',
+    },
+  ];
 
   public pendingPlacementBuilding: BuildingDefinition | null = null;
   public pendingGeneralPower: GeneralPower | null = null;
@@ -164,6 +416,8 @@ export class CncGameStateEngine {
     const friendlyUnit = this.units.find(u => !u.isEnemy);
     if (friendlyUnit) {
       friendlyUnit.isSelected = true;
+      this.playerPresence.mode = 'vehicle';
+      this.playerPresence.vehicleUnitId = friendlyUnit.id;
     }
 
     this.log(`[BATTLEFIELD] Engagement zone loaded. Player Faction: ${pFaction.toUpperCase()}`);
@@ -171,6 +425,29 @@ export class CncGameStateEngine {
 
   public get primarySelectedUnit(): LiveUnit | null {
     return this.units.find(u => u.isSelected && !u.isEnemy && u.health > 0) || null;
+  }
+
+  public get playerLocation(): { x: number; y: number } {
+    if (this.playerPresence.mode === 'vehicle') {
+      const v = this.units.find(u => u.id === this.playerPresence.vehicleUnitId);
+      if (v) return { x: v.x, y: v.y };
+      const fallback = this.units.find(u => !u.isEnemy);
+      if (fallback) return { x: fallback.x, y: fallback.y };
+    } else if (this.playerPresence.mode === 'garrison') {
+      const b = this.buildings.find(bld => bld.id === this.playerPresence.garrisonBuildingId);
+      if (b) return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }
+    return { x: this.playerPresence.footCommander.x, y: this.playerPresence.footCommander.y };
+  }
+
+  public get playerVehicle(): LiveUnit | null {
+    if (this.playerPresence.mode !== 'vehicle') return null;
+    return this.units.find(u => u.id === this.playerPresence.vehicleUnitId && !u.isEnemy) || null;
+  }
+
+  public get playerBuilding(): LiveBuilding | null {
+    if (this.playerPresence.mode !== 'garrison') return null;
+    return this.buildings.find(b => b.id === this.playerPresence.garrisonBuildingId && !b.isEnemy) || null;
   }
 
   public get powerProduced(): number {
@@ -318,15 +595,7 @@ export class CncGameStateEngine {
     power.currentCooldown = power.cooldown;
 
     if (power.id === 'a10_strike') {
-      soundManager.playMissile();
-      this.log(`[GENERALS POWER] A-10 Thunderbolt airstrike converging on target (${Math.round(targetX)}, ${Math.round(targetY)})!`);
-      // Spawn multiple heavy missile strikes
-      for (let i = -2; i <= 2; i++) {
-        setTimeout(() => {
-          this.triggerExplosion(targetX + i * 40, targetY + (Math.random() * 40 - 20), 80, 180);
-          soundManager.playCannonShot();
-        }, (i + 2) * 150);
-      }
+      this.triggerAirstrike(targetX, targetY);
     } else if (power.id === 'cluster_mines') {
       soundManager.playOrder();
       this.log(`[GENERALS POWER] Cluster minefield seeded at (${Math.round(targetX)}, ${Math.round(targetY)})!`);
@@ -390,6 +659,55 @@ export class CncGameStateEngine {
         b.health -= damage * 0.8;
       }
     }
+  }
+
+  // Real-Time Atmospheric Aircraft Directives
+  public triggerJetFlyby() {
+    const loc = this.playerLocation || { x: 500, y: 350 };
+    this.atmosphericPlane.isAirstrike = false;
+    this.atmosphericPlane.targetX = loc.x;
+    this.atmosphericPlane.targetY = loc.y;
+    soundManager.playCommsChirp();
+    setTimeout(() => soundManager.playJetFlyby(), 400);
+    this.addCommsMessage('Vanguard-1', 'Flight Lead', 'Copy Commander. Initiating low-altitude supersonic pass over your beacon! Watch your heads.', 'CH-2 AIR WING');
+    this.log('[AIR PATROL] Vanguard-1 executing supersonic pass over Commander coordinates!');
+    this.onStateChange?.();
+  }
+
+  public triggerAirstrike(targetX: number, targetY: number) {
+    this.atmosphericPlane.isAirstrike = true;
+    this.atmosphericPlane.targetX = targetX;
+    this.atmosphericPlane.targetY = targetY;
+    soundManager.playCommsChirp();
+    setTimeout(() => soundManager.playJetFlyby(), 350);
+    this.addCommsMessage('Vanguard-1', 'Flight Lead', `Rolling in hot on designated coordinates (${Math.round(targetX)}, ${Math.round(targetY)})! Weapons free!`, 'CH-2 AIR WING');
+    this.log(`[AIRSTRIKE] Vanguard-1 engaging coordinates (${Math.round(targetX)}, ${Math.round(targetY)}) with precision kinetic strikes!`);
+
+    for (let i = -2; i <= 2; i++) {
+      setTimeout(() => {
+        this.triggerExplosion(targetX + i * 35, targetY + (Math.random() * 30 - 15), 85, 190);
+        soundManager.playCannonShot();
+      }, 700 + (i + 2) * 160);
+    }
+    this.onStateChange?.();
+  }
+
+  public addCommsMessage(callsign: string, sender: string, message: string, channel: string = 'CH-1 COMMAND', type: 'incoming' | 'outgoing' | 'alert' = 'incoming') {
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    const now = new Date();
+    const timeStr = `${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    this.commsFeed.unshift({
+      id: Date.now() + Math.random(),
+      callsign,
+      sender,
+      message,
+      channel,
+      timestamp: timeStr,
+      type,
+    });
+    if (this.commsFeed.length > 30) this.commsFeed.pop();
+    soundManager.playCommsChirp();
+    this.onStateChange?.();
   }
 
   // --- SELECTION & COMMANDS ---
@@ -500,13 +818,63 @@ export class CncGameStateEngine {
     selected.targetY = null;
   }
 
-  // Manual weapon fire from First-Person cockpit
+  // Manual weapon fire from First-Person cockpit or direct tactical order
   public manualFirePrimary(aimAngle: number, pitchOffset: number = 0): boolean {
-    const unit = this.primarySelectedUnit;
-    if (!unit || unit.reloadCooldown > 0) return false;
+    if (this.playerPresence.mode === 'foot') {
+      return this.manualFireInfantry(aimAngle, pitchOffset);
+    }
 
-    unit.reloadCooldown = unit.reloadTime;
-    const fireDistance = unit.range * 1.3;
+    if (this.playerPresence.mode === 'garrison') {
+      const bldg = this.playerBuilding || this.buildings.find(b => b.id === this.playerPresence.garrisonBuildingId);
+      if (!bldg) return false;
+      const bX = bldg.x + bldg.width / 2;
+      const bY = bldg.y + bldg.height / 2;
+      const fireDist = 260;
+      const targetX = bX + Math.cos(aimAngle) * fireDist;
+      const targetY = bY + Math.sin(aimAngle) * fireDist;
+      soundManager.playLaser();
+      this.projectiles.push({
+        id: this.nextProjId++,
+        startX: bX,
+        startY: bY,
+        currentX: bX,
+        currentY: bY,
+        targetX,
+        targetY,
+        speed: 520,
+        damage: 130,
+        isEnemy: false,
+        type: 'laser',
+        progress: 0,
+      });
+      this.visualEffects.push({
+        id: this.nextFxId++,
+        x: bX + Math.cos(aimAngle) * 30,
+        y: bY + Math.sin(aimAngle) * 30,
+        type: 'muzzle',
+        duration: 0.15,
+        elapsed: 0,
+        radius: 20,
+      });
+      return true;
+    }
+
+    // Vehicle mode: get piloted vehicle, or primary selected unit, or any available friendly unit
+    let unit = this.playerVehicle || this.primarySelectedUnit;
+    if (!unit) {
+      unit = this.units.find(u => !u.isEnemy && u.health > 0) || null;
+      if (unit && this.playerPresence.mode === 'vehicle') {
+        this.playerPresence.vehicleUnitId = unit.id;
+      }
+    }
+    if (!unit) return false;
+
+    if (unit.reloadCooldown > 0) return false;
+    unit.reloadCooldown = Math.max(0.18, unit.reloadTime);
+
+    // When aiming down (pitchOffset < 0), fire distance scales closer to hit ground targets in front
+    const pitchScale = pitchOffset < 0 ? Math.max(0.3, 1.0 + pitchOffset * 0.7) : 1.0;
+    const fireDistance = unit.range * 1.3 * pitchScale;
     const targetX = unit.x + Math.cos(aimAngle) * fireDistance;
     const targetY = unit.y + Math.sin(aimAngle) * fireDistance;
 
@@ -519,8 +887,8 @@ export class CncGameStateEngine {
       currentY: unit.y,
       targetX,
       targetY,
-      speed: 480,
-      damage: unit.damage * 1.25, // Bonus damage for manual first-person aiming!
+      speed: 490,
+      damage: unit.damage * 1.3, // Bonus damage for direct firing!
       isEnemy: false,
       type: unit.faction === 'armada' ? 'laser' : 'cannon',
       progress: 0,
@@ -535,6 +903,238 @@ export class CncGameStateEngine {
       duration: 0.15,
       elapsed: 0,
       radius: 18,
+    });
+
+    return true;
+  }
+
+  // --- IDLE & INCREMENTAL UPGRADE METHODS ---
+  public getUpgrade(id: string): IncrementalUpgrade | undefined {
+    return this.incrementalUpgrades.find(u => u.id === id);
+  }
+
+  public getUpgradeLevel(id: string): number {
+    return this.getUpgrade(id)?.level || 0;
+  }
+
+  public getUpgradeCost(upgrade: IncrementalUpgrade): { credits: number; cores: number } {
+    const creds = Math.round(upgrade.baseCostCredits * Math.pow(upgrade.costMultiplier, upgrade.level - 1));
+    const cores = Math.round(upgrade.baseCostCores * Math.pow(upgrade.costMultiplier, upgrade.level - 1));
+    return { credits: creds, cores };
+  }
+
+  public buyUpgrade(id: string): boolean {
+    const up = this.getUpgrade(id);
+    if (!up || up.level >= up.maxLevel) return false;
+    const cost = this.getUpgradeCost(up);
+    if (this.credits < cost.credits || this.aetherCores < cost.cores) return false;
+
+    this.credits -= cost.credits;
+    this.aetherCores -= cost.cores;
+    up.level++;
+    soundManager.playBuildStart();
+    this.log(`[INCREMENTAL UPGRADE] ${up.name} upgraded to Level ${up.level}!`);
+    this.addCommsMessage('Fluoridian HQ', 'Automation Core', `${up.name} Level ${up.level} installed. New yield active.`, 'CH-1 COMMAND');
+    this.onStateChange?.();
+    return true;
+  }
+
+  public getIncomeRates(): { creditsPerSec: number; aetherPerSec: number; nanitePerSec: number; xpPerSec: number } {
+    const mult = this.prestigeMultiplier * (1 + this.getUpgradeLevel('cyan_overclock') * 0.25);
+    const creditsPerSec = (20 + this.getUpgradeLevel('credit_printer') * 65) * mult;
+    const aetherPerSec = (8 + this.getUpgradeLevel('crystal_siphon') * 18) * mult;
+    const nanitePerSec = (10 + this.getUpgradeLevel('alloy_extractor') * 22) * mult;
+    const xpPerSec = (5 + this.getUpgradeLevel('orbital_uplink') * 15) * mult;
+    return { creditsPerSec, aetherPerSec, nanitePerSec, xpPerSec };
+  }
+
+  public prestigeOverclock(): boolean {
+    this.prestigeLevel++;
+    this.prestigeMultiplier = 1.0 + this.prestigeLevel * 0.75;
+    this.credits += 25000;
+    this.aetherCores += 1500;
+    this.naniteAlloy += 2500;
+
+    for (const up of this.incrementalUpgrades) {
+      if (up.id !== 'cyan_overclock') {
+        up.level = 1;
+      }
+    }
+
+    soundManager.playBuildStart();
+    this.log(`[PRESTIGE ASCENSION] Fluoridian Core Overclocked to Ascension Tier ${this.prestigeLevel}! All income multiplied by x${this.prestigeMultiplier.toFixed(2)}.`);
+    this.addCommsMessage('Fluoridian HQ', 'Core Ascendance', `Planetary Core Overclock complete! Tier ${this.prestigeLevel} active with x${this.prestigeMultiplier.toFixed(2)} quantum multiplier.`, 'CH-1 COMMAND', 'alert');
+    this.onStateChange?.();
+    return true;
+  }
+
+  // --- DISEMBARK / BOARD / GARRISON ACTIONS ---
+
+  public disembarkPlayer(): boolean {
+    if (this.playerPresence.mode !== 'vehicle') return false;
+    const vehicle = this.units.find(u => u.id === this.playerPresence.vehicleUnitId);
+    const spawnX = vehicle ? vehicle.x + 24 : 420;
+    const spawnY = vehicle ? vehicle.y + 12 : 280;
+
+    this.playerPresence.mode = 'foot';
+    this.playerPresence.footCommander.x = spawnX;
+    this.playerPresence.footCommander.y = spawnY;
+    this.playerPresence.footCommander.heading = vehicle ? vehicle.heading : 0;
+    this.playerPresence.vehicleUnitId = null;
+
+    soundManager.playOrder();
+    this.log('[COMMANDER] Stepped out of vehicle on foot. Plasma assault rifle armed! Approach any vehicle or building to enter [E].');
+    return true;
+  }
+
+  public moveFootCommander(worldX: number, worldY: number) {
+    if (this.playerPresence.mode !== 'foot') return;
+    const foot = this.playerPresence.footCommander;
+    const angle = Math.atan2(worldY - foot.y, worldX - foot.x);
+    foot.heading = angle;
+    foot.x = worldX;
+    foot.y = worldY;
+    soundManager.playOrder();
+    this.visualEffects.push({
+      id: this.nextFxId++,
+      x: worldX,
+      y: worldY,
+      type: 'sparks',
+      duration: 0.35,
+      elapsed: 0,
+      radius: 18,
+      color: '#00FF9D',
+    });
+    this.onStateChange?.();
+  }
+
+  public boardVehicle(unit: LiveUnit): boolean {
+    this.playerPresence.mode = 'vehicle';
+    this.playerPresence.vehicleUnitId = unit.id;
+    this.playerPresence.garrisonBuildingId = null;
+    this.selectUnit(unit);
+
+    soundManager.playBuildStart();
+    this.log(`[COMMANDER] Boarded ${unit.name}! Cockpit systems synchronized.`);
+    return true;
+  }
+
+  /**
+   * Detects if the player is within range of any friendly structure.
+   * Returns the structure if within range, or null if none.
+   */
+  public getNearbyStructureForPlayer(range: number = 85): LiveBuilding | null {
+    if (this.playerPresence.mode === 'garrison') return null;
+    const loc = this.playerLocation;
+    if (!loc) return null;
+
+    let closest: LiveBuilding | null = null;
+    let minDist = range;
+
+    for (const b of this.buildings) {
+      if (b.isEnemy) continue;
+      const bCenterX = b.x + b.width / 2;
+      const bCenterY = b.y + b.height / 2;
+      const dist = Math.hypot(bCenterX - loc.x, bCenterY - loc.y);
+      const effectiveDist = Math.max(0, dist - Math.max(b.width, b.height) / 2);
+
+      if (effectiveDist < minDist) {
+        minDist = effectiveDist;
+        closest = b;
+      }
+    }
+
+    return closest;
+  }
+
+  /**
+   * Triggers 'Enter Building': hides the player unit on the battlefield,
+   * conceals foot/vehicle presence, and garrisons commander into structure.
+   */
+  public enterBuilding(building: LiveBuilding): boolean {
+    if (this.playerPresence.mode === 'vehicle' && this.playerPresence.vehicleUnitId !== null) {
+      const v = this.units.find(u => u.id === this.playerPresence.vehicleUnitId);
+      if (v) {
+        v.isSelected = false;
+        this.playerPresence.storedVehicleId = v.id;
+      }
+    }
+
+    this.playerPresence.mode = 'garrison';
+    this.playerPresence.garrisonBuildingId = building.id;
+    this.playerPresence.isPlayerHidden = true;
+    this.playerPresence.vehicleUnitId = null;
+
+    // Deselect any units so player unit is concealed
+    this.clearSelection();
+    building.isSelected = true;
+
+    soundManager.playBuildStart();
+    this.log(`[ENTER BUILDING] Commander entered ${building.name}. Player unit concealed on battlefield.`);
+    this.onStateChange?.();
+    return true;
+  }
+
+  public garrisonBuilding(building: LiveBuilding): boolean {
+    return this.enterBuilding(building);
+  }
+
+  public exitBuilding(): boolean {
+    if (this.playerPresence.mode !== 'garrison') return false;
+    const building = this.buildings.find(b => b.id === this.playerPresence.garrisonBuildingId);
+    const spawnX = building ? building.x + building.width / 2 + 25 : 300;
+    const spawnY = building ? building.y + building.height / 2 + 25 : 300;
+
+    this.playerPresence.mode = 'foot';
+    this.playerPresence.isPlayerHidden = false;
+    this.playerPresence.footCommander.x = spawnX;
+    this.playerPresence.footCommander.y = spawnY;
+    this.playerPresence.garrisonBuildingId = null;
+
+    soundManager.playOrder();
+    this.log('[COMMANDER] Exited fortress onto battlefield. Player unit revealed.');
+    this.onStateChange?.();
+    return true;
+  }
+
+  public exitGarrison(): boolean {
+    return this.exitBuilding();
+  }
+
+  public manualFireInfantry(aimAngle: number, pitchOffset: number = 0): boolean {
+    const foot = this.playerPresence.footCommander;
+    if (foot.reloadCooldown > 0) return false;
+
+    foot.reloadCooldown = 0.16; // Rapid infantry rifle burst
+    const pitchScale = pitchOffset < 0 ? Math.max(0.3, 1.0 + pitchOffset * 0.7) : 1.0;
+    const fireDistance = 140 * pitchScale;
+    const targetX = foot.x + Math.cos(aimAngle) * fireDistance;
+    const targetY = foot.y + Math.sin(aimAngle) * fireDistance;
+
+    soundManager.playLaser();
+    this.projectiles.push({
+      id: this.nextProjId++,
+      startX: foot.x,
+      startY: foot.y,
+      currentX: foot.x,
+      currentY: foot.y,
+      targetX,
+      targetY,
+      speed: 550,
+      damage: 28,
+      isEnemy: false,
+      type: 'laser',
+      progress: 0,
+    });
+
+    this.visualEffects.push({
+      id: this.nextFxId++,
+      x: foot.x + Math.cos(aimAngle) * 12,
+      y: foot.y + Math.sin(aimAngle) * 12,
+      type: 'muzzle',
+      duration: 0.08,
+      elapsed: 0,
+      radius: 8,
     });
 
     return true;
@@ -723,6 +1323,13 @@ export class CncGameStateEngine {
           this.log(`[HOSTILE DESTROYED] ${u.name} eliminated! +$${Math.round(u.damage * 4)} scrap salvaged.`);
         } else {
           this.log(`[CASUALTY] Friendly ${u.name} was destroyed in action!`);
+          if (this.playerPresence.mode === 'vehicle' && this.playerPresence.vehicleUnitId === u.id) {
+            this.playerPresence.mode = 'foot';
+            this.playerPresence.footCommander.x = u.x + 20;
+            this.playerPresence.footCommander.y = u.y + 20;
+            this.playerPresence.footCommander.health = Math.max(30, this.playerPresence.footCommander.health - 35);
+            this.log('[EMERGENCY BAILOUT] Tank destroyed! Commander escaped wreck on foot. Find another vehicle or building [E]!');
+          }
         }
         this.units.splice(i, 1);
       }
@@ -742,8 +1349,27 @@ export class CncGameStateEngine {
         });
         soundManager.playExplosion(true);
         this.log(`[STRUCTURE DOWN] ${b.name} was destroyed!`);
+        if (this.playerPresence.mode === 'garrison' && this.playerPresence.garrisonBuildingId === b.id) {
+          this.playerPresence.mode = 'foot';
+          this.playerPresence.footCommander.x = b.x + b.width / 2 + 30;
+          this.playerPresence.footCommander.y = b.y + b.height / 2 + 30;
+          this.playerPresence.footCommander.health = Math.max(25, this.playerPresence.footCommander.health - 45);
+          this.log('[EVACUATE] Bunker collapsed! Commander fled building on foot.');
+        }
         this.buildings.splice(i, 1);
       }
+    }
+
+    // Foot Commander Status
+    if (this.playerPresence.mode === 'foot') {
+      if (this.playerPresence.footCommander.reloadCooldown > 0) {
+        this.playerPresence.footCommander.reloadCooldown = Math.max(0, this.playerPresence.footCommander.reloadCooldown - dt);
+      }
+    } else if (this.playerPresence.mode === 'garrison') {
+      this.playerPresence.footCommander.health = Math.min(
+        this.playerPresence.footCommander.maxHealth,
+        this.playerPresence.footCommander.health + 10 * dt
+      );
     }
 
     // 7. Enemy AI Skirmish Behavior (Spawns units and assaults player base periodically)
@@ -767,6 +1393,40 @@ export class CncGameStateEngine {
         }
       }
     }
+
+    // 8. Update Real-Time Atmospheric Aircraft (Vanguard-1)
+    const jet = this.atmosphericPlane;
+    jet.flightTimer += dt;
+    if (jet.targetX !== null && jet.targetY !== null) {
+      const dx = jet.targetX - jet.x;
+      const dy = jet.targetY - jet.y;
+      const dist = Math.hypot(dx, dy);
+      const targetHeading = Math.atan2(dy, dx);
+      let diff = targetHeading - jet.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      jet.heading += Math.max(-2.5 * dt, Math.min(2.5 * dt, diff * 3.5 * dt));
+      jet.bank = Math.max(-0.65, Math.min(0.65, diff * 1.6));
+      jet.speed = 340;
+      if (dist < 45) {
+        if (jet.isAirstrike) {
+          jet.isAirstrike = false;
+          jet.targetX = null;
+          jet.targetY = null;
+          this.addCommsMessage('Vanguard-1', 'Flight Lead', 'Target sector scorched! Climbing back to high-altitude patrol vector.', 'CH-2 AIR WING');
+        } else {
+          jet.targetX = null;
+          jet.targetY = null;
+        }
+      }
+    } else {
+      // Continuous patrol orbit across the globe
+      jet.heading += 0.22 * dt;
+      jet.bank = 0.16;
+      jet.speed = 220;
+    }
+    jet.x = (jet.x + Math.cos(jet.heading) * jet.speed * dt + 1400) % 1400;
+    jet.y = (jet.y + Math.sin(jet.heading) * jet.speed * dt + 1000) % 1000;
 
     this.onStateChange?.();
   }

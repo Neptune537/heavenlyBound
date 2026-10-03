@@ -34,6 +34,8 @@ interface TopResourceRibbonProps {
   highContrast: boolean;
   onToggleHighContrast: () => void;
   onRefresh: () => void;
+  onFocusPlayer?: () => void;
+  onOpenCyanNetwork?: () => void;
 }
 
 export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
@@ -49,6 +51,8 @@ export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
   highContrast,
   onToggleHighContrast,
   onRefresh,
+  onFocusPlayer,
+  onOpenCyanNetwork,
 }) => {
   const [isMuted, setIsMuted] = React.useState(soundManager.getMuted());
 
@@ -108,8 +112,19 @@ export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
             }`}
           >
             <Map className="w-3.5 h-3.5" />
-            RTS FIELD
+            GLOBE FIELD
           </button>
+
+          {onFocusPlayer && (
+            <button
+              onClick={onFocusPlayer}
+              className="bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-400 text-emerald-300 px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer animate-pulse"
+              title="Locate commander tank on the globe (SPACE)"
+            >
+              <Shield className="w-3 h-3 text-emerald-400" />
+              FIND YOU (SPACE)
+            </button>
+          )}
 
           <button
             onClick={() => onModeChange('firstPersonVisor')}
@@ -121,30 +136,6 @@ export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
           >
             <Eye className="w-3.5 h-3.5" />
             3D COCKPIT (V)
-          </button>
-
-          <button
-            onClick={() => onModeChange('tacticalDroneRts')}
-            className={`px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
-              currentMode === 'tacticalDroneRts'
-                ? 'bg-cyan-500 text-black'
-                : 'text-gray-300 hover:text-white'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            DRONE RTS
-          </button>
-
-          <button
-            onClick={() => onModeChange('terminalCommandDeck')}
-            className={`px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
-              currentMode === 'terminalCommandDeck'
-                ? 'bg-cyan-500 text-black'
-                : 'text-gray-300 hover:text-white'
-            }`}
-          >
-            <Factory className="w-3.5 h-3.5" />
-            FOUNDRY
           </button>
         </div>
       </div>
@@ -194,7 +185,23 @@ export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
       </div>
 
       {/* Right: Engine Profiler & Accessibility Controls */}
-      <div className="flex items-center space-x-3">
+      <div className="flex items-center space-x-2.5">
+        {/* Cyan Network Tactical Monitor */}
+        <button
+          onClick={onOpenCyanNetwork}
+          className="bg-cyan-950/90 hover:bg-cyan-900 border border-cyan-400 text-cyan-300 px-2.5 py-1 rounded text-[11px] font-black tracking-wide flex items-center gap-1.5 shadow-[0_0_12px_rgba(0,229,255,0.25)] transition-all cursor-pointer animate-pulse"
+          title="Open Cyan Network Grid Telemetry"
+        >
+          <span className="w-2 h-2 rounded-full bg-cyan-400" />
+          <span>CYAN NET: 48 NODES</span>
+        </button>
+
+        {/* Vulkan Hardware Accelerated Pipeline Status */}
+        <div className="hidden lg:flex items-center space-x-1.5 bg-[#0C1524] px-2 py-0.5 rounded border border-cyan-500/30 text-cyan-400/90 text-[10px]">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+          <span>VULKAN SPIR-V</span>
+        </div>
+
         {/* Real-time FPS Telemetry */}
         <div className="bg-[#0C1420] px-2 py-0.5 rounded border border-emerald-500/40 text-emerald-400 text-[11px] font-bold flex items-center gap-1">
           <Activity className="w-3 h-3 text-emerald-400" />
