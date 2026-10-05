@@ -23,7 +23,7 @@ interface TeamCommsTransceiverProps {
 }
 
 export const TeamCommsTransceiver: React.FC<TeamCommsTransceiverProps> = ({ engine, onRefresh }) => {
-  const [isOpen, setIsOpen] = useState<boolean>(true);
+  const [isOpen, setIsOpen] = useState<boolean>(false);
   const [activeChannel, setActiveChannel] = useState<string>('CH-2 AIR WING');
   const [customInput, setCustomInput] = useState<string>('');
   const [isAudioTransmitting, setIsAudioTransmitting] = useState<boolean>(false);

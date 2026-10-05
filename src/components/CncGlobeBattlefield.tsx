@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CncGameStateEngine } from '../services/gameState';
 import { LiveUnit, LiveBuilding } from '../types/game';
 import { worldXYToSphere, sphereToWorldXY, GLOBE_RADIUS, orientOnSphere } from '../services/globeUtils';
-import { Locate, Compass, Car, Footprints, Home, LogOut, Eye, Wifi, Plane } from 'lucide-react';
+import { Locate, Compass, Car, Footprints, Home, LogOut, Eye, Wifi, Plane, Crosshair } from 'lucide-react';
 import { soundManager } from '../services/sound';
 import { TeamCommsTransceiver } from './TeamCommsTransceiver';
 import { CyanNetworkMonitor } from './CyanNetworkMonitor';
@@ -1049,6 +1049,25 @@ export const CncGlobeBattlefield: React.FC<CncGlobeBattlefieldProps> = ({
           <div className="h-4 w-px bg-gray-700" />
 
           {/* Action Buttons */}
+          <button
+            onClick={() => {
+              const hostile = engine.units.find(u => u.isEnemy && u.health > 0) || engine.buildings.find(b => b.isEnemy && b.health > 0);
+              const pLoc = engine.playerLocation;
+              let angle = 0;
+              if (hostile && pLoc) {
+                angle = Math.atan2(hostile.y - pLoc.y, hostile.x - pLoc.x);
+              }
+              const fired = engine.manualFirePrimary(angle);
+              if (!fired) soundManager.playCannonShot();
+              onRefresh();
+            }}
+            className="bg-red-950 hover:bg-red-900 border border-red-500 text-red-300 px-3 py-1 rounded text-xs font-bold flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer shadow-md shadow-red-950/80 animate-pulse"
+            title="Fire vehicle cannon, bunker defense battery, or plasma rifle immediately [SPACE / L-CLICK]"
+          >
+            <Crosshair className="w-3.5 h-3.5 text-red-400" />
+            <span>FIRE WEAPONS</span>
+          </button>
+
           {engine.playerPresence.mode === 'vehicle' && (
             <button
               onClick={() => {

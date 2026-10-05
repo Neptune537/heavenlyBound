@@ -1190,6 +1190,77 @@ export class CncGameStateEngine {
       }
     }
 
+    // 2.5 Continuous Idle & Incremental Automation Engine
+    const rates = this.getIncomeRates();
+    this.credits += rates.creditsPerSec * dt;
+    this.aetherCores += rates.aetherPerSec * dt;
+    this.naniteAlloy += rates.nanitePerSec * dt;
+    this.generalsXp += Math.round(rates.xpPerSec * dt);
+
+    // Continuous auto-repair
+    if (this.automationSettings.autoRepair) {
+      const regenRate = 4 + this.getUpgradeLevel('repair_nanites') * 12;
+      for (const u of this.units) {
+        if (!u.isEnemy && u.health < u.maxHealth) {
+          u.health = Math.min(u.maxHealth, u.health + regenRate * dt);
+        }
+      }
+      for (const b of this.buildings) {
+        if (!b.isEnemy && b.health < b.maxHealth) {
+          b.health = Math.min(b.maxHealth, b.health + regenRate * dt);
+        }
+      }
+    }
+
+    // Continuous auto-unit assembly
+    if (this.automationSettings.autoProduceUnits) {
+      this.autoProduceTimer += dt;
+      const interval = Math.max(5, 14 - this.getUpgradeLevel('drone_assembly') * 0.35);
+      if (this.autoProduceTimer >= interval) {
+        this.autoProduceTimer = 0;
+        const wf = this.buildings.find(b => !b.isEnemy && !b.isConstructing && b.defId.includes('war_factory'));
+        if (wf && wf.productionQueue.length < 2) {
+          const pFaction = this.playerFaction;
+          const uTypes = pFaction === 'usa' 
+            ? ['usa_crusader', 'usa_humvee'] 
+            : pFaction === 'china' 
+            ? ['china_battlemaster', 'china_overlord'] 
+            : ['armada_bot', 'gla_technical'];
+          const pick = uTypes[Math.floor(Math.random() * uTypes.length)];
+          wf.productionQueue.push({ defId: pick, progress: 0, duration: 4.5 });
+        }
+      }
+    }
+
+    // Continuous auto-base expansion
+    if (this.automationSettings.autoBuildBase) {
+      this.autoBuildTimer += dt;
+      if (this.autoBuildTimer >= 18.0) {
+        this.autoBuildTimer = 0;
+        if (this.hasLowPower && this.credits >= 800) {
+          const pwDef = this.playerFaction === 'usa' ? 'usa_power_plant' : 'china_nuclear_reactor';
+          const b = this.addBuilding(pwDef, 240 + Math.random() * 120, 200 + Math.random() * 100, false);
+          if (b) {
+            b.isConstructing = true;
+            this.credits -= 600;
+            this.log('[AUTONOMOUS BUILDER] Power plant constructed automatically to support grid.');
+          }
+        }
+      }
+    }
+
+    // Continuous auto-airstrike
+    if (this.automationSettings.autoAirstrike && this.getUpgradeLevel('kinetic_accelerator') > 0) {
+      this.autoAirstrikeTimer += dt;
+      if (this.autoAirstrikeTimer >= 10.0) {
+        this.autoAirstrikeTimer = 0;
+        const enemy = this.units.find(u => u.isEnemy && u.health > 0);
+        if (enemy && !this.atmosphericPlane.isAirstrike) {
+          this.triggerAirstrike(enemy.x, enemy.y);
+        }
+      }
+    }
+
     // 3. Update Units (Movement, Turret Tracking, Combat)
     for (const unit of this.units) {
       if (unit.reloadCooldown > 0) {

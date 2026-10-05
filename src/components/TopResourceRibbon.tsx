@@ -36,6 +36,7 @@ interface TopResourceRibbonProps {
   onRefresh: () => void;
   onFocusPlayer?: () => void;
   onOpenCyanNetwork?: () => void;
+  onOpenIdleDeck?: () => void;
 }
 
 export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
@@ -53,6 +54,7 @@ export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
   onRefresh,
   onFocusPlayer,
   onOpenCyanNetwork,
+  onOpenIdleDeck,
 }) => {
   const [isMuted, setIsMuted] = React.useState(soundManager.getMuted());
 
@@ -186,6 +188,18 @@ export const TopResourceRibbon: React.FC<TopResourceRibbonProps> = ({
 
       {/* Right: Engine Profiler & Accessibility Controls */}
       <div className="flex items-center space-x-2.5">
+        {/* Idle Management & Continuous Automation Deck */}
+        {onOpenIdleDeck && (
+          <button
+            onClick={onOpenIdleDeck}
+            className="bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-400 text-emerald-300 px-2.5 py-1 rounded text-[11px] font-black tracking-wide flex items-center gap-1.5 shadow-[0_0_12px_rgba(0,255,157,0.25)] transition-all cursor-pointer"
+            title="Open Continuous Idle Management & Incremental Upgrades"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <span>IDLE DECK (+${Math.round(engine.getIncomeRates().creditsPerSec)}/s)</span>
+          </button>
+        )}
+
         {/* Cyan Network Tactical Monitor */}
         <button
           onClick={onOpenCyanNetwork}

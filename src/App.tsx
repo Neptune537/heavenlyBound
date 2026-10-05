@@ -10,18 +10,20 @@ import { CncMainMenu } from './components/CncMainMenu';
 import { TacticalCombatLog } from './components/TacticalCombatLog';
 import { NarrativeDeckPanel } from './components/NarrativeDeckPanel';
 import { CyanNetworkMonitor } from './components/CyanNetworkMonitor';
+import { IdleManagementDeck } from './components/IdleManagementDeck';
 
 export const App: React.FC = () => {
   // Game engine singleton
   const engineRef = useRef<CncGameStateEngine>(new CncGameStateEngine());
   const engine = engineRef.current;
 
-  // View & UI states
+  // View & UI states - Default tabs/panels closed to save space!
   const [mode, setMode] = useState<PerspectiveMode>('cncGeneralsClassic');
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(true);
   const [tickCounter, setTickCounter] = useState<number>(0);
   const [cameraTarget, setCameraTarget] = useState<{ x: number; y: number; id: number } | null>(null);
   const [showCyanNetworkModal, setShowCyanNetworkModal] = useState<boolean>(false);
+  const [showIdleDeck, setShowIdleDeck] = useState<boolean>(false);
 
   // Weather & Atmosphere
   const [weatherState, setWeatherState] = useState<string>('Ion Mist & Acid Rain');
@@ -170,6 +172,7 @@ export const App: React.FC = () => {
             onRefresh={triggerRefresh}
             onFocusPlayer={focusOnPlayer}
             onOpenCyanNetwork={() => setShowCyanNetworkModal(true)}
+            onOpenIdleDeck={() => setShowIdleDeck(true)}
           />
 
           {/* Main Battlefield View: 3D Fluoridian Planetary Globe Playing Field */}
@@ -211,6 +214,16 @@ export const App: React.FC = () => {
                 onRefresh={triggerRefresh}
               />
             )}
+
+            {/* Fluoderpod Continuous Idle Management Deck */}
+            {showIdleDeck && (
+              <IdleManagementDeck
+                engine={engine}
+                isOpen={showIdleDeck}
+                onClose={() => setShowIdleDeck(false)}
+                onRefresh={triggerRefresh}
+              />
+            )}
           </div>
 
           {/* Authentic Command & Conquer Generals Command Bar with 3D Holographic Globe Radar */}
@@ -219,6 +232,7 @@ export const App: React.FC = () => {
             onRefresh={triggerRefresh}
             onJumpCamera={handleJumpCamera}
             onEnterBunkerMode={() => setMode('bunkerInternalView')}
+            onOpenIdleDeck={() => setShowIdleDeck(true)}
           />
         </div>
       )}

@@ -23,7 +23,10 @@ import {
   Footprints,
   LogOut,
   Eye,
-  Home
+  Home,
+  ChevronDown,
+  ChevronUp,
+  TrendingUp
 } from 'lucide-react';
 import { soundManager } from '../services/sound';
 
@@ -32,6 +35,7 @@ interface CncCommandBarProps {
   onRefresh: () => void;
   onJumpCamera?: (worldX: number, worldY: number) => void;
   onEnterBunkerMode?: () => void;
+  onOpenIdleDeck?: () => void;
 }
 
 type CommandTab = 'buildings' | 'vehicles' | 'powers';
@@ -40,8 +44,11 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({
   engine, 
   onRefresh, 
   onJumpCamera,
-  onEnterBunkerMode 
+  onEnterBunkerMode,
+  onOpenIdleDeck
 }) => {
+  // Default all tabs / command console to closed/collapsed to save space as requested!
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<CommandTab>('buildings');
 
   // Selected Unit or Building for Inspector
@@ -78,49 +85,90 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({
 
   return (
     <div className="w-full bg-[#0D1219] border-t-2 border-[#384A5C] text-gray-200 select-none shadow-2xl flex flex-col font-mono">
-      {/* 1. Top Ribbon: Faction, Credits, Power Grid, Generals Rank */}
-      <div className="h-9 px-4 bg-[#090D14] border-b border-[#1E293B] flex items-center justify-between text-xs">
-        {/* Faction Badge */}
-        <div className="flex items-center space-x-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
-          <span className="font-black tracking-widest text-cyan-300 uppercase">
-            FACTION: {engine.playerFaction}
-          </span>
-        </div>
-
-        {/* Credits */}
-        <div className="flex items-center space-x-1.5 bg-[#131C29] px-3 py-1 rounded border border-cyan-500/30">
-          <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="text-gray-400">CREDITS:</span>
-          <span className="font-bold text-emerald-400 text-sm">
-            ${Math.round(engine.credits).toLocaleString()}
-          </span>
-        </div>
-
-        {/* Power Grid */}
-        <div className="flex items-center space-x-2 bg-[#131C29] px-3 py-1 rounded border border-[#1E293B]">
-          <Zap className="w-3.5 h-3.5 text-amber-400" />
-          <span className="text-gray-400">POWER:</span>
-          <span className={`font-bold ${engine.hasLowPower ? 'text-red-400 animate-pulse' : 'text-amber-400'}`}>
-            {engine.powerConsumed} / {engine.powerProduced} GW
-          </span>
-          {engine.hasLowPower && (
-            <span className="bg-red-950 text-red-300 text-[10px] px-1.5 py-0.2 rounded font-bold border border-red-500">
-              LOW POWER
+      {/* 1. Top Ribbon: Faction, Credits, Power Grid, Generals Rank & Action Toggles */}
+      <div className="h-9 px-3 bg-[#090D14] border-b border-[#1E293B] flex items-center justify-between text-xs gap-2">
+        {/* Left: Faction & Credits */}
+        <div className="flex items-center space-x-2.5">
+          {/* Faction Badge */}
+          <div className="flex items-center space-x-1.5">
+            <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
+            <span className="font-black tracking-wider text-cyan-300 uppercase text-[11px]">
+              {engine.playerFaction}
             </span>
-          )}
+          </div>
+
+          {/* Credits + Income Rate */}
+          <div className="flex items-center space-x-1.5 bg-[#131C29] px-2.5 py-0.5 rounded border border-cyan-500/30">
+            <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="font-bold text-emerald-400 text-xs">
+              ${Math.round(engine.credits).toLocaleString()}
+            </span>
+            <span className="text-[10px] text-emerald-300/80">
+              (+${Math.round(engine.getIncomeRates().creditsPerSec)}/s)
+            </span>
+          </div>
+
+          {/* Power Grid */}
+          <div className="hidden sm:flex items-center space-x-1.5 bg-[#131C29] px-2.5 py-0.5 rounded border border-[#1E293B]">
+            <Zap className="w-3 h-3 text-amber-400" />
+            <span className={`font-bold text-[11px] ${engine.hasLowPower ? 'text-red-400 animate-pulse' : 'text-amber-400'}`}>
+              {engine.powerConsumed}/{engine.powerProduced} GW
+            </span>
+          </div>
         </div>
 
-        {/* Generals Rank */}
+        {/* Right: Quick Action Buttons & Expand Toggle */}
         <div className="flex items-center space-x-2">
-          <Award className="w-4 h-4 text-amber-400" />
-          <span className="text-gray-400">RANK: 3-STAR GENERAL</span>
-          <span className="text-amber-300 font-bold">({engine.generalsXp} XP)</span>
+          {/* Direct Fire Weapons Button */}
+          <button
+            onClick={() => {
+              const hostile = engine.units.find(u => u.isEnemy && u.health > 0) || engine.buildings.find(b => b.isEnemy && b.health > 0);
+              const pLoc = engine.playerLocation;
+              let angle = 0;
+              if (hostile && pLoc) {
+                angle = Math.atan2(hostile.y - pLoc.y, hostile.x - pLoc.x);
+              }
+              const fired = engine.manualFirePrimary(angle);
+              if (!fired) soundManager.playCannonShot();
+              onRefresh();
+            }}
+            className="bg-red-950 hover:bg-red-900 border border-red-500 text-red-300 px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 shadow-sm transition-transform active:scale-95 cursor-pointer animate-pulse"
+            title="Fire vehicle cannon, bunker defense battery, or plasma rifle immediately [SPACE / L-CLICK]"
+          >
+            <Crosshair className="w-3 h-3 text-red-400" />
+            <span>FIRE WEAPONS</span>
+          </button>
+
+          {/* Idle Management Deck Button */}
+          {onOpenIdleDeck && (
+            <button
+              onClick={onOpenIdleDeck}
+              className="bg-cyan-950 hover:bg-cyan-900 border border-cyan-400 text-cyan-300 px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 shadow-sm transition-transform active:scale-95 cursor-pointer"
+              title="Open Continuous Idle Management & Incremental Upgrades Deck"
+            >
+              <TrendingUp className="w-3 h-3 text-cyan-400" />
+              <span>IDLE DECK</span>
+            </button>
+          )}
+
+          {/* Collapse/Expand Toggle to save space */}
+          <button
+            onClick={() => {
+              setIsExpanded(prev => !prev);
+              soundManager.playSelect();
+            }}
+            className="bg-[#151D28] hover:bg-[#1E293B] border border-gray-600 text-gray-200 px-2 py-1 rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+            title={isExpanded ? 'Collapse console to save space' : 'Expand tactical build console and radar'}
+          >
+            {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            <span>{isExpanded ? 'HIDE' : 'BUILD CONSOLE'}</span>
+          </button>
         </div>
       </div>
 
-      {/* 2. Bottom Main Command Console */}
-      <div className="h-44 px-3 py-2 flex items-stretch space-x-3 bg-gradient-to-b from-[#111722] to-[#0A0E17]">
+      {/* 2. Bottom Main Command Console (Default closed to save space!) */}
+      {isExpanded && (
+        <div className="h-44 px-3 py-2 flex items-stretch space-x-3 bg-gradient-to-b from-[#111722] to-[#0A0E17]">
         {/* Left: 3D Holographic Globe Radar */}
         <div className="w-48 bg-[#070B10] border border-cyan-500/40 rounded p-1 flex flex-col items-center justify-between shrink-0 shadow-inner">
           <HolographicRadarGlobe engine={engine} onJumpCamera={onJumpCamera} />
@@ -545,6 +593,7 @@ export const CncCommandBar: React.FC<CncCommandBarProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };
