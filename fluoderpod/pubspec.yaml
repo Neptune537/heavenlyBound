@@ -1,0 +1,72 @@
+name: fluoderpod
+description: "Unified SDK foundation and dependency aggregator for Cyan Network development."
+version: 0.1.0
+homepage:
+publish_to: 'none'
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=1.17.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.4.3
+  ffi: ^2.2.0
+
+  # fluoridian dependencies
+  fluoridian_jaspr_client:
+    git:
+      url: https://github.com/tritonSama/tithX.git
+      path: fluoridian_jaspr_client
+
+  # fluorescent dependencies
+  fluorescent_core:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_core
+      ref: main
+  fluorescent_flame:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_flame
+      ref: main
+  fluorescent_ecs:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_ecs
+      ref: main
+  fluorescent_vulkan:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_vulkan
+      ref: main
+  fluorescent_webgpu:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_webgpu
+      ref: main
+  fluorescent_fluorite:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_fluorite
+      ref: main
+  fluorescent_metal:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_metal
+      ref: main
+
+dependency_overrides:
+  fluorescent_core:
+    git:
+      url: https://github.com/tritonSama/Fluorescent.git
+      path: fluorescent/packages/fluorescent_core
+      ref: main
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
