@@ -1,0 +1,23 @@
+{
+  "name": "Seraphim Unbound - Tactical Mobile Dashboard",
+  "short_name": "Seraphim PWA",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#030816",
+  "theme_color": "#00f0ff",
+  "description": "Cross-platform mobile dashboard featuring Fluorite 3D View, multi-observer split-screen terminals, and encrypted offline grimoire cache.",
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/Icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/Icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
