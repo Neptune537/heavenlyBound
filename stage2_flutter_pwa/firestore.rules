@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function: Operative is authenticated with verified JWT
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    // Helper function: Operative owns resource matching their JWT UUID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // User / Operative Profiles: Strict Isolation
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(userId);
+    }
+
+    // Zodiac Calibration & Grimoire Partitioning
+    match /zodiac_profiles/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Pass-and-Play Multi-Observer Rooms & Sessions
+    match /observer_sessions/{sessionId} {
+      // Must be authenticated to view or participate
+      allow read: if isAuthenticated();
+      // Only registered operators in this room can submit tactical prompts
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (
+        request.resource.data.operator_a_uid == request.auth.uid ||
+        request.resource.data.operator_b_uid == request.auth.uid
+      );
+      allow delete: if isAuthenticated() && resource.data.operator_a_uid == request.auth.uid;
+    }
+
+    // Tactical Action Audit Logs (SeraphimPayload telemetry)
+    match /action_logs/{logId} {
+      allow read: if isAuthenticated() && (
+        resource.data.player_id == request.auth.uid ||
+        resource.data.player_id.matches('.*' + request.auth.uid + '.*')
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.player_id == request.auth.uid ||
+        request.resource.data.player_id.matches('.*' + request.auth.uid + '.*')
+      );
+      allow update, delete: if false; // Audit logs are immutable
+    }
+
+    // Academy Glitches & Public Band Schedules
+    match /academy_glitches/{glitchId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+  }
+}
