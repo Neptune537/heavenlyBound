@@ -15,3 +15,17 @@ build/
 *.swp
 *.DS_Store
 Thumbs.db
+
+# Game Assets & Raw Media (Archives, 3D Sources, Installers)
+/game assets/
+game assets/
+[Gg]ame [Aa]ssets/
+
+# 3D DCC Sources, CAD & Large Archives
+*.blend
+*.blend1
+*.fbx
+*.stl
+*.rar
+*.7z
+*.msi
