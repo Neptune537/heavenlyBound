@@ -42,32 +42,8 @@ class CyanTacticalHud extends StatelessWidget {
           right: 24,
           child: IgnorePointer(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                // Network Status
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.6)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.hub, color: Colors.cyanAccent, size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        "$activeNodeName • ${latencyMs}ms",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
                 // Hardware & Subsystems
                 Row(
                   children: [

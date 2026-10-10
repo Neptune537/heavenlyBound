@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "heavenlybond.lite"
+    namespace = "com.heavenlybound.seraphim"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,11 +21,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "heavenlybond.lite"
+        // Specify application ID for full Seraphim Unbound game client
+        applicationId = "com.heavenlybound.seraphim"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

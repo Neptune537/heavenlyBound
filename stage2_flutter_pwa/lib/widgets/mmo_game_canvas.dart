@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:fluoderpod/fluoderpod.dart';
+import 'package:fluoderpod/fluoderpod.dart' hide Provider;
 import '../core/constants/app_constants.dart';
 import '../game/martial_combat_engine.dart';
 import '../game/mmo_world_state.dart';
@@ -16,7 +16,6 @@ import '../game/map_tile_manager.dart';
 import '../game/vector_3d_mesh.dart';
 import '../game/glb_mesh_parser.dart';
 import 'continuous_building_deck.dart';
-import '../core/fluoderpod/fluoderpod_view.dart' as fluoderpod;
 
 enum ViewSpectrum {
   highOrbitGlobe, // Strategic 1:1 Earth Globe Overview with Oceans & Continents (Distance > 220)
@@ -70,10 +69,10 @@ class MmoGameCanvas extends StatefulWidget {
   const MmoGameCanvas({super.key});
 
   @override
-  State<MmoGameCanvas> createState() => _MmoGameCanvasState();
+  State<MmoGameCanvas> createState() => MmoGameCanvasState();
 }
 
-class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderStateMixin {
+class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderStateMixin {
   late AnimationController _ticker;
   late MartialCombatEngine _combat;
   late MmoWorldState _world;
@@ -92,11 +91,35 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
   // View Spectrum & Zoom Distance from Earth
   // Distance: 35.0 (First-Person FPS) -> 140.0 (Tactical RTS) -> 350.0 (High Orbit Earth Globe)
   double _cameraDistance = 140.0;
-  bool _showCncSidebar = true;
+  bool _showCncSidebar = false;
   bool _showBuildingDeck = false;
-  bool _showTacticalHud = true;
+  bool _showTacticalHud = false;
   bool _autoOrbitGlobe = false;
   final CyanNativeBindings _cyanBindings = CyanNativeBindings();
+
+  void toggleCncSidebar() => setState(() => _showCncSidebar = !_showCncSidebar);
+  void toggleBuildingDeck() => setState(() => _showBuildingDeck = !_showBuildingDeck);
+  void toggleTacticalHud() => setState(() => _showTacticalHud = !_showTacticalHud);
+  void toggle3dModels() => setState(() => _enable3dModels = !_enable3dModels);
+  void recenterOnPlayer() => setState(() => _centerCameraOnPlayer());
+
+  void _movePlayer(double dx, double dy) {
+    setState(() {
+      if (currentSpectrum == ViewSpectrum.firstPersonFps) {
+        if (dy != 0) {
+          _world.playerX += math.cos(_world.playerFacing) * (-dy * 0.7);
+          _world.playerY += math.sin(_world.playerFacing) * (-dy * 0.7);
+        }
+        if (dx != 0) {
+          _world.playerFacing += dx * 0.015;
+        }
+      } else {
+        _world.playerX += dx;
+        _world.playerY += dy;
+      }
+      _centerCameraOnPlayer();
+    });
+  }
 
   // Planetary Anchor: Coastal Sanctuary situated on the Atlantic/Mediterranean coastline
   // Latitude +37.0°, Longitude -9.2°: where land lies to the North and the deep ocean to the South!
@@ -122,7 +145,6 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
   double _walkBobTimer = 0.0;
 
   bool _isDragging = false;
-  Offset _lastDragPos = Offset.zero;
 
   // Selection Box in Tactical RTS
   Offset? _selectionStart;
@@ -568,6 +590,80 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
     });
   }
 
+  TelemetrySnapshot _buildTelemetrySnapshot() {
+    final blips = <RadarBlipData>[];
+    final boss = _world.bossRobot;
+    if (boss != null && !boss.isDead) {
+      blips.add(RadarBlipData(
+        entityId: boss.id.hashCode,
+        relativeX: boss.x - _world.playerX,
+        relativeZ: boss.y - _world.playerY,
+        altitudeOffset: 0.0,
+        isHostile: true,
+        blipType: 1,
+      ));
+    }
+    for (final tm in _teamWorld.teammates) {
+      blips.add(RadarBlipData(
+        entityId: tm.callsign.hashCode,
+        relativeX: tm.x - _world.playerX,
+        relativeZ: tm.y - _world.playerY,
+        altitudeOffset: 0.0,
+        isHostile: false,
+        blipType: 2,
+      ));
+    }
+    for (final e in _world.entities.take(16)) {
+      if (e.isDead || e.entityType == EntityType.robotBoss) continue;
+      blips.add(RadarBlipData(
+        entityId: e.id.hashCode,
+        relativeX: e.x - _world.playerX,
+        relativeZ: e.y - _world.playerY,
+        altitudeOffset: 0.0,
+        isHostile: e.isHostile,
+        blipType: 0,
+      ));
+    }
+
+    return TelemetrySnapshot(
+      frameIndex: DateTime.now().millisecondsSinceEpoch ~/ 16,
+      timestampUs: DateTime.now().microsecondsSinceEpoch,
+      playerHealth: _combat.currentHp.toDouble(),
+      playerMaxHealth: _combat.maxHp.toDouble(),
+      playerShield: _combat.currentQi,
+      playerMaxShield: _combat.maxQi,
+      playerEnergy: _combat.currentQi,
+      playerMaxEnergy: _combat.maxQi,
+      heatLevel: (_cannonCooldown > 0 ? 50 : 0),
+      radarBlips: blips,
+    );
+  }
+
+  SanitizedUiSnapshot _buildUiSnapshot() {
+    final headingDeg = (_world.playerFacing * 180.0 / math.pi) % 360.0;
+    final boss = _world.bossRobot;
+    final hasLock = boss != null && !boss.isDead;
+    double distToTarget = 0.0;
+    if (hasLock) {
+      distToTarget = math.sqrt(
+        math.pow(boss.x - _world.playerX, 2) + math.pow(boss.y - _world.playerY, 2),
+      );
+    }
+
+    return SanitizedUiSnapshot(
+      compassHeadingDegrees: headingDeg < 0 ? headingDeg + 360.0 : headingDeg,
+      speedKmh: _combat.isDashing ? 210.0 : 95.0,
+      altitudeMeters: _cameraDistance,
+      currentAmmo: _combat.currentQi.toInt(),
+      reserveAmmo: _combat.maxQi.toInt(),
+      weaponHeatPercentage: (_cannonCooldown / 0.32).clamp(0.0, 1.0),
+      targetLocked: hasLock,
+      targetLeadX: hasLock ? ((boss.x - _world.playerX) * 0.005).clamp(-0.4, 0.4) : 0.0,
+      targetLeadY: hasLock ? ((boss.y - _world.playerY) * 0.005).clamp(-0.4, 0.4) : 0.0,
+      activeQuestDistance: distToTarget,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final boss = _world.bossRobot;
@@ -579,11 +675,12 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
       onKeyEvent: _handleKeyEvent,
       child: Listener(
         // Seamless Mouse Wheel Zoom:
-        // 35-70 (First-Person FPS) <-> 70-220 (Tactical RTS) <-> 220-420 (Earth Globe)
+        // Scroll UP (scrollDelta.dy < 0) = Zoom IN (decrease _cameraDistance)
+        // Scroll DOWN (scrollDelta.dy > 0) = Zoom OUT (increase _cameraDistance)
         onPointerSignal: (pointerSignal) {
           if (pointerSignal is PointerScrollEvent) {
             setState(() {
-              final zoomDelta = pointerSignal.scrollDelta.dy * 0.45;
+              final zoomDelta = pointerSignal.scrollDelta.dy * 0.35;
               _cameraDistance = (_cameraDistance + zoomDelta).clamp(30.0, 420.0);
             });
           }
@@ -595,47 +692,50 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
               _focusNode.requestFocus();
             }
           },
-          onPanStart: (details) {
+          onScaleStart: (details) {
             if (!_focusNode.hasFocus) {
               _focusNode.requestFocus();
             }
             _isDragging = true;
-            _lastDragPos = details.localPosition;
-            if (spectrum == ViewSpectrum.tacticalRts) {
-              _selectionStart = details.localPosition;
-              _selectionCurrent = details.localPosition;
+            if (spectrum == ViewSpectrum.tacticalRts && details.pointerCount == 1) {
+              _selectionStart = details.localFocalPoint;
+              _selectionCurrent = details.localFocalPoint;
             }
           },
-          onPanUpdate: (details) {
+          onScaleUpdate: (details) {
             if (!_isDragging) return;
-            final delta = details.localPosition - _lastDragPos;
-            _lastDragPos = details.localPosition;
+            final delta = details.focalPointDelta;
 
             setState(() {
-              if (spectrum == ViewSpectrum.firstPersonFps) {
-                // FPS Look: Rotate player facing angle & tilt pitch
-                _world.playerFacing -= delta.dx * 0.0045;
-                _fpsPitch = (_fpsPitch - delta.dy * 0.0045).clamp(-0.65, 0.65);
-              } else if (spectrum == ViewSpectrum.tacticalRts) {
-                if (_selectionStart != null) {
-                  _selectionCurrent = details.localPosition;
+              // 1. Pinch Zoom
+              if (details.scale != 1.0) {
+                final zoomFactor = 1.0 / details.scale;
+                _cameraDistance = (_cameraDistance * zoomFactor).clamp(30.0, 420.0);
+              }
+
+              // 2. Pan / Drag
+              if (delta != Offset.zero) {
+                if (spectrum == ViewSpectrum.firstPersonFps) {
+                  _world.playerFacing -= delta.dx * 0.0045;
+                  _fpsPitch = (_fpsPitch - delta.dy * 0.0045).clamp(-0.65, 0.65);
+                } else if (spectrum == ViewSpectrum.tacticalRts) {
+                  if (_selectionStart != null && details.pointerCount == 1) {
+                    _selectionCurrent = details.localFocalPoint;
+                  } else {
+                    final zoom = (260.0 / _cameraDistance) * 1.6;
+                    _world.playerX -= delta.dx / zoom;
+                    _world.playerY += delta.dy / zoom;
+                    _centerCameraOnPlayer();
+                  }
                 } else {
-                  // Direct 1:1 tactical panning scaled to current zoom level
-                  final zoom = (260.0 / _cameraDistance) * 1.6;
-                  _world.playerX -= delta.dx / zoom;
-                  _world.playerY += delta.dy / zoom;
-                  _centerCameraOnPlayer(); // Keeps globe synchronized with tactical panning
+                  _targetYaw -= delta.dx * 0.0055;
+                  _targetPitch = (_targetPitch + delta.dy * 0.0055).clamp(-math.pi * 0.485, math.pi * 0.485);
                 }
-              } else {
-                // High Orbit Earth Globe:
-                _targetYaw -= delta.dx * 0.0055;
-                _targetPitch = (_targetPitch + delta.dy * 0.0055).clamp(-math.pi * 0.485, math.pi * 0.485);
               }
             });
           },
-          onPanEnd: (_) {
+          onScaleEnd: (_) {
             _isDragging = false;
-            // Complete C&C unit selection box in RTS mode
             if (_selectionStart != null && _selectionCurrent != null) {
               setState(() {
                 for (final u in _world.entities) {
@@ -686,7 +786,7 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
       children: [
         // 1. Primary Full-Fidelity Custom Render Viewport
         Positioned.fill(
-          child: spectrum == ViewSpectrum.highOrbitGlobe ? fluoderpod.FluoderpodView(onEntityTapped: (id) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Cyan Network Comms Linked: $id")))) : CustomPaint(
+          child: CustomPaint(
             painter: _SeraphimWorldPainter(
               spectrum: spectrum,
               cameraDistance: _cameraDistance,
@@ -711,6 +811,20 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
             ),
           ),
         ),
+
+        // 1.5. Fluorite Native Procedural Tactical HUD & Battle Visor Overlay
+        if (_showTacticalHud)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: TacticalHudOverlay(
+                telemetry: _buildTelemetrySnapshot(),
+                uiState: _buildUiSnapshot(),
+                filterMode: spectrum == ViewSpectrum.firstPersonFps
+                    ? VisorFilterMode.normal
+                    : VisorFilterMode.tacticalArOverlay,
+              ),
+            ),
+          ),
 
         // 2. 12-Foot Boss Robot Health Bar
         if (boss != null && !boss.isDead)
@@ -922,32 +1036,32 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
             ),
             child: Column(
               children: [
-                const Icon(Icons.public, color: AppConstants.cyanNeon, size: 16),
+                const Icon(Icons.zoom_in, color: AppConstants.cyanNeon, size: 16),
                 const RotatedBox(
                   quarterTurns: -1,
-                  child: Text("ORBIT", style: TextStyle(color: AppConstants.cyanNeon, fontSize: 8, fontWeight: FontWeight.bold)),
+                  child: Text("ZOOM IN", style: TextStyle(color: AppConstants.cyanNeon, fontSize: 8, fontWeight: FontWeight.bold)),
                 ),
                 Expanded(
                   child: RotatedBox(
                     quarterTurns: -1,
                     child: Slider(
-                      value: _cameraDistance,
+                      value: (450.0 - _cameraDistance).clamp(30.0, 420.0),
                       min: 30.0,
                       max: 420.0,
                       activeColor: AppConstants.cyanNeon,
                       inactiveColor: Colors.white24,
-                      onChanged: (val) => setState(() => _cameraDistance = val),
+                      onChanged: (val) => setState(() => _cameraDistance = 450.0 - val),
                     ),
                   ),
                 ),
                 const RotatedBox(
                   quarterTurns: -1,
-                  child: Text("FPS VIEW", style: TextStyle(color: AppConstants.amberGold, fontSize: 8, fontWeight: FontWeight.bold)),
+                  child: Text("GLOBE", style: TextStyle(color: AppConstants.amberGold, fontSize: 8, fontWeight: FontWeight.bold)),
                 ),
                 InkWell(
                   onTap: _toggleFpsView,
                   child: Icon(
-                    spectrum == ViewSpectrum.firstPersonFps ? Icons.videocam : Icons.visibility,
+                    spectrum == ViewSpectrum.firstPersonFps ? Icons.videocam : Icons.public,
                     color: AppConstants.amberGold,
                     size: 16,
                   ),
@@ -1070,71 +1184,8 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
             ),
           ),
 
-        // 7. Action Bar: Primary Weapon Trigger (SPACE) & Martial Skills
-        Positioned(
-          bottom: 16,
-          left: 16,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                onTap: _firePrimaryWeapon,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.red.shade900, Colors.black],
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.redAccent, width: 1.5),
-                    boxShadow: [
-                      BoxShadow(color: Colors.redAccent.withValues(alpha: 0.4), blurRadius: 10),
-                    ],
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.gps_fixed, color: Colors.redAccent, size: 20),
-                      SizedBox(width: 8),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text("FIRE PRIMARY WEAPON", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
-                          Text("[SPACE / CLICK]", style: TextStyle(color: Colors.white54, fontSize: 8, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              _buildSkillButton("KATANA SLASH", "1", AppConstants.cyanNeon, _triggerDragonPalm),
-              const SizedBox(width: 8),
-              _buildSkillButton("GALE SWEEP", "2", AppConstants.magentaNeon, _triggerGaleSweep),
-              const SizedBox(width: 8),
-              _buildSkillButton("CHI BURST", "3", AppConstants.amberGold, _triggerChiBurst),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: (spectrum == ViewSpectrum.firstPersonFps) ? AppConstants.cyanNeon : Colors.black87,
-                  foregroundColor: (spectrum == ViewSpectrum.firstPersonFps) ? Colors.black : Colors.white,
-                  side: const BorderSide(color: AppConstants.cyanNeon, width: 1.5),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                ),
-                icon: Icon(
-                  (spectrum == ViewSpectrum.firstPersonFps) ? Icons.grid_view : Icons.visibility,
-                  size: 16,
-                ),
-                label: Text(
-                  (spectrum == ViewSpectrum.firstPersonFps) ? "RTS VIEW [F]" : "FPS VIEW [F]",
-                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
-                ),
-                onPressed: _toggleFpsView,
-              ),
-            ],
-          ),
-        ),
+        // 7. Virtual D-Pad Avatar Movement Controls (Bottom-Left)
+        _buildVirtualDPad(),
 
         // 8. Toggle C&C Sidebar & HUD Visor (when closed)
         if (!_showCncSidebar && spectrum != ViewSpectrum.highOrbitGlobe)
@@ -1160,7 +1211,7 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
                     side: BorderSide(color: _showTacticalHud ? AppConstants.cyanNeon : Colors.white30),
                   ),
                   icon: Icon(Icons.view_in_ar, color: _showTacticalHud ? AppConstants.cyanNeon : Colors.white54, size: 16),
-                  label: Text("VISOR HUD [V]: ${_showTacticalHud ? 'ON' : 'OFF'}", style: TextStyle(color: _showTacticalHud ? AppConstants.cyanNeon : Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
+                  label: Text("FLUORITE HUD [V]: ${_showTacticalHud ? 'ON' : 'OFF'}", style: TextStyle(color: _showTacticalHud ? AppConstants.cyanNeon : Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
                   onPressed: () => setState(() => _showTacticalHud = !_showTacticalHud),
                 ),
               ],
@@ -1190,6 +1241,77 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildVirtualDPad() {
+    return Positioned(
+      bottom: 24,
+      left: 24,
+      child: Container(
+        width: 120,
+        height: 120,
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.65),
+          shape: BoxShape.circle,
+          border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.5), width: 1.5),
+          boxShadow: [
+            BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.2), blurRadius: 10),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: IconButton(
+                icon: const Icon(Icons.arrow_drop_up, color: AppConstants.cyanNeon, size: 30),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _movePlayer(0, -14.0),
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: IconButton(
+                icon: const Icon(Icons.arrow_drop_down, color: AppConstants.cyanNeon, size: 30),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _movePlayer(0, 14.0),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: IconButton(
+                icon: const Icon(Icons.arrow_left, color: AppConstants.cyanNeon, size: 30),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _movePlayer(-14.0, 0),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                icon: const Icon(Icons.arrow_right, color: AppConstants.cyanNeon, size: 30),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _movePlayer(14.0, 0),
+              ),
+            ),
+            Align(
+              alignment: Alignment.center,
+              child: Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: AppConstants.cyanNeon.withValues(alpha: 0.8),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1292,28 +1414,7 @@ class _MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProvider
     );
   }
 
-  Widget _buildSkillButton(String name, String hotkey, Color color, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.18),
-          shape: BoxShape.circle,
-          border: Border.all(color: color, width: 1.5),
-          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 6)],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(hotkey, style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.bold)),
-            Text(name.split(' ').first, style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900)),
-          ],
-        ),
-      ),
-    );
-  }
+
 
   Offset? _screenToWorld(Offset screenPos, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -2145,114 +2246,25 @@ class _SeraphimWorldPainter extends CustomPainter {
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
-    // 1.5. Real-World CartoDB Dark Matter / OSM Tactical Map Tiles
+    // 2. Real-World OpenStreetMap Tactical Map Tiles
     _paintTacticalMapTiles(canvas, size, center, zoom);
 
-    // 2. Multi-Harmonic Shaded Heightfield Mesh
-    final halfW = (size.width / zoom) * 0.6;
-    final halfH = (size.height / zoom) * 0.6;
-    const gridStep = 32.0;
-
-    final minX = ((world.playerX - halfW) / gridStep).floor() * gridStep;
-    final maxX = ((world.playerX + halfW) / gridStep).ceil() * gridStep;
-    final minY = ((world.playerY - halfH) / gridStep).floor() * gridStep;
-    final maxY = ((world.playerY + halfH) / gridStep).ceil() * gridStep;
-
-    final gridBorder = Paint()
-      ..color = AppConstants.cyanNeon.withValues(alpha: 0.05)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.5;
-
-    for (double gx = minX; gx < maxX; gx += gridStep) {
-      for (double gy = minY; gy < maxY; gy += gridStep) {
-        final h00 = _sampleHeight(gx, gy);
-        final h10 = _sampleHeight(gx + gridStep, gy);
-        final h11 = _sampleHeight(gx + gridStep, gy + gridStep);
-        final h01 = _sampleHeight(gx, gy + gridStep);
-        final hAvg = (h00 + h10 + h11 + h01) * 0.25;
-
-        // Directional illumination normal from North-West (-0.6, 0.7)
-        final slopeX = (h10 - h00 + h11 - h01) / (2.0 * gridStep);
-        final slopeY = (h01 - h00 + h11 - h10) / (2.0 * gridStep);
-        final diffuse = (0.55 + 0.45 * (-slopeX * (-0.6) - slopeY * 0.7)).clamp(0.2, 1.0);
-
-        Color baseColor;
-        if (gy < -75) {
-          // Deep Sapphire Ocean Waters
-          baseColor = const Color(0xFF0A2E50);
-        } else if (gy < -55) {
-          // Coastal Golden Beach Sand & Dunes
-          baseColor = const Color(0xFFD4A373);
-        } else if (hAvg < -4.0) {
-          // Sunken Canyon Trench & Rich Fertile Earth
-          baseColor = const Color(0xFF3E2723);
-        } else if (hAvg < 8.0) {
-          // Lush Temperate Continental Grassland & Moss
-          baseColor = const Color(0xFF2D6A4F);
-        } else if (hAvg < 18.0) {
-          // Exposed Granite Plateau & Highland Stone
-          baseColor = const Color(0xFF52616B);
-        } else {
-          // Snow-Capped Alpine Mountain Crest
-          baseColor = const Color(0xFFD9E2EC);
-        }
-
-        final r = ((baseColor.r * 255.0) * diffuse).toInt().clamp(0, 255);
-        final g = ((baseColor.g * 255.0) * diffuse).toInt().clamp(0, 255);
-        final b = ((baseColor.b * 255.0) * diffuse).toInt().clamp(0, 255);
-        final quadAlpha = tileManager.tileStreamingEnabled ? 110 : 255;
-        final quadColor = Color.fromARGB(quadAlpha, r, g, b);
-
-        final p00 = _worldToSphere(gx, gy, center, 0);
-        final p10 = _worldToSphere(gx + gridStep, gy, center, 0);
-        final p11 = _worldToSphere(gx + gridStep, gy + gridStep, center, 0);
-        final p01 = _worldToSphere(gx, gy + gridStep, center, 0);
-
-        final quadPath = Path()
-          ..moveTo(p00.x, p00.y)
-          ..lineTo(p10.x, p10.y)
-          ..lineTo(p11.x, p11.y)
-          ..lineTo(p01.x, p01.y)
-          ..close();
-
-        canvas.drawPath(quadPath, Paint()..color = quadColor);
-        canvas.drawPath(quadPath, gridBorder);
-
-        // Dynamic oceanic wave ripple along the coast
-        if (gy < -75 && (gx % 64.0).abs() < 1.0) {
-          final wavePhase = (DateTime.now().millisecondsSinceEpoch % 1500) / 1500.0;
-          final waveY = p00.y + math.sin(wavePhase * math.pi * 2 + gx * 0.05) * 3.0;
-          canvas.drawLine(
-            Offset(p00.x, waveY),
-            Offset(p10.x, waveY),
-            Paint()..color = const Color(0xFF16608C).withValues(alpha: 0.6)..strokeWidth = 1.4,
-          );
-        }
-      }
-    }
-
-    // 3. Heavy Convoy Roadways & Tank Tread Ruts
-    _paintRoadways(canvas, center, zoom);
-
-    // 4. Scorched Impact Blast Calderas (Boss Colossus drop point)
-    _paintImpactCraters(canvas, center, zoom);
-
-    // 5. Tiberium / Magitek Crystalline Spires (Mining Veins)
-    _paintCrystallineVeins(canvas, center, zoom);
-
-    // 6. Geothermal Steam Vents
-    _paintSteamVents(canvas, center, zoom);
-
-    // 7. Fortified Citadel Base Foundation Pad & Apron (Uses real 3D City Architecture if loaded)
+    // 3. Fortified Citadel Base Foundation Pad & Apron
     _paintCitadelFoundation(canvas, center, zoom);
+
+    // 4. Heavy Roadways & Blast Calderas
+    _paintRoadways(canvas, center, zoom);
+    _paintImpactCraters(canvas, center, zoom);
+    _paintCrystallineVeins(canvas, center, zoom);
+    _paintSteamVents(canvas, center, zoom);
   }
 
   void _paintTacticalMapTiles(Canvas canvas, Size size, Offset center, double zoom) {
     if (!tileManager.tileStreamingEnabled) return;
 
     // Convert player position to WGS84 Lat/Lon
-    final playerLatDeg = (_MmoGameCanvasState.baseLat + world.playerY * _MmoGameCanvasState.coordScale) * 180.0 / math.pi;
-    final playerLonDeg = (_MmoGameCanvasState.baseLon + world.playerX * _MmoGameCanvasState.coordScale) * 180.0 / math.pi;
+    final playerLatDeg = (MmoGameCanvasState.baseLat + world.playerY * MmoGameCanvasState.coordScale) * 180.0 / math.pi;
+    final playerLonDeg = (MmoGameCanvasState.baseLon + world.playerX * MmoGameCanvasState.coordScale) * 180.0 / math.pi;
 
     // Tactical zoom level: 12 if zoomed out, 13 if close
     final z = cameraDistance > 160 ? 12 : 13;
@@ -2271,10 +2283,10 @@ class _SeraphimWorldPainter extends CustomPainter {
         final bounds = MapTileManager.tileToBounds(coord);
 
         // Convert tile bounds (WGS84 Lat/Lon degrees) to local world units
-        final wx0 = (bounds.minLon * math.pi / 180.0 - _MmoGameCanvasState.baseLon) / _MmoGameCanvasState.coordScale;
-        final wx1 = (bounds.maxLon * math.pi / 180.0 - _MmoGameCanvasState.baseLon) / _MmoGameCanvasState.coordScale;
-        final wy0 = (bounds.minLat * math.pi / 180.0 - _MmoGameCanvasState.baseLat) / _MmoGameCanvasState.coordScale;
-        final wy1 = (bounds.maxLat * math.pi / 180.0 - _MmoGameCanvasState.baseLat) / _MmoGameCanvasState.coordScale;
+        final wx0 = (bounds.minLon * math.pi / 180.0 - MmoGameCanvasState.baseLon) / MmoGameCanvasState.coordScale;
+        final wx1 = (bounds.maxLon * math.pi / 180.0 - MmoGameCanvasState.baseLon) / MmoGameCanvasState.coordScale;
+        final wy0 = (bounds.minLat * math.pi / 180.0 - MmoGameCanvasState.baseLat) / MmoGameCanvasState.coordScale;
+        final wy1 = (bounds.maxLat * math.pi / 180.0 - MmoGameCanvasState.baseLat) / MmoGameCanvasState.coordScale;
 
         // Convert world units to screen canvas space (top-left, top-right, bottom-right, bottom-left)
         final p00 = _worldToSphere(wx0, wy1, center, 0);
@@ -3128,8 +3140,8 @@ class _SeraphimWorldPainter extends CustomPainter {
       return _SpherePoint(sx, sy, 1.0);
     }
 
-    final lon = _MmoGameCanvasState.worldToLon(wx);
-    final lat = _MmoGameCanvasState.worldToLat(wy);
+    final lon = MmoGameCanvasState.worldToLon(wx);
+    final lat = MmoGameCanvasState.worldToLat(wy);
     return _projectSpherical(lat, lon, center, R);
   }
 

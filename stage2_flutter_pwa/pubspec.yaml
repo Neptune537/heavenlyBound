@@ -13,6 +13,7 @@ dependencies:
   
   # State Management & Architecture
   provider: ^6.1.2
+  flutter_riverpod: ^3.4.3
   
   # Local Encrypted Storage & Cryptography
   sqflite: ^2.3.3+1
@@ -44,6 +45,8 @@ dependencies:
     path: ../fluorescent/packages/fluorescent_flame
   fluorescent_webgpu:
     path: ../fluorescent/packages/fluorescent_webgpu
+  fluorescent_fluorite:
+    path: ../fluorescent/packages/fluorescent_fluorite
   fluoderpod:
     path: ../fluoderpod
   cloud_firestore: ^6.10.0

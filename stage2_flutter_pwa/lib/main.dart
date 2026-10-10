@@ -14,6 +14,7 @@ import 'providers/fluorite_3d_provider.dart';
 import 'providers/economy_provider.dart';
 import 'screens/dashboard_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:fluoderpod/fluoderpod.dart' hide Provider;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,11 +48,13 @@ void main() async {
   }
 
   runApp(
-    SeraphimStage2App(
-      authService: authService,
-      localDb: localDb,
-      apiClient: apiClient,
-      wsClient: wsClient,
+    ProviderScope(
+      child: SeraphimStage2App(
+        authService: authService,
+        localDb: localDb,
+        apiClient: apiClient,
+        wsClient: wsClient,
+      ),
     ),
   );
 }

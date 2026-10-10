@@ -7,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final fluoderpodBridgeProvider = Provider<FluoderpodBridge>((ref) => FluoderpodBridge());
 
 class FluoderpodBridge {
-  int _textureId = -1;
-  bool _isInitialized = false;
+  final int _textureId = -1;
+  final bool _isInitialized = false;
 
   Future<bool> initialize({required int width, required int height}) async {
     return false;

@@ -1,10 +1,8 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluoderpod/fluoderpod.dart';
 import 'dart:math' as math;
 
 import '../../game/mmo_world_state.dart';
 import '../../game/team_world_state.dart';
-import 'fluoderpod_bridge.dart';
 
 // Constants from MmoGameCanvas
 const double baseLon = -9.2 * math.pi / 180.0;

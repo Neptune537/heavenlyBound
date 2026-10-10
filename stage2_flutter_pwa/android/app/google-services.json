@@ -33,6 +33,35 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:615673989451:android:3990859e07765c9cf2c0cf",
+        "android_client_info": {
+          "package_name": "com.heavenlybound.seraphim"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "615673989451-aq68kqjc9cl0k96vkqhjpdr7hag8otkn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJoLx3brTuHywaAJY5Tc1gnnW0TESaKhM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "615673989451-aq68kqjc9cl0k96vkqhjpdr7hag8otkn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"

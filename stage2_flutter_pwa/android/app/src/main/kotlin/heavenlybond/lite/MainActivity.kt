@@ -1,5 +1,1 @@
-package heavenlybond.lite
-
-import io.flutter.embedding.android.FlutterActivity
-
-class MainActivity : FlutterActivity()
+// Moved to com/heavenlybound/seraphim/MainActivity.kt

@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 
 /// Supported Map Tile Base Layer Providers per order_-1.md §2.2
 enum MapTileSource {
-  cartoDarkMatter, // CartoDB Dark Matter (Celestia-punk dark mode default)
-  cartoDarkNoLabels, // CartoDB Dark Matter without road text labels
-  openStreetMap, // Standard OpenStreetMap
-  cartoVoyager, // CartoDB Voyager tactical satellite-contrast layer
+  cartoDarkMatter,
+  cartoDarkNoLabels,
+  openStreetMap,
+  cartoVoyager,
 }
 
 /// Slippy map tile coordinate (z = zoom level, x = column, y = row)
@@ -57,11 +57,6 @@ class TileBounds {
 }
 
 /// Fluonder Map Tile Manager & Asynchronous Quadtree Streamer.
-/// Implements order_-1.md §2.2:
-/// - Streams CartoDB Dark Matter and OpenStreetMap tiles across multi-scale zoom levels.
-/// - In High-Orbit (D > 220): streams orbital base tiles (z=1..2) for spherical planetary mapping.
-/// - In Tactical RTS (70 < D <= 220): streams localized high-resolution tiles (z=11..14) for base terrain.
-/// - In First-Person (D <= 70): anchors world origin (0,0) to tactical street tiles.
 class MapTileManager extends ChangeNotifier {
   static final MapTileManager _instance = MapTileManager._internal();
   factory MapTileManager() => _instance;
@@ -84,14 +79,16 @@ class MapTileManager extends ChangeNotifier {
   }
 
   void setTileSource(MapTileSource source) {
-    if (_activeSource == source) return;
-    _activeSource = source;
-    notifyListeners();
+    if (_activeSource != source) {
+      _activeSource = source;
+      notifyListeners();
+    }
   }
 
   void cycleTileSource() {
-    final nextIndex = (_activeSource.index + 1) % MapTileSource.values.length;
-    _activeSource = MapTileSource.values[nextIndex];
+    final values = MapTileSource.values;
+    final nextIdx = (_activeSource.index + 1) % values.length;
+    _activeSource = values[nextIdx];
     notifyListeners();
   }
 
@@ -100,19 +97,19 @@ class MapTileManager extends ChangeNotifier {
 
   /// Get the CDN URL for a given tile coordinate
   String getTileUrl(TileCoordinate coord, [MapTileSource? source]) {
-    final src = source ?? _activeSource;
-    switch (src) {
+    final s = source ?? _activeSource;
+    switch (s) {
       case MapTileSource.cartoDarkMatter:
-        final sub = ['a', 'b', 'c', 'd'][(coord.x + coord.y) % 4];
-        return 'https://$sub.basemaps.cartocdn.com/dark_all/${coord.z}/${coord.x}/${coord.y}.png';
+        final subdomain = ['a', 'b', 'c', 'd'][(coord.x + coord.y).abs() % 4];
+        return 'https://$subdomain.basemaps.cartocdn.com/dark_all/${coord.z}/${coord.x}/${coord.y}.png';
       case MapTileSource.cartoDarkNoLabels:
-        final sub = ['a', 'b', 'c', 'd'][(coord.x + coord.y) % 4];
-        return 'https://$sub.basemaps.cartocdn.com/dark_nolabels/${coord.z}/${coord.x}/${coord.y}.png';
+        final subdomain = ['a', 'b', 'c', 'd'][(coord.x + coord.y).abs() % 4];
+        return 'https://$subdomain.basemaps.cartocdn.com/dark_nolabels/${coord.z}/${coord.x}/${coord.y}.png';
+      case MapTileSource.cartoVoyager:
+        final subdomain = ['a', 'b', 'c', 'd'][(coord.x + coord.y).abs() % 4];
+        return 'https://$subdomain.basemaps.cartocdn.com/rastertiles/voyager/${coord.z}/${coord.x}/${coord.y}.png';
       case MapTileSource.openStreetMap:
         return 'https://tile.openstreetmap.org/${coord.z}/${coord.x}/${coord.y}.png';
-      case MapTileSource.cartoVoyager:
-        final sub = ['a', 'b', 'c', 'd'][(coord.x + coord.y) % 4];
-        return 'https://$sub.basemaps.cartocdn.com/rastertiles/voyager/${coord.z}/${coord.x}/${coord.y}.png';
     }
   }
 
@@ -159,7 +156,6 @@ class MapTileManager extends ChangeNotifier {
 
     if (!_inFlight.contains(key)) {
       _inFlight.add(key);
-      // Defer request out of paint() call stack to avoid synchronous stream resolution
       Future.microtask(() => _requestTile(coord));
     }
     return null;
@@ -176,13 +172,11 @@ class MapTileManager extends ChangeNotifier {
       listener = ImageStreamListener(
         (ImageInfo info, bool synchronousCall) {
           if (_tileCache.length >= maxCacheEntries) {
-            // Evict oldest entry
             final firstKey = _tileCache.keys.first;
             _tileCache.remove(firstKey);
           }
           _tileCache[key] = info.image;
           _inFlight.remove(key);
-          // Defer notification to microtask to prevent build scheduled during frame
           Future.microtask(() {
             notifyListeners();
           });

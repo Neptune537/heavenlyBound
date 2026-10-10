@@ -10,6 +10,8 @@ class CyanNode {
   final int latencyMs;
   final bool isOnline;
   final bool isHomebase;
+  final bool isTitan;
+  final String? titanElement;
 
   const CyanNode({
     required this.id,
@@ -19,6 +21,8 @@ class CyanNode {
     required this.latencyMs,
     this.isOnline = true,
     this.isHomebase = false,
+    this.isTitan = false,
+    this.titanElement,
   });
 }
 
@@ -44,6 +48,10 @@ class CyanGlobeOverview extends StatefulWidget {
     CyanNode(id: 'node-ap-east', name: 'Tokyo Gateway', latitude: 35.6, longitude: 139.7, latencyMs: 42),
     CyanNode(id: 'node-ap-se', name: 'Singapore Hub', latitude: 1.3, longitude: 103.8, latencyMs: 38),
     CyanNode(id: 'node-sa-east', name: 'São Paulo Edge', latitude: -23.5, longitude: -46.6, latencyMs: 65),
+    CyanNode(id: 'titan-lyra', name: 'Lyra (10ft Titan)', latitude: 10.0, longitude: 0.0, latencyMs: 0, isTitan: true, titanElement: 'Radiance'),
+    CyanNode(id: 'titan-kael', name: 'Kael (10ft Titan)', latitude: -20.0, longitude: 90.0, latencyMs: 0, isTitan: true, titanElement: 'Flame'),
+    CyanNode(id: 'titan-orion', name: 'Orion (10ft Titan)', latitude: 45.0, longitude: -120.0, latencyMs: 0, isTitan: true, titanElement: 'Tide'),
+    CyanNode(id: 'titan-vesper', name: 'Vesper (10ft Titan)', latitude: -40.0, longitude: 150.0, latencyMs: 0, isTitan: true, titanElement: 'Shadow'),
   ];
 
   @override
@@ -380,3 +388,4 @@ class CyanImmersiveView extends StatelessWidget {
     );
   }
 }
+

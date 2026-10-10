@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_constants.dart';
 import '../core/network/websocket_client.dart';
@@ -15,6 +14,7 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  final GlobalKey<MmoGameCanvasState> _canvasKey = GlobalKey<MmoGameCanvasState>();
   bool _isMenuOpen = false;
 
   void _toggleMenu() {
@@ -27,28 +27,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppConstants.backgroundDark,
-      // Full screen gaming experience, no standard AppBar or BottomNavBar
       body: Stack(
         children: [
-          // 1. The Core Game Engine Canvas
-          const Positioned.fill(
-            child: MmoGameCanvas(),
+          // 1. Core Game Engine Canvas
+          Positioned.fill(
+            child: MmoGameCanvas(key: _canvasKey),
           ),
 
-          // 2. HUD / Start Button (AAA Style)
+          // 2. Glowing Pause / Menu Button (Top-Right)
           Positioned(
             top: 16,
             right: 16,
             child: SafeArea(
-              child: IconButton(
-                icon: const Icon(Icons.menu, color: Colors.white, size: 32),
-                tooltip: 'Start Menu (Esc)',
-                onPressed: _toggleMenu,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _toggleMenu,
+                  borderRadius: BorderRadius.circular(24),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.85),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppConstants.cyanNeon, width: 2.0),
+                      boxShadow: [
+                        BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.35), blurRadius: 10),
+                      ],
+                    ),
+                    child: const Icon(Icons.menu, color: AppConstants.cyanNeon, size: 28),
+                  ),
+                ),
               ),
             ),
           ),
 
-          // 3. The "Start Menu" Overlay
+          // 3. Consolidated Pause Menu Overlay
           if (_isMenuOpen)
             Positioned.fill(
               child: _buildStartMenu(context),
@@ -65,75 +78,108 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return GestureDetector(
       onTap: _toggleMenu,
       child: Container(
-        color: Colors.black.withValues(alpha: 0.6),
+        color: Colors.black.withValues(alpha: 0.7),
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
           child: Center(
             child: GestureDetector(
-              onTap: () {}, // Prevent tap from closing menu
-              child: Container(
-                width: 320,
-                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-                decoration: BoxDecoration(
-                  color: AppConstants.backgroundDark.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.3)),
-                  boxShadow: [
-                    BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.1), blurRadius: 20),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'PAUSED',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 8.0,
+              onTap: () {}, // Prevent tap inside from closing menu
+              child: SingleChildScrollView(
+                child: Container(
+                  width: 340,
+                  padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 24),
+                  decoration: BoxDecoration(
+                    color: AppConstants.backgroundDark.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.4)),
+                    boxShadow: [
+                      BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.15), blurRadius: 20),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'PAUSED',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 8.0,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(height: 1, color: AppConstants.cyanNeon.withValues(alpha: 0.5)),
-                    const SizedBox(height: 24),
-                    
-                    _buildMenuButton(context, 'RESUME', Icons.play_arrow, _toggleMenu),
-                    const SizedBox(height: 12),
-                    
-                    // Connection Status inside menu
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            ws.currentStatus == WsConnectionStatus.connected ? Icons.wifi : Icons.wifi_off,
-                            color: ws.currentStatus == WsConnectionStatus.connected
-                                ? AppConstants.emeraldNeon
-                                : AppConstants.amberGold,
-                            size: 16,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            ws.currentStatus == WsConnectionStatus.connected ? 'CYAN NETWORK LIVE' : 'OFFLINE',
-                            style: TextStyle(
+                      const SizedBox(height: 6),
+                      Container(height: 1, color: AppConstants.cyanNeon.withValues(alpha: 0.5)),
+                      const SizedBox(height: 20),
+                      
+                      _buildMenuButton(context, 'RESUME', Icons.play_arrow, _toggleMenu),
+                      const SizedBox(height: 10),
+
+                      _buildMenuButton(context, 'C&C COMMAND BAR', Icons.view_sidebar, () {
+                        _canvasKey.currentState?.toggleCncSidebar();
+                        _toggleMenu();
+                      }),
+                      const SizedBox(height: 10),
+
+                      _buildMenuButton(context, 'BUILDING DECK', Icons.architecture, () {
+                        _canvasKey.currentState?.toggleBuildingDeck();
+                        _toggleMenu();
+                      }),
+                      const SizedBox(height: 10),
+
+                      _buildMenuButton(context, 'TACTICAL HUD', Icons.dashboard, () {
+                        _canvasKey.currentState?.toggleTacticalHud();
+                        _toggleMenu();
+                      }),
+                      const SizedBox(height: 10),
+
+                      _buildMenuButton(context, 'TOGGLE 3D MODELS', Icons.view_in_ar, () {
+                        _canvasKey.currentState?.toggle3dModels();
+                        _toggleMenu();
+                      }),
+                      const SizedBox(height: 10),
+
+                      _buildMenuButton(context, 'RE-CENTER ON JULES', Icons.my_location, () {
+                        _canvasKey.currentState?.recenterOnPlayer();
+                        _toggleMenu();
+                      }),
+                      const SizedBox(height: 16),
+                      
+                      // Connection Status inside menu
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              ws.currentStatus == WsConnectionStatus.connected ? Icons.wifi : Icons.wifi_off,
                               color: ws.currentStatus == WsConnectionStatus.connected
                                   ? AppConstants.emeraldNeon
                                   : AppConstants.amberGold,
-                              fontWeight: FontWeight.bold,
+                              size: 16,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Text(
+                              ws.currentStatus == WsConnectionStatus.connected ? 'CYAN NETWORK LIVE' : 'OFFLINE',
+                              style: TextStyle(
+                                color: ws.currentStatus == WsConnectionStatus.connected
+                                    ? AppConstants.emeraldNeon
+                                    : AppConstants.amberGold,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    
-                    const SizedBox(height: 12),
-                    _buildMenuButton(context, 'SEVER LINK (LOGOUT)', Icons.logout, () {
-                      _toggleMenu();
-                      auth.signOut();
-                    }, color: Colors.redAccent),
-                  ],
+                      
+                      const SizedBox(height: 12),
+                      _buildMenuButton(context, 'SEVER LINK (LOGOUT)', Icons.logout, () {
+                        _toggleMenu();
+                        auth.signOut();
+                      }, color: Colors.redAccent),
+                    ],
+                  ),
                 ),
               ),
             ),
