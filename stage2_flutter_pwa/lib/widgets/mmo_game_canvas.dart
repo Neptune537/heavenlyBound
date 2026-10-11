@@ -2765,11 +2765,46 @@ class _SeraphimWorldPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
-    for (double fwd = 15.0; fwd < 180.0; fwd += 18.0) {
-      final sy = horizonY + (14.0 / fwd) * fovScale;
+    // Calculate grid offsets based on player position and facing direction
+    final pX = world.playerX;
+    final pY = world.playerY;
+    final pFacing = world.playerFacing;
+    final cosF = math.cos(pFacing);
+    final sinF = math.sin(pFacing);
+
+    final forwardPos = pX * cosF + pY * sinF;
+    final sidePos = pX * sinF - pY * cosF;
+    final gridSpacing = 18.0;
+    
+    final offsetFwd = forwardPos % gridSpacing;
+    final offsetSide = sidePos % gridSpacing;
+
+    // 1. Horizontal scrolling lines
+    for (double fwd = 5.0; fwd < 200.0; fwd += gridSpacing) {
+      double actualFwd = fwd - offsetFwd;
+      if (actualFwd < 1.0) continue; // Don't draw behind the camera
+
+      final sy = horizonY + (14.0 / actualFwd) * fovScale;
       if (sy >= horizonY && sy <= size.height) {
         canvas.drawLine(Offset(0, sy), Offset(size.width, sy), gridPaint);
       }
+    }
+
+    // 2. Perspective vertical lines converging at the horizon
+    for (double side = -160.0; side <= 160.0; side += gridSpacing) {
+      double actualSide = side - offsetSide;
+      
+      // Calculate intersection at the bottom of the screen
+      final bottomY = size.height;
+      final bottomDist = 14.0 / ((bottomY - horizonY) / fovScale);
+      final bottomX = cx + (actualSide / bottomDist) * fovScale;
+
+      // Calculate intersection at a far horizon line to create vanishing point effect
+      final horizonDist = 180.0;
+      final topY = horizonY + (14.0 / horizonDist) * fovScale;
+      final topX = cx + (actualSide / horizonDist) * fovScale;
+
+      canvas.drawLine(Offset(topX, topY), Offset(bottomX, bottomY), gridPaint);
     }
 
     // C. 3D Projected World Entities (12-Ft Boss Colossus with assets/models/monsters/mecha0.glb)
