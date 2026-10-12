@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:fluoderpod/fluoderpod.dart' hide Provider;
 import '../core/constants/app_constants.dart';
 import '../game/martial_combat_engine.dart';
@@ -83,6 +85,8 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   // 3D Asset Models from assets folder
   Mesh3D? _mecha0BossMesh;
+  Mesh3D? _mecha1Mesh;
+  Mesh3D? _mecha5Mesh;
   Mesh3D? _katanaMesh;
   Mesh3D? _cityMesh;
   bool _assetsLoaded = false;
@@ -96,6 +100,55 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   bool _showTacticalHud = false;
   bool _autoOrbitGlobe = false;
   final CyanNativeBindings _cyanBindings = CyanNativeBindings();
+
+  // Movable Floating Tab & HUD Position Offsets (Touch & Hold to Move)
+  Offset _topRibbonOffset = const Offset(12, 14);
+  Offset _orbitBarOffset = const Offset(14, 14);
+  Offset _zoomBarOffset = const Offset(16, 100);
+  Offset _dpadOffset = const Offset(24, 24);
+  Offset _fireButtonOffset = const Offset(28, 28);
+  Offset _cncSidebarOffset = const Offset(12, 60);
+
+  // Interactive Construction Placement Mode
+  StructureType? _pendingStructureType;
+  String? _pendingStructureName;
+  int _pendingStructureCost = 0;
+  String? _pendingUnitType;
+  String? _pendingUnitName;
+  int _pendingUnitCost = 0;
+
+  void _selectStructureForPlacement(String name, StructureType type, int cost) {
+    if (_idleEngine.cyanEnergy < cost) return;
+    setState(() {
+      _pendingStructureType = type;
+      _pendingStructureName = name;
+      _pendingStructureCost = cost;
+      _pendingUnitType = null;
+      _pendingUnitName = null;
+      _showCncSidebar = false;
+    });
+  }
+
+  void _selectUnitForPlacement(String name, String typeName, int cost) {
+    if (_idleEngine.cyanEnergy < cost) return;
+    setState(() {
+      _pendingUnitType = typeName;
+      _pendingUnitName = name;
+      _pendingUnitCost = cost;
+      _pendingStructureType = null;
+      _pendingStructureName = null;
+      _showCncSidebar = false;
+    });
+  }
+
+  void _cancelPlacementMode() {
+    setState(() {
+      _pendingStructureType = null;
+      _pendingStructureName = null;
+      _pendingUnitType = null;
+      _pendingUnitName = null;
+    });
+  }
 
   void toggleCncSidebar() => setState(() => _showCncSidebar = !_showCncSidebar);
   void toggleBuildingDeck() => setState(() => _showBuildingDeck = !_showBuildingDeck);
@@ -111,7 +164,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           _world.playerY += math.sin(_world.playerFacing) * (-dy * 0.7);
         }
         if (dx != 0) {
-          _world.playerFacing += dx * 0.015;
+          _world.playerFacing -= dx * 0.015;
         }
       } else {
         _world.playerX += dx;
@@ -121,14 +174,50 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     });
   }
 
-  // Planetary Anchor: Coastal Sanctuary situated on the Atlantic/Mediterranean coastline
-  // Latitude +37.0°, Longitude -9.2°: where land lies to the North and the deep ocean to the South!
-  static const double baseLon = -9.2 * math.pi / 180.0;
-  static const double baseLat = 37.0 * math.pi / 180.0;
+  // Planetary Anchor: Dynamic Real-World GPS Location (Default: Mediterranean Coast)
+  static double baseLon = -9.2 * math.pi / 180.0;
+  static double baseLat = 37.0 * math.pi / 180.0;
+  double _baseLon = -9.2 * math.pi / 180.0;
+  double _baseLat = 37.0 * math.pi / 180.0;
+  String _gpsLocationLabel = "SYNCING REAL-TIME GPS...";
   static const double coordScale = 0.0016; // Radians per world unit
 
-  static double worldToLon(double wx) => baseLon + wx * coordScale;
-  static double worldToLat(double wy) => (baseLat + wy * coordScale).clamp(-math.pi * 0.485, math.pi * 0.485);
+  double worldToLon(double wx) => _baseLon + wx * coordScale;
+  double worldToLat(double wy) => (_baseLat + wy * coordScale).clamp(-math.pi * 0.485, math.pi * 0.485);
+
+  Future<void> _fetchRealGpsLocation() async {
+    try {
+      final response = await http.get(Uri.parse('https://ipapi.co/json/')).timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final double? lat = (data['latitude'] as num?)?.toDouble();
+        final double? lon = (data['longitude'] as num?)?.toDouble();
+        final String city = data['city'] ?? 'Local Sector';
+        final String country = data['country_name'] ?? 'Earth';
+
+        if (lat != null && lon != null && mounted) {
+          final latRad = lat * math.pi / 180.0;
+          final lonRad = lon * math.pi / 180.0;
+          setState(() {
+            _baseLat = latRad;
+            _baseLon = lonRad;
+            baseLat = latRad;
+            baseLon = lonRad;
+            _globeYaw = lonRad;
+            _globePitch = latRad;
+            _targetYaw = lonRad;
+            _targetPitch = latRad;
+            _gpsLocationLabel = "★ GPS LOCK: $city, $country (${lat.toStringAsFixed(2)}°, ${lon.toStringAsFixed(2)}°) ★";
+            _centerCameraOnPlayer();
+          });
+          _tileManager.preloadTacticalRegion(lat, lon);
+          debugPrint('[GPS Lock] Synced real location: $_gpsLocationLabel');
+        }
+      }
+    } catch (e) {
+      debugPrint('[GPS Lock] Location fallback active: $e');
+    }
+  }
 
   // Planetary Orbit Angles
   double _globeYaw = baseLon;
@@ -193,6 +282,9 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     _tileManager.preloadOrbitalTiles();
     _tileManager.preloadTacticalRegion(37.0, -9.2);
     _tileManager.addListener(_onTileLoaded);
+
+    // Sync real-time GPS location
+    _fetchRealGpsLocation();
 
     _focusNode.addListener(() {
       if (!_focusNode.hasFocus) {
@@ -275,41 +367,61 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   Future<void> _loadAsset3dModels() async {
     try {
-      // 1. Load 12-foot Titan Mecha Boss from assets/models/monsters/mecha0.glb
-      final bossMesh = await GlbMeshParser.loadGlbAsset(
-        'assets/models/monsters/mecha0.glb',
-        name: 'TitanMecha0',
-        defaultColor: const Color(0xFF1E2229),
-        emissiveColor: const Color(0xFFFF1E38),
-        scale: 1.0,
-        maxPolys: 850,
-      );
-
-      // 2. Load Cyberpunk Katana from assets/models/weapons/cyberpunk_katana.glb
-      final katanaMesh = await GlbMeshParser.loadGlbAsset(
-        'assets/models/weapons/cyberpunk_katana.glb',
-        name: 'CyberpunkKatana',
-        defaultColor: Colors.white,
-        emissiveColor: AppConstants.cyanNeon,
-        scale: 1.0,
-        maxPolys: 300,
-      );
-
-      // 3. Load Cyberpunk City Architecture from assets/models/cyberpunk_city.glb
-      final cityMesh = await GlbMeshParser.loadGlbAsset(
-        'assets/models/cyberpunk_city.glb',
-        name: 'CyberpunkCity',
-        defaultColor: const Color(0xFF142E40),
-        emissiveColor: AppConstants.cyanNeon,
-        scale: 1.0,
-        maxPolys: 600,
-      );
+      final results = await Future.wait([
+        // 1. Load 12-foot Titan Mecha Boss
+        GlbMeshParser.loadGlbAsset(
+          'assets/models/monsters/mecha0.glb',
+          name: 'TitanMecha0',
+          defaultColor: const Color(0xFF1E2229),
+          emissiveColor: const Color(0xFFFF1E38),
+          scale: 1.0,
+          maxPolys: 850,
+        ),
+        // 2. Load Heavy Assault Mecha
+        GlbMeshParser.loadGlbAsset(
+          'assets/models/monsters/mecha1.glb',
+          name: 'Mecha1Assault',
+          defaultColor: AppConstants.emeraldNeon,
+          emissiveColor: AppConstants.cyanNeon,
+          scale: 1.0,
+          maxPolys: 650,
+        ),
+        // 3. Load Operative Sentinel Mecha
+        GlbMeshParser.loadGlbAsset(
+          'assets/models/monsters/mecha5.glb',
+          name: 'Mecha5Sentinel',
+          defaultColor: AppConstants.magentaNeon,
+          emissiveColor: AppConstants.amberGold,
+          scale: 1.0,
+          maxPolys: 650,
+        ),
+        // 4. Load Cyberpunk Katana
+        GlbMeshParser.loadGlbAsset(
+          'assets/models/weapons/cyberpunk_katana.glb',
+          name: 'CyberpunkKatana',
+          defaultColor: Colors.white,
+          emissiveColor: AppConstants.cyanNeon,
+          scale: 1.0,
+          maxPolys: 300,
+        ),
+        // 5. Load Cyberpunk City Architecture
+        GlbMeshParser.loadGlbAsset(
+          'assets/models/cyberpunk_city.glb',
+          name: 'CyberpunkCity',
+          defaultColor: const Color(0xFF142E40),
+          emissiveColor: AppConstants.cyanNeon,
+          scale: 1.0,
+          maxPolys: 600,
+        ),
+      ]);
 
       if (mounted) {
         setState(() {
-          _mecha0BossMesh = bossMesh;
-          _katanaMesh = katanaMesh;
-          _cityMesh = cityMesh;
+          _mecha0BossMesh = results[0];
+          _mecha1Mesh = results[1];
+          _mecha5Mesh = results[2];
+          _katanaMesh = results[3];
+          _cityMesh = results[4];
           _assetsLoaded = true;
         });
       }
@@ -707,16 +819,17 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             final delta = details.focalPointDelta;
 
             setState(() {
-              // 1. Pinch Zoom
+              // 1. Dampened Pinch Zoom
               if (details.scale != 1.0) {
-                final zoomFactor = 1.0 / details.scale;
-                _cameraDistance = (_cameraDistance * zoomFactor).clamp(30.0, 420.0);
+                final scaleDelta = (details.scale - 1.0) * 0.15;
+                _cameraDistance = (_cameraDistance * (1.0 - scaleDelta)).clamp(30.0, 420.0);
               }
 
               // 2. Pan / Drag
               if (delta != Offset.zero) {
                 if (spectrum == ViewSpectrum.firstPersonFps) {
-                  _world.playerFacing -= delta.dx * 0.0045;
+                  // Dragging right = turn right (+), dragging left = turn left (-)
+                  _world.playerFacing += delta.dx * 0.0045;
                   _fpsPitch = (_fpsPitch - delta.dy * 0.0045).clamp(-0.65, 0.65);
                 } else if (spectrum == ViewSpectrum.tacticalRts) {
                   if (_selectionStart != null && details.pointerCount == 1) {
@@ -750,6 +863,25 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             }
           },
           onTapUp: (details) {
+            if (_pendingStructureType != null || _pendingUnitType != null) {
+              final clickTarget = _screenToWorld(details.localPosition, MediaQuery.of(context).size);
+              if (clickTarget != null) {
+                setState(() {
+                  if (_pendingStructureType != null) {
+                    _idleEngine.cyanEnergy -= _pendingStructureCost;
+                    _idleEngine.purchaseStructure(_pendingStructureType!, _teamWorld, clickTarget.dx, clickTarget.dy);
+                    _pendingStructureType = null;
+                    _pendingStructureName = null;
+                  } else if (_pendingUnitType != null) {
+                    _idleEngine.cyanEnergy -= _pendingUnitCost;
+                    _world.spawnArmyUnitAt(_pendingUnitType!, clickTarget.dx, clickTarget.dy);
+                    _pendingUnitType = null;
+                    _pendingUnitName = null;
+                  }
+                });
+              }
+              return;
+            }
             if (currentSpectrum == ViewSpectrum.highOrbitGlobe) {
               _handleGlobeClick(details.localPosition, MediaQuery.of(context).size);
             }
@@ -803,7 +935,11 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               explosions: _explosions,
               orbitalSatellites: _orbitalSatellites,
               tileManager: _tileManager,
+              baseLat: _baseLat,
+              baseLon: _baseLon,
               mecha0BossMesh: _enable3dModels ? _mecha0BossMesh : null,
+              mecha1Mesh: _enable3dModels ? _mecha1Mesh : null,
+              mecha5Mesh: _enable3dModels ? _mecha5Mesh : null,
               katanaMesh: _enable3dModels ? _katanaMesh : null,
               cityMesh: _enable3dModels ? _cityMesh : null,
               selectionStart: _selectionStart,
@@ -879,315 +1015,435 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             ),
           ),
 
-        // 3. Top Mode & Altitude Spectrum Ribbon
+        // 3. Top Mode & Altitude Spectrum Ribbon (Movable when touched & held)
         Positioned(
-          top: (boss != null && !boss.isDead) ? 68 : 14,
-          left: 12,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  spectrum == ViewSpectrum.highOrbitGlobe
-                      ? Icons.public
-                      : spectrum == ViewSpectrum.tacticalRts
-                          ? Icons.grid_view
-                          : Icons.visibility,
-                  color: AppConstants.cyanNeon,
-                  size: 16,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  spectrum == ViewSpectrum.highOrbitGlobe
-                      ? "1:1 SCALE EARTH GLOBE (OCEANS & CONTINENTS // WHEEL TO ZOOM)"
-                      : spectrum == ViewSpectrum.tacticalRts
-                          ? "COASTAL TACTICAL RTS // ARMY COMMAND [PRESS F FOR FPS]"
-                          : "FIRST-PERSON SHOOTER (FPS) // GROUND COMBAT VS 12-FT BOSS",
-                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.8),
-                ),
-                if (_assetsLoaded) ...[
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () => setState(() => _enable3dModels = !_enable3dModels),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: _enable3dModels
-                            ? AppConstants.emeraldNeon.withValues(alpha: 0.22)
-                            : Colors.white10,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: _enable3dModels ? AppConstants.emeraldNeon : Colors.white24,
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Text(
-                        _enable3dModels
-                            ? "★ 3D GLB: 60FPS [PRESS M]"
-                            : "⚡ 3D VECTOR: ULTRA FAST [M]",
-                        style: TextStyle(
-                          color: _enable3dModels ? AppConstants.emeraldNeon : Colors.white70,
-                          fontSize: 8,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () => setState(() => _tileManager.cycleTileSource()),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _tileManager.tileStreamingEnabled
-                          ? AppConstants.cyanNeon.withValues(alpha: 0.18)
-                          : Colors.white10,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white24,
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.map,
-                          color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white38,
-                          size: 11,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          "TILES: ${_tileManager.activeSource.name.toUpperCase().replaceAll('CARTO', 'CARTO ')} [${_tileManager.cachedTileCount}]",
-                          style: TextStyle(
-                            color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white70,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // 4. Orbit View Quick-Rotate Control Bar (Top Right in Globe view)
-        if (spectrum == ViewSpectrum.highOrbitGlobe)
-          Positioned(
-            top: 14,
-            right: 14,
+          top: _topRibbonOffset.dy,
+          left: _topRibbonOffset.dx,
+          child: GestureDetector(
+            onPanUpdate: (details) {
+              setState(() {
+                _topRibbonOffset += details.delta;
+              });
+            },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.4)),
+                border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.5)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildGlobeToolBtn(Icons.my_location, "RESET TO BASE", _centerCameraOnPlayer),
-                  _buildGlobeToolBtn(Icons.rotate_left, "WEST", () => setState(() => _targetYaw -= 0.6)),
-                  _buildGlobeToolBtn(Icons.rotate_right, "EAST", () => setState(() => _targetYaw += 0.6)),
-                  _buildGlobeToolBtn(Icons.arrow_upward, "NORTH", () => setState(() => _targetPitch = (_targetPitch + 0.4).clamp(-math.pi * 0.485, math.pi * 0.485))),
-                  _buildGlobeToolBtn(Icons.arrow_downward, "SOUTH", () => setState(() => _targetPitch = (_targetPitch - 0.4).clamp(-math.pi * 0.485, math.pi * 0.485))),
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: () => setState(() => _autoOrbitGlobe = !_autoOrbitGlobe),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _autoOrbitGlobe ? AppConstants.cyanNeon.withValues(alpha: 0.25) : Colors.white10,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: _autoOrbitGlobe ? AppConstants.cyanNeon : Colors.white24),
+                  Icon(
+                    spectrum == ViewSpectrum.highOrbitGlobe
+                        ? Icons.public
+                        : spectrum == ViewSpectrum.tacticalRts
+                            ? Icons.grid_view
+                            : Icons.visibility,
+                    color: AppConstants.cyanNeon,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    spectrum == ViewSpectrum.highOrbitGlobe
+                        ? "1:1 SCALE EARTH GLOBE (OCEANS & CONTINENTS // WHEEL TO ZOOM)"
+                        : spectrum == ViewSpectrum.tacticalRts
+                            ? "COASTAL TACTICAL RTS // ARMY COMMAND [PRESS F FOR FPS]"
+                            : "FIRST-PERSON SHOOTER (FPS) // GROUND COMBAT VS 12-FT BOSS",
+                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.8),
+                  ),
+                  if (_assetsLoaded) ...[
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () => setState(() => _enable3dModels = !_enable3dModels),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: _enable3dModels
+                              ? AppConstants.emeraldNeon.withValues(alpha: 0.22)
+                              : Colors.white10,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: _enable3dModels ? AppConstants.emeraldNeon : Colors.white24,
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Text(
+                          _enable3dModels
+                              ? "★ 3D GLB: 60FPS [PRESS M]"
+                              : "⚡ 3D VECTOR: ULTRA FAST [M]",
+                          style: TextStyle(
+                            color: _enable3dModels ? AppConstants.emeraldNeon : Colors.white70,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
                       ),
-                      child: Text(
-                        _autoOrbitGlobe ? "SPIN: ON" : "SPIN: OFF",
-                        style: TextStyle(color: _autoOrbitGlobe ? AppConstants.cyanNeon : Colors.white70, fontSize: 9, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () => setState(() => _tileManager.cycleTileSource()),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: _tileManager.tileStreamingEnabled
+                            ? AppConstants.cyanNeon.withValues(alpha: 0.18)
+                            : Colors.white10,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white24,
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.map,
+                            color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white38,
+                            size: 11,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            "TILES: ${_tileManager.activeSource.name.toUpperCase().replaceAll('CARTO', 'CARTO ')} [${_tileManager.cachedTileCount}]",
+                            style: TextStyle(
+                              color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white70,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-
-        // 5. Seamless Zoom Altitude Slider (Right Side)
-        Positioned(
-          right: _showCncSidebar ? 230 : 16,
-          top: 100,
-          bottom: 120,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.82),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.4)),
-            ),
-            child: Column(
-              children: [
-                const Icon(Icons.zoom_in, color: AppConstants.cyanNeon, size: 16),
-                const RotatedBox(
-                  quarterTurns: -1,
-                  child: Text("ZOOM IN", style: TextStyle(color: AppConstants.cyanNeon, fontSize: 8, fontWeight: FontWeight.bold)),
-                ),
-                Expanded(
-                  child: RotatedBox(
-                    quarterTurns: -1,
-                    child: Slider(
-                      value: (450.0 - _cameraDistance).clamp(30.0, 420.0),
-                      min: 30.0,
-                      max: 420.0,
-                      activeColor: AppConstants.cyanNeon,
-                      inactiveColor: Colors.white24,
-                      onChanged: (val) => setState(() => _cameraDistance = 450.0 - val),
-                    ),
-                  ),
-                ),
-                const RotatedBox(
-                  quarterTurns: -1,
-                  child: Text("GLOBE", style: TextStyle(color: AppConstants.amberGold, fontSize: 8, fontWeight: FontWeight.bold)),
-                ),
-                InkWell(
-                  onTap: _toggleFpsView,
-                  child: Icon(
-                    spectrum == ViewSpectrum.firstPersonFps ? Icons.videocam : Icons.public,
-                    color: AppConstants.amberGold,
-                    size: 16,
-                  ),
-                ),
-              ],
             ),
           ),
         ),
 
-        // 6. C&C Tactical Army & Citadel Command Bar (Right Dock)
-        if (_showCncSidebar && spectrum != ViewSpectrum.highOrbitGlobe)
+        // 4. Orbit View Quick-Rotate Control Bar (Movable when touched & held)
+        if (spectrum == ViewSpectrum.highOrbitGlobe)
           Positioned(
-            right: 12,
-            top: 60,
-            bottom: 16,
-            width: 210,
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    const Color(0xFF091824).withValues(alpha: 0.95),
-                    Colors.black.withValues(alpha: 0.95),
+            top: _orbitBarOffset.dy,
+            right: _orbitBarOffset.dx,
+            child: GestureDetector(
+              onPanUpdate: (details) {
+                setState(() {
+                  _orbitBarOffset += Offset(-details.delta.dx, details.delta.dy);
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildGlobeToolBtn(Icons.my_location, "RESET TO BASE", _centerCameraOnPlayer),
+                    _buildGlobeToolBtn(Icons.rotate_left, "WEST", () => setState(() => _targetYaw -= 0.6)),
+                    _buildGlobeToolBtn(Icons.rotate_right, "EAST", () => setState(() => _targetYaw += 0.6)),
+                    _buildGlobeToolBtn(Icons.arrow_upward, "NORTH", () => setState(() => _targetPitch = (_targetPitch + 0.4).clamp(-math.pi * 0.485, math.pi * 0.485))),
+                    _buildGlobeToolBtn(Icons.arrow_downward, "SOUTH", () => setState(() => _targetPitch = (_targetPitch - 0.4).clamp(-math.pi * 0.485, math.pi * 0.485))),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: () => setState(() => _autoOrbitGlobe = !_autoOrbitGlobe),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _autoOrbitGlobe ? AppConstants.cyanNeon.withValues(alpha: 0.25) : Colors.white10,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: _autoOrbitGlobe ? AppConstants.cyanNeon : Colors.white24),
+                        ),
+                        child: Text(
+                          _autoOrbitGlobe ? "SPIN: ON" : "SPIN: OFF",
+                          style: TextStyle(color: _autoOrbitGlobe ? AppConstants.cyanNeon : Colors.white70, fontSize: 9, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.6), width: 1.5),
-                boxShadow: [
-                  BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.2), blurRadius: 12),
-                ],
+              ),
+            ),
+          ),
+
+        // 5. Seamless Zoom Altitude Slider (Movable when touched & held)
+        Positioned(
+          right: _zoomBarOffset.dx,
+          top: _zoomBarOffset.dy,
+          bottom: 120,
+          child: GestureDetector(
+            onPanUpdate: (details) {
+              setState(() {
+                _zoomBarOffset += Offset(-details.delta.dx, details.delta.dy);
+              });
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.4)),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.shield, color: AppConstants.cyanNeon, size: 16),
-                          SizedBox(width: 6),
-                          Text(
-                            "C&C COMMAND BAR",
-                            style: TextStyle(color: AppConstants.cyanNeon, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.0),
-                          ),
-                        ],
-                      ),
-                      InkWell(
-                        onTap: () => setState(() => _showCncSidebar = false),
-                        child: const Icon(Icons.close, color: Colors.white54, size: 16),
-                      ),
-                    ],
+                  const Icon(Icons.zoom_in, color: AppConstants.cyanNeon, size: 16),
+                  const RotatedBox(
+                    quarterTurns: -1,
+                    child: Text("ZOOM IN", style: TextStyle(color: AppConstants.cyanNeon, fontSize: 8, fontWeight: FontWeight.bold)),
                   ),
-                  const Divider(color: Colors.white24, height: 16),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text("ENERGY: ${_idleEngine.cyanEnergy.toInt()}", style: const TextStyle(color: AppConstants.cyanNeon, fontSize: 9, fontWeight: FontWeight.bold)),
-                      Text("DARKSTEEL: ${_idleEngine.darksteelAlloy.toInt()}", style: const TextStyle(color: AppConstants.amberGold, fontSize: 9, fontWeight: FontWeight.bold)),
-                    ],
+                  Expanded(
+                    child: RotatedBox(
+                      quarterTurns: -1,
+                      child: Slider(
+                        value: (450.0 - _cameraDistance).clamp(30.0, 420.0),
+                        min: 30.0,
+                        max: 420.0,
+                        activeColor: AppConstants.cyanNeon,
+                        inactiveColor: Colors.white24,
+                        onChanged: (val) => setState(() => _cameraDistance = 450.0 - val),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 10),
-
-                  const Text("BUILD STRIKE ARMY:", style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  _buildCncButton("Cyan Siege Tank", "tank", 80, Icons.directions_car),
-                  _buildCncButton("Titan Mech Walker", "mech", 110, Icons.smart_toy),
-                  _buildCncButton("Cyberbike Scout", "bike", 45, Icons.two_wheeler),
-                  _buildCncButton("Ore Harvester", "harvester", 70, Icons.local_shipping),
-
-                  const SizedBox(height: 10),
-                  const Text("EXPAND HOME CITADEL:", style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  _buildStructureButton("Energy Pylon", StructureType.quantumEnergyPylon, 45),
-                  _buildStructureButton("Extraction Rig", StructureType.darksteelExtractionRig, 80),
-                  _buildStructureButton("Magitech Foundry", StructureType.automatedMagitechFoundry, 150),
-                  _buildStructureButton("Rail Turret", StructureType.sentinelRailTurret, 90),
-
-                  const Spacer(),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.cyanNeon.withValues(alpha: 0.25),
-                            side: const BorderSide(color: AppConstants.cyanNeon),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                          ),
-                          icon: const Icon(Icons.home_work, color: AppConstants.cyanNeon, size: 14),
-                          label: Text(
-                            _isNearHomeBase ? "AT BASE [E]" : "RALLY BASE [E]",
-                            style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
-                          ),
-                          onPressed: _rallyToHomeBase,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.amberGold.withValues(alpha: 0.25),
-                            side: const BorderSide(color: AppConstants.amberGold),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                          ),
-                          icon: const Icon(Icons.flag, color: AppConstants.amberGold, size: 14),
-                          label: const Text(
-                            "DEPLOY HERE",
-                            style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
-                          ),
-                          onPressed: _relocateHomeBaseToPlayer,
-                        ),
-                      ),
-                    ],
+                  const RotatedBox(
+                    quarterTurns: -1,
+                    child: Text("GLOBE", style: TextStyle(color: AppConstants.amberGold, fontSize: 8, fontWeight: FontWeight.bold)),
+                  ),
+                  InkWell(
+                    onTap: _toggleFpsView,
+                    child: Icon(
+                      spectrum == ViewSpectrum.firstPersonFps ? Icons.videocam : Icons.public,
+                      color: AppConstants.amberGold,
+                      size: 16,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
+        ),
 
-        // 7. Virtual D-Pad Avatar Movement Controls (Bottom-Left)
+        // 6. C&C Tactical Army & Citadel Command Bar (Movable when touched & held)
+        if (_showCncSidebar && spectrum != ViewSpectrum.highOrbitGlobe)
+          Positioned(
+            right: _cncSidebarOffset.dx,
+            top: _cncSidebarOffset.dy,
+            bottom: 16,
+            width: 210,
+            child: GestureDetector(
+              onPanUpdate: (details) {
+                setState(() {
+                  _cncSidebarOffset += Offset(-details.delta.dx, details.delta.dy);
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      const Color(0xFF091824).withValues(alpha: 0.95),
+                      Colors.black.withValues(alpha: 0.95),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.6), width: 1.5),
+                  boxShadow: [
+                    BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.2), blurRadius: 12),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.shield, color: AppConstants.cyanNeon, size: 16),
+                            SizedBox(width: 6),
+                            Text(
+                              "C&C COMMAND BAR",
+                              style: TextStyle(color: AppConstants.cyanNeon, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.0),
+                            ),
+                          ],
+                        ),
+                        InkWell(
+                          onTap: () => setState(() => _showCncSidebar = false),
+                          child: const Icon(Icons.close, color: Colors.white54, size: 16),
+                        ),
+                      ],
+                    ),
+                    const Divider(color: Colors.white24, height: 16),
+
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text("ENERGY: ${_idleEngine.cyanEnergy.toInt()}", style: const TextStyle(color: AppConstants.cyanNeon, fontSize: 9, fontWeight: FontWeight.bold)),
+                        Text("DARKSTEEL: ${_idleEngine.darksteelAlloy.toInt()}", style: const TextStyle(color: AppConstants.amberGold, fontSize: 9, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    const Text("BUILD STRIKE ARMY:", style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    _buildCncButton("Cyan Siege Tank", "tank", 80, Icons.directions_car),
+                    _buildCncButton("Titan Mech Walker", "mech", 110, Icons.smart_toy),
+                    _buildCncButton("Cyberbike Scout", "bike", 45, Icons.two_wheeler),
+                    _buildCncButton("Ore Harvester", "harvester", 70, Icons.local_shipping),
+
+                    const SizedBox(height: 10),
+                    const Text("EXPAND HOME CITADEL:", style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    _buildStructureButton("Energy Pylon", StructureType.quantumEnergyPylon, 45),
+                    _buildStructureButton("Extraction Rig", StructureType.darksteelExtractionRig, 80),
+                    _buildStructureButton("Magitech Foundry", StructureType.automatedMagitechFoundry, 150),
+                    _buildStructureButton("Rail Turret", StructureType.sentinelRailTurret, 90),
+
+                    const Spacer(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppConstants.cyanNeon.withValues(alpha: 0.25),
+                              side: const BorderSide(color: AppConstants.cyanNeon),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                            ),
+                            icon: const Icon(Icons.home_work, color: AppConstants.cyanNeon, size: 14),
+                            label: Text(
+                              _isNearHomeBase ? "AT BASE [E]" : "RALLY BASE [E]",
+                              style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                            ),
+                            onPressed: _rallyToHomeBase,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppConstants.amberGold.withValues(alpha: 0.25),
+                              side: const BorderSide(color: AppConstants.amberGold),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                            ),
+                            icon: const Icon(Icons.flag, color: AppConstants.amberGold, size: 14),
+                            label: const Text(
+                              "DEPLOY HERE",
+                              style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                            ),
+                            onPressed: _relocateHomeBaseToPlayer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+        // 7. Virtual D-Pad Avatar Movement Controls (Movable when touched & held)
         _buildVirtualDPad(),
 
-        // 8. Toggle C&C Sidebar & HUD Visor (when closed)
+        // 8. Glowing Plasma Cannon FIRE Button (Movable when touched & held)
+        Positioned(
+          bottom: _fireButtonOffset.dy,
+          right: _fireButtonOffset.dx,
+          child: GestureDetector(
+            onPanUpdate: (details) {
+              setState(() {
+                _fireButtonOffset += Offset(-details.delta.dx, -details.delta.dy);
+              });
+            },
+            child: InkWell(
+              onTap: _firePrimaryWeapon,
+              borderRadius: BorderRadius.circular(36),
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.25),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.redAccent, width: 2.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.redAccent.withValues(alpha: 0.45),
+                      blurRadius: 14,
+                    ),
+                  ],
+                ),
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.local_fire_department, color: Colors.redAccent, size: 28),
+                    Text(
+                      "FIRE",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        // 9. Interactive Construction Placement Banner (When selecting location)
+        if (_pendingStructureType != null || _pendingUnitType != null)
+          Positioned(
+            top: 70,
+            left: 20,
+            right: 20,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.90),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppConstants.cyanNeon, width: 2.0),
+                  boxShadow: [
+                    BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.5), blurRadius: 14),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.my_location, color: AppConstants.cyanNeon, size: 20),
+                    const SizedBox(width: 10),
+                    Text(
+                      "TAP BATTLEFIELD TO PLACE ${_pendingStructureName ?? _pendingUnitName}",
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1.0),
+                    ),
+                    const SizedBox(width: 14),
+                    InkWell(
+                      onTap: _cancelPlacementMode,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.redAccent.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: Colors.redAccent),
+                        ),
+                        child: const Text("CANCEL", style: TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+        // 10. Toggle C&C Sidebar & HUD Visor (when closed)
         if (!_showCncSidebar && spectrum != ViewSpectrum.highOrbitGlobe)
           Positioned(
             right: 16,
@@ -1218,7 +1474,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             ),
           ),
 
-        // 9. Continuous Building Overlay Deck
+        // 11. Continuous Building Overlay Deck
         if (_showBuildingDeck)
           Positioned(
             left: 10,
@@ -1246,70 +1502,77 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   Widget _buildVirtualDPad() {
     return Positioned(
-      bottom: 24,
-      left: 24,
-      child: Container(
-        width: 120,
-        height: 120,
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.65),
-          shape: BoxShape.circle,
-          border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.5), width: 1.5),
-          boxShadow: [
-            BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.2), blurRadius: 10),
-          ],
-        ),
-        child: Stack(
-          children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: IconButton(
-                icon: const Icon(Icons.arrow_drop_up, color: AppConstants.cyanNeon, size: 30),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _movePlayer(0, -14.0),
-              ),
-            ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: IconButton(
-                icon: const Icon(Icons.arrow_drop_down, color: AppConstants.cyanNeon, size: 30),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _movePlayer(0, 14.0),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                icon: const Icon(Icons.arrow_left, color: AppConstants.cyanNeon, size: 30),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _movePlayer(-14.0, 0),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                icon: const Icon(Icons.arrow_right, color: AppConstants.cyanNeon, size: 30),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _movePlayer(14.0, 0),
-              ),
-            ),
-            Align(
-              alignment: Alignment.center,
-              child: Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: AppConstants.cyanNeon.withValues(alpha: 0.8),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 1.5),
+      bottom: _dpadOffset.dy,
+      left: _dpadOffset.dx,
+      child: GestureDetector(
+        onPanUpdate: (details) {
+          setState(() {
+            _dpadOffset += Offset(details.delta.dx, -details.delta.dy);
+          });
+        },
+        child: Container(
+          width: 120,
+          height: 120,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.65),
+            shape: BoxShape.circle,
+            border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.5), width: 1.5),
+            boxShadow: [
+              BoxShadow(color: AppConstants.cyanNeon.withValues(alpha: 0.2), blurRadius: 10),
+            ],
+          ),
+          child: Stack(
+            children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_drop_up, color: AppConstants.cyanNeon, size: 30),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () => _movePlayer(0, -14.0),
                 ),
               ),
-            ),
-          ],
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_drop_down, color: AppConstants.cyanNeon, size: 30),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () => _movePlayer(0, 14.0),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_left, color: AppConstants.cyanNeon, size: 30),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () => _movePlayer(-14.0, 0),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_right, color: AppConstants.cyanNeon, size: 30),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () => _movePlayer(14.0, 0),
+                ),
+              ),
+              Align(
+                alignment: Alignment.center,
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: AppConstants.cyanNeon.withValues(alpha: 0.8),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1341,21 +1604,19 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   Widget _buildCncButton(String name, String typeName, int cost, IconData icon) {
     final canAfford = _idleEngine.cyanEnergy >= cost;
+    final isSelected = _pendingUnitType == typeName;
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: InkWell(
-        onTap: canAfford
-            ? () {
-                setState(() {
-                  _idleEngine.cyanEnergy -= cost;
-                  _world.spawnArmyUnit(typeName);
-                });
-              }
-            : null,
+        onTap: canAfford ? () => _selectUnitForPlacement(name, typeName, cost) : null,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
-            color: canAfford ? AppConstants.cyanNeon.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.04),
+            color: isSelected
+                ? AppConstants.cyanNeon.withValues(alpha: 0.45)
+                : canAfford
+                    ? AppConstants.cyanNeon.withValues(alpha: 0.15)
+                    : Colors.white.withValues(alpha: 0.04),
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: canAfford ? AppConstants.cyanNeon.withValues(alpha: 0.6) : Colors.white12),
           ),
@@ -1379,20 +1640,19 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   Widget _buildStructureButton(String name, StructureType type, int cost) {
     final canAfford = _idleEngine.cyanEnergy >= cost;
+    final isSelected = _pendingStructureType == type;
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: InkWell(
-        onTap: canAfford
-            ? () {
-                setState(() {
-                  _idleEngine.purchaseStructure(type, _teamWorld, _world.playerX + 25, _world.playerY + 25);
-                });
-              }
-            : null,
+        onTap: canAfford ? () => _selectStructureForPlacement(name, type, cost) : null,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
-            color: canAfford ? AppConstants.amberGold.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.04),
+            color: isSelected
+                ? AppConstants.amberGold.withValues(alpha: 0.45)
+                : canAfford
+                    ? AppConstants.amberGold.withValues(alpha: 0.15)
+                    : Colors.white.withValues(alpha: 0.04),
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: canAfford ? AppConstants.amberGold.withValues(alpha: 0.6) : Colors.white12),
           ),
@@ -1449,7 +1709,12 @@ class _SeraphimWorldPainter extends CustomPainter {
   final OrbitalSatelliteManager orbitalSatellites;
   final MapTileManager tileManager;
 
+  final double baseLat;
+  final double baseLon;
+
   final Mesh3D? mecha0BossMesh;
+  final Mesh3D? mecha1Mesh;
+  final Mesh3D? mecha5Mesh;
   final Mesh3D? katanaMesh;
   final Mesh3D? cityMesh;
 
@@ -1472,7 +1737,11 @@ class _SeraphimWorldPainter extends CustomPainter {
     required this.explosions,
     required this.orbitalSatellites,
     required this.tileManager,
+    required this.baseLat,
+    required this.baseLon,
     this.mecha0BossMesh,
+    this.mecha1Mesh,
+    this.mecha5Mesh,
     this.katanaMesh,
     this.cityMesh,
     this.selectionStart,
@@ -2561,12 +2830,25 @@ class _SeraphimWorldPainter extends CustomPainter {
       }
     }
 
-    // 2. Squad Companions (Lyra, Valerius, Kaelen, Seraphina)
+    // 2. Squad Companions (Kael, Vesper, Astral, Sentinel, Titan, Orion, Lyra)
     for (final tm in teamWorld.teammates) {
       final tmPt = _worldToSphere(tm.x, tm.y, center, R);
       if (tmPt.z >= 0) {
-        canvas.drawCircle(Offset(tmPt.x, tmPt.y), 7, Paint()..color = AppConstants.emeraldNeon);
-        _drawLabel(canvas, Offset(tmPt.x, tmPt.y - 14), tm.callsign.split(' ').first, AppConstants.emeraldNeon);
+        final companionMesh = mecha5Mesh ?? mecha1Mesh ?? mecha0BossMesh;
+        if (companionMesh != null && companionMesh.polygons.isNotEmpty) {
+          _render3dModel(
+            canvas,
+            companionMesh,
+            tmPt.x,
+            tmPt.y,
+            0.55 * (isTactical ? 1.2 : 0.65),
+            rotX: 0.35,
+            rotY: DateTime.now().millisecondsSinceEpoch / 1000.0 * 0.35,
+          );
+        } else {
+          canvas.drawCircle(Offset(tmPt.x, tmPt.y), 7, Paint()..color = AppConstants.emeraldNeon);
+        }
+        _drawLabel(canvas, Offset(tmPt.x, tmPt.y - 16), tm.callsign.split(' ').first, AppConstants.emeraldNeon);
       }
     }
 
@@ -2626,12 +2908,20 @@ class _SeraphimWorldPainter extends CustomPainter {
 
           _drawLabel(canvas, Offset(ePt.x, ePt.y - 36 * bScale), "⚠ TITAN MECHA-0 [12-FT] ⚠", Colors.redAccent);
         } else if (e.entityType == EntityType.armyUnit) {
-          final isTank = e.name.contains("Tank");
-          final uColor = e.isSelected ? AppConstants.cyanNeon : const Color(0xFF1A3848);
-          canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x, ePt.y), width: 16, height: 10), Paint()..color = uColor);
-          if (isTank) {
-            canvas.drawCircle(Offset(ePt.x, ePt.y), 4, Paint()..color = AppConstants.cyanNeon);
-            canvas.drawLine(Offset(ePt.x, ePt.y), Offset(ePt.x + 12, ePt.y), Paint()..color = Colors.white..strokeWidth = 2.0);
+          final unitMesh = mecha1Mesh ?? mecha5Mesh ?? mecha0BossMesh;
+          if (unitMesh != null && unitMesh.polygons.isNotEmpty) {
+            _render3dModel(
+              canvas,
+              unitMesh,
+              ePt.x,
+              ePt.y,
+              0.5 * (isTactical ? 1.2 : 0.65),
+              rotX: 0.35,
+              rotY: 0.6,
+            );
+          } else {
+            final uColor = e.isSelected ? AppConstants.cyanNeon : const Color(0xFF1A3848);
+            canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x, ePt.y), width: 16, height: 10), Paint()..color = uColor);
           }
           if (e.isSelected) {
             canvas.drawCircle(
@@ -2640,10 +2930,23 @@ class _SeraphimWorldPainter extends CustomPainter {
               Paint()..color = AppConstants.cyanNeon..style = PaintingStyle.stroke..strokeWidth = 1.2,
             );
           }
-          _drawLabel(canvas, Offset(ePt.x, ePt.y - 12), e.name.split(' ').first, e.isSelected ? AppConstants.cyanNeon : Colors.white70);
+          _drawLabel(canvas, Offset(ePt.x, ePt.y - 16), e.name.split(' ').first, e.isSelected ? AppConstants.cyanNeon : Colors.white70);
         } else if (e.entityType == EntityType.cyberCompanion) {
-          canvas.drawCircle(Offset(ePt.x, ePt.y), 8, Paint()..color = AppConstants.magentaNeon);
-          _drawLabel(canvas, Offset(ePt.x, ePt.y - 12), e.name.split(' ').first, AppConstants.magentaNeon);
+          final companionMesh = mecha5Mesh ?? mecha1Mesh ?? mecha0BossMesh;
+          if (companionMesh != null && companionMesh.polygons.isNotEmpty) {
+            _render3dModel(
+              canvas,
+              companionMesh,
+              ePt.x,
+              ePt.y,
+              0.5 * (isTactical ? 1.2 : 0.65),
+              rotX: 0.35,
+              rotY: 0.8,
+            );
+          } else {
+            canvas.drawCircle(Offset(ePt.x, ePt.y), 8, Paint()..color = AppConstants.magentaNeon);
+          }
+          _drawLabel(canvas, Offset(ePt.x, ePt.y - 16), e.name.split(' ').first, AppConstants.magentaNeon);
         }
       }
     }
@@ -2930,18 +3233,42 @@ class _SeraphimWorldPainter extends CustomPainter {
 
         _drawLabel(canvas, Offset(screenX, topY - 14 * scale), "⚠ 12-FT TITAN MECHA-0 [${item.dist.toInt()}m] ⚠", Colors.redAccent);
       } else if (item.isCompanion) {
-        final cw = 14.0 * scale;
-        final ch = 28.0 * scale;
-        canvas.drawRect(Rect.fromCenter(center: Offset(screenX, groundY - ch / 2), width: cw, height: ch), Paint()..color = AppConstants.emeraldNeon);
-        canvas.drawCircle(Offset(screenX, groundY - ch - 4 * scale), 4 * scale, Paint()..color = Colors.white);
-        _drawLabel(canvas, Offset(screenX, groundY - ch - 12 * scale), item.name ?? "COMPANION", AppConstants.emeraldNeon);
+        final companionMesh = mecha5Mesh ?? mecha1Mesh ?? mecha0BossMesh;
+        if (companionMesh != null && companionMesh.polygons.isNotEmpty) {
+          _render3dModel(
+            canvas,
+            companionMesh,
+            screenX,
+            groundY - 25.0 * scale,
+            1.05 * scale,
+            rotY: pFacing + math.pi,
+          );
+        } else {
+          final cw = 14.0 * scale;
+          final ch = 28.0 * scale;
+          canvas.drawRect(Rect.fromCenter(center: Offset(screenX, groundY - ch / 2), width: cw, height: ch), Paint()..color = AppConstants.emeraldNeon);
+          canvas.drawCircle(Offset(screenX, groundY - ch - 4 * scale), 4 * scale, Paint()..color = Colors.white);
+        }
+        _drawLabel(canvas, Offset(screenX, groundY - 48.0 * scale), item.name ?? "COMPANION", AppConstants.emeraldNeon);
       } else if (item.entity != null) {
         final e = item.entity!;
-        final uw = 24.0 * scale;
-        final uh = 14.0 * scale;
-        final uColor = e.isSelected ? AppConstants.cyanNeon : const Color(0xFF1A3848);
-        canvas.drawRect(Rect.fromCenter(center: Offset(screenX, groundY - uh / 2), width: uw, height: uh), Paint()..color = uColor);
-        _drawLabel(canvas, Offset(screenX, groundY - uh - 8 * scale), e.name.split(' ').first, uColor);
+        final unitMesh = mecha1Mesh ?? mecha5Mesh ?? mecha0BossMesh;
+        if (unitMesh != null && unitMesh.polygons.isNotEmpty) {
+          _render3dModel(
+            canvas,
+            unitMesh,
+            screenX,
+            groundY - 20.0 * scale,
+            0.85 * scale,
+            rotY: pFacing + math.pi,
+          );
+        } else {
+          final uw = 24.0 * scale;
+          final uh = 14.0 * scale;
+          final uColor = e.isSelected ? AppConstants.cyanNeon : const Color(0xFF1A3848);
+          canvas.drawRect(Rect.fromCenter(center: Offset(screenX, groundY - uh / 2), width: uw, height: uh), Paint()..color = uColor);
+        }
+        _drawLabel(canvas, Offset(screenX, groundY - 40.0 * scale), e.name.split(' ').first, e.isSelected ? AppConstants.cyanNeon : Colors.white70);
       }
     }
   }
@@ -3058,6 +3385,8 @@ class _SeraphimWorldPainter extends CustomPainter {
     double rotY = 0.0,
     double rotZ = 0.0,
   }) {
+    if (mesh.polygons.isEmpty) return;
+
     final cosY = math.cos(rotY);
     final sinY = math.sin(rotY);
     final cosX = math.cos(rotX);
@@ -3065,13 +3394,17 @@ class _SeraphimWorldPainter extends CustomPainter {
     final cosZ = math.cos(rotZ);
     final sinZ = math.sin(rotZ);
 
-    final fillPaint = Paint()..style = PaintingStyle.fill;
+    final renderedPolys = <_RenderedPoly>[];
 
     for (final poly in mesh.polygons) {
       final verts = poly.vertices;
       if (verts.length < 3) continue;
 
       final screenPts = <Offset>[];
+      double sumZ = 0.0;
+
+      // Transform 3D vertices
+      final rotVerts = <Vertex3D>[];
       for (final v in verts) {
         final vx = v.x * modelScale;
         final vy = v.y * modelScale;
@@ -3083,34 +3416,75 @@ class _SeraphimWorldPainter extends CustomPainter {
 
         // Pitch
         final y2 = vy * cosX - z1 * sinX;
+        final z2 = vy * sinX + z1 * cosX;
 
         // Roll
         final x3 = x1 * cosZ - y2 * sinZ;
         final y3 = x1 * sinZ + y2 * cosZ;
 
+        sumZ += z2;
+        rotVerts.add(Vertex3D(x3, y3, z2));
         screenPts.add(Offset(cx + x3, cy - y3));
       }
 
-      final p0 = screenPts[0];
-      final p1 = screenPts[1];
-      final p2 = screenPts[2];
+      // Directional illumination normal
+      final v0 = rotVerts[0];
+      final v1 = rotVerts[1];
+      final v2 = rotVerts[2];
+      final ax = v1.x - v0.x;
+      final ay = v1.y - v0.y;
+      final az = v1.z - v0.z;
+      final bx = v2.x - v0.x;
+      final by = v2.y - v0.y;
+      final bz = v2.z - v0.z;
 
-      // Fast Back-Face Culling (2D Cross Product on Screen Plane)
-      // Discards 50% of all triangles that are facing away from camera
-      final cross = (p1.dx - p0.dx) * (p2.dy - p0.dy) - (p1.dy - p0.dy) * (p2.dx - p0.dx);
-      if (cross >= 0) continue;
+      final nx = ay * bz - az * by;
+      final ny = az * bx - ax * bz;
+      final nz = ax * by - ay * bx;
+      final len = math.sqrt(nx * nx + ny * ny + nz * nz);
+      final normX = len > 0 ? nx / len : 0.0;
+      final normY = len > 0 ? ny / len : 0.0;
+      final normZ = len > 0 ? nz / len : 1.0;
 
-      final pPath = Path()
-        ..moveTo(p0.dx, p0.dy)
-        ..lineTo(p1.dx, p1.dy)
-        ..lineTo(p2.dx, p2.dy);
-      for (int i = 3; i < screenPts.length; i++) {
-        pPath.lineTo(screenPts[i].dx, screenPts[i].dy);
+      final lightDot = (normX * (-0.4) + normY * 0.6 + normZ * 0.7).abs().clamp(0.25, 1.0);
+      final baseC = poly.emissiveColor ?? poly.baseColor;
+      final shadedColor = Color.fromARGB(
+        255,
+        ((baseC.r * 255) * lightDot).toInt().clamp(0, 255),
+        ((baseC.g * 255) * lightDot).toInt().clamp(0, 255),
+        ((baseC.b * 255) * lightDot).toInt().clamp(0, 255),
+      );
+
+      final avgZ = sumZ / verts.length;
+      renderedPolys.add(_RenderedPoly(
+        points: screenPts,
+        avgZ: avgZ,
+        color: shadedColor,
+      ));
+    }
+
+    // Painter's algorithm: sort back to front (furthest Z drawn first)
+    renderedPolys.sort((a, b) => a.avgZ.compareTo(b.avgZ));
+
+    final fillPaint = Paint()..style = PaintingStyle.fill;
+    final strokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.5;
+
+    for (final rPoly in renderedPolys) {
+      if (rPoly.points.length < 3) continue;
+
+      final pPath = Path()..moveTo(rPoly.points[0].dx, rPoly.points[0].dy);
+      for (int i = 1; i < rPoly.points.length; i++) {
+        pPath.lineTo(rPoly.points[i].dx, rPoly.points[i].dy);
       }
       pPath.close();
 
-      fillPaint.color = poly.emissiveColor ?? poly.baseColor;
+      fillPaint.color = rPoly.color;
+      strokePaint.color = rPoly.color.withValues(alpha: 0.35);
+
       canvas.drawPath(pPath, fillPaint);
+      canvas.drawPath(pPath, strokePaint);
     }
   }
 
@@ -3175,8 +3549,8 @@ class _SeraphimWorldPainter extends CustomPainter {
       return _SpherePoint(sx, sy, 1.0);
     }
 
-    final lon = MmoGameCanvasState.worldToLon(wx);
-    final lat = MmoGameCanvasState.worldToLat(wy);
+    final lon = MmoGameCanvasState.baseLon + wx * MmoGameCanvasState.coordScale;
+    final lat = (MmoGameCanvasState.baseLat + wy * MmoGameCanvasState.coordScale).clamp(-math.pi * 0.485, math.pi * 0.485);
     return _projectSpherical(lat, lon, center, R);
   }
 
@@ -3232,5 +3606,17 @@ class _FpsEntityItem {
     this.name,
     this.isBoss = false,
     this.isCompanion = false,
+  });
+}
+
+class _RenderedPoly {
+  final List<Offset> points;
+  final double avgZ;
+  final Color color;
+
+  const _RenderedPoly({
+    required this.points,
+    required this.avgZ,
+    required this.color,
   });
 }

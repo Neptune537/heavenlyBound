@@ -17,7 +17,7 @@ class GlbMeshParser {
     Color defaultColor = AppConstants.cyanNeon,
     Color? emissiveColor,
     double scale = 1.0,
-    int maxPolys = 2400, // Decimate high-poly meshes for buttery 60 FPS software rasterization
+    int maxPolys = 15000,
   }) async {
     if (_cache.containsKey(assetPath)) {
       return _cache[assetPath];
@@ -37,7 +37,7 @@ class GlbMeshParser {
 
       if (mesh != null) {
         _cache[assetPath] = mesh;
-        debugPrint('[GlbMeshParser] Loaded "$assetPath": ${mesh.polygons.length} polygons');
+        debugPrint('[GlbMeshParser] Loaded "$assetPath": ${mesh.polygons.length} contiguous polygons');
       }
       return mesh;
     } catch (e) {
@@ -53,7 +53,7 @@ class GlbMeshParser {
     Color defaultColor = Colors.white,
     Color? emissiveColor,
     double scale = 1.0,
-    int maxPolys = 2400,
+    int maxPolys = 15000,
   }) {
     if (bytes.lengthInBytes < 12) return null;
     final ByteData bd = ByteData.sublistView(bytes);
@@ -61,7 +61,6 @@ class GlbMeshParser {
     // 1. Verify 12-byte GLB header
     final magic = bd.getUint32(0, Endian.little);
     if (magic != 0x46546C67) {
-      // Not 'glTF'
       return null;
     }
     final version = bd.getUint32(4, Endian.little);
@@ -89,7 +88,6 @@ class GlbMeshParser {
       }
 
       offset = chunkEnd;
-      // Padding to 4 bytes
       while (offset % 4 != 0 && offset < bytes.lengthInBytes) {
         offset++;
       }
@@ -145,26 +143,23 @@ class GlbMeshParser {
       final bViewOffset = bView['byteOffset'] as int? ?? 0;
       final accOffset = acc['byteOffset'] as int? ?? 0;
       final count = acc['count'] as int? ?? 0;
-      final compType = acc['componentType'] as int? ?? 5123; // 5123 = uint16, 5125 = uint32, 5121 = uint8
+      final compType = acc['componentType'] as int? ?? 5123;
 
       final list = <int>[];
       final start = bViewOffset + accOffset;
 
       for (int i = 0; i < count; i++) {
         if (compType == 5123) {
-          // unsigned short (2 bytes)
           final pos = start + i * 2;
           if (pos + 2 <= binData!.lengthInBytes) {
             list.add(binBd.getUint16(pos, Endian.little));
           }
         } else if (compType == 5125) {
-          // unsigned int (4 bytes)
           final pos = start + i * 4;
           if (pos + 4 <= binData!.lengthInBytes) {
             list.add(binBd.getUint32(pos, Endian.little));
           }
         } else if (compType == 5121) {
-          // unsigned byte (1 byte)
           final pos = start + i;
           if (pos < binData!.lengthInBytes) {
             list.add(binData[pos]);
@@ -174,38 +169,7 @@ class GlbMeshParser {
       return list;
     }
 
-    // 3. Pre-calculate total model triangle count to determine global decimation stride
-    int totalModelTriangles = 0;
-    for (final meshObj in meshes) {
-      final primitives = meshObj['primitives'] as List<dynamic>?;
-      if (primitives == null) continue;
-      for (final prim in primitives) {
-        if (prim.containsKey('indices')) {
-          final indAccIdx = prim['indices'] as int;
-          if (indAccIdx < accessors.length) {
-            final acc = accessors[indAccIdx] as Map<String, dynamic>;
-            final count = acc['count'] as int? ?? 0;
-            totalModelTriangles += count ~/ 3;
-          }
-        } else {
-          final attrs = prim['attributes'] as Map<String, dynamic>?;
-          if (attrs != null && attrs.containsKey('POSITION')) {
-            final posAccIdx = attrs['POSITION'] as int;
-            if (posAccIdx < accessors.length) {
-              final acc = accessors[posAccIdx] as Map<String, dynamic>;
-              final count = acc['count'] as int? ?? 0;
-              totalModelTriangles += count ~/ 3;
-            }
-          }
-        }
-      }
-    }
-
-    final globalStride = (totalModelTriangles > maxPolys && maxPolys > 0)
-        ? (totalModelTriangles / maxPolys).ceil()
-        : 1;
-
-    // 4. Extract mesh primitives with global decimation
+    // Extract mesh primitives keeping contiguous triangle topology
     for (final meshObj in meshes) {
       if (polygons.length >= maxPolys) break;
       final primitives = meshObj['primitives'] as List<dynamic>?;
@@ -219,7 +183,7 @@ class GlbMeshParser {
         final posAccIdx = attrs['POSITION'] as int;
         final positions = readAccessorFloats(posAccIdx);
 
-        // Check material color
+        // Material color
         Color polyColor = defaultColor;
         Color? polyEmissive = emissiveColor;
         if (prim.containsKey('material') && materials != null) {
@@ -241,7 +205,6 @@ class GlbMeshParser {
           }
         }
 
-        // Build Vertex3D list
         final verts = <Vertex3D>[];
         for (int i = 0; i < positions.length; i += 3) {
           verts.add(
@@ -253,12 +216,11 @@ class GlbMeshParser {
           );
         }
 
-        // Read indices or sequential triangles
         if (prim.containsKey('indices')) {
           final indAccIdx = prim['indices'] as int;
           final indices = readAccessorIndices(indAccIdx);
 
-          for (int i = 0; i < indices.length - 2; i += 3 * globalStride) {
+          for (int i = 0; i < indices.length - 2; i += 3) {
             if (polygons.length >= maxPolys) break;
             final i0 = indices[i];
             final i1 = indices[i + 1];
@@ -277,8 +239,7 @@ class GlbMeshParser {
             }
           }
         } else {
-          // Sequential vertices
-          for (int i = 0; i < verts.length - 2; i += 3 * globalStride) {
+          for (int i = 0; i < verts.length - 2; i += 3) {
             if (polygons.length >= maxPolys) break;
             polygons.add(
               Polygon3D(

@@ -347,8 +347,8 @@ class MmoWorldState {
     }
   }
 
-  /// Recruit new C&C unit from production queue
-  void spawnArmyUnit(String typeName) {
+  /// Recruit new C&C unit from production queue at specific battlefield coordinates
+  void spawnArmyUnitAt(String typeName, double targetX, double targetY) {
     final newId = "UNIT-${DateTime.now().millisecondsSinceEpoch % 10000}";
     if (typeName == "tank") {
       entities.add(
@@ -357,8 +357,8 @@ class MmoWorldState {
           name: "Cyan Siege Tank #${entities.length + 1}",
           entityType: EntityType.armyUnit,
           role: "ARMY_UNIT",
-          x: playerX - 30 + Random().nextDouble() * 20,
-          y: playerY - 30 + Random().nextDouble() * 20,
+          x: targetX,
+          y: targetY,
           hp: 1100,
           maxHp: 1100,
           damage: 55,
@@ -373,8 +373,8 @@ class MmoWorldState {
           name: "Titan Mech Walker #${entities.length + 1}",
           entityType: EntityType.armyUnit,
           role: "ARMY_UNIT",
-          x: playerX - 30 + Random().nextDouble() * 20,
-          y: playerY - 30 + Random().nextDouble() * 20,
+          x: targetX,
+          y: targetY,
           hp: 1400,
           maxHp: 1400,
           damage: 60,
@@ -389,32 +389,37 @@ class MmoWorldState {
           name: "Cyberbike Scout #${entities.length + 1}",
           entityType: EntityType.armyUnit,
           role: "ARMY_UNIT",
-          x: playerX - 25,
-          y: playerY - 25,
+          x: targetX,
+          y: targetY,
           hp: 750,
           maxHp: 750,
-          damage: 35,
+          damage: 42,
           attackRange: 90,
-          speed: 85,
+          speed: 75,
         ),
       );
     } else if (typeName == "harvester") {
       entities.add(
         WorldEntity(
           id: newId,
-          name: "Darksteel Harvester #${entities.length + 1}",
+          name: "Ore Harvester #${entities.length + 1}",
           entityType: EntityType.armyUnit,
           role: "ARMY_UNIT",
-          x: playerX - 20,
-          y: playerY - 20,
-          hp: 1600,
-          maxHp: 1600,
-          damage: 10,
-          attackRange: 40,
-          speed: 35,
+          x: targetX,
+          y: targetY,
+          hp: 1200,
+          maxHp: 1200,
+          damage: 15,
+          attackRange: 60,
+          speed: 45,
         ),
       );
     }
+  }
+
+  /// Recruit new C&C unit from production queue
+  void spawnArmyUnit(String typeName) {
+    spawnArmyUnitAt(typeName, playerX - 30 + Random().nextDouble() * 20, playerY - 30 + Random().nextDouble() * 20);
   }
 
   WorldEntity? getClosestHostile() {
