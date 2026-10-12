@@ -19,6 +19,7 @@ import '../game/vector_3d_mesh.dart';
 import '../game/glb_mesh_parser.dart';
 import 'continuous_building_deck.dart';
 import 'fluoridian_vector_globe.dart';
+import '../game/earth_continents_data.dart';
 
 enum ViewSpectrum {
   unifiedGlobeAndRts, // Unified 3D Globe & Tactical RTS Map (Deep Space to Real Street Scale)
@@ -89,13 +90,18 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   Mesh3D? _mecha5Mesh;
   Mesh3D? _katanaMesh;
   Mesh3D? _cityMesh;
+  Mesh3D? _hovercarMesh;
+  Mesh3D? _turretMesh;
+  Mesh3D? _pylonMesh;
+  Mesh3D? _sentinelMesh;
   bool _assetsLoaded = false;
   bool _enable3dModels = true;
 
   // Unified View Spectrum & Zoom Distance (Space to Real Street Scale)
+  static const double globeTransitionDistance = 32.0;
   bool _forceFpsMode = false;
   double _cameraDistance = 180.0;
-  double _targetCameraDistance = 320.0;
+  double _baseDistanceOnScaleStart = 180.0;
   bool _showCncSidebar = false;
   bool _showBuildingDeck = false;
   bool _showTacticalHud = false;
@@ -505,8 +511,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   double _lastTimestamp = 0;
 
   ViewSpectrum get currentSpectrum {
-    if (_forceFpsMode) return ViewSpectrum.firstPersonFps;
-    if (_cameraDistance <= 70.0) return ViewSpectrum.firstPersonFps;
+    if (_forceFpsMode || _cameraDistance <= 4.0) return ViewSpectrum.firstPersonFps;
     return ViewSpectrum.unifiedGlobeAndRts;
   }
 
@@ -514,7 +519,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     setState(() {
       if (mode == ViewSpectrum.firstPersonFps) {
         _forceFpsMode = true;
-        _cameraDistance = 35.0;
+        _cameraDistance = 2.2;
       } else {
         _forceFpsMode = false;
         _cameraDistance = 180.0;
@@ -636,67 +641,121 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   }
 
   Future<void> _loadAsset3dModels() async {
-    try {
-      final results = await Future.wait([
-        // 1. Load 12-foot Titan Mecha Boss
-        GlbMeshParser.loadGlbAsset(
-          'assets/models/monsters/mecha0.glb',
-          name: 'TitanMecha0',
-          defaultColor: const Color(0xFF1E2229),
-          emissiveColor: const Color(0xFFFF1E38),
-          scale: 1.0,
-          maxPolys: 850,
-        ),
-        // 2. Load Heavy Assault Mecha
-        GlbMeshParser.loadGlbAsset(
-          'assets/models/monsters/mecha1.glb',
-          name: 'Mecha1Assault',
-          defaultColor: AppConstants.emeraldNeon,
-          emissiveColor: AppConstants.cyanNeon,
-          scale: 1.0,
-          maxPolys: 650,
-        ),
-        // 3. Load Operative Sentinel Mecha
-        GlbMeshParser.loadGlbAsset(
-          'assets/models/monsters/mecha5.glb',
-          name: 'Mecha5Sentinel',
-          defaultColor: AppConstants.magentaNeon,
-          emissiveColor: AppConstants.amberGold,
-          scale: 1.0,
-          maxPolys: 650,
-        ),
-        // 4. Load Cyberpunk Katana
-        GlbMeshParser.loadGlbAsset(
-          'assets/models/weapons/cyberpunk_katana.glb',
-          name: 'CyberpunkKatana',
-          defaultColor: Colors.white,
-          emissiveColor: AppConstants.cyanNeon,
-          scale: 1.0,
-          maxPolys: 300,
-        ),
-        // 5. Load Cyberpunk City Architecture
-        GlbMeshParser.loadGlbAsset(
-          'assets/models/cyberpunk_city.glb',
-          name: 'CyberpunkCity',
-          defaultColor: const Color(0xFF142E40),
-          emissiveColor: AppConstants.cyanNeon,
-          scale: 1.0,
-          maxPolys: 600,
-        ),
-      ]);
-
-      if (mounted) {
-        setState(() {
-          _mecha0BossMesh = results[0];
-          _mecha1Mesh = results[1];
-          _mecha5Mesh = results[2];
-          _katanaMesh = results[3];
-          _cityMesh = results[4];
-          _assetsLoaded = true;
-        });
+    Future<Mesh3D?> safeLoad(
+      String path, {
+      String? name,
+      Color? defaultColor,
+      Color? emissiveColor,
+      double scale = 1.0,
+      int maxPolys = 1500,
+    }) async {
+      try {
+        return await GlbMeshParser.loadGlbAsset(
+          path,
+          name: name,
+          defaultColor: defaultColor ?? AppConstants.cyanNeon,
+          emissiveColor: emissiveColor,
+          scale: scale,
+          maxPolys: maxPolys,
+        );
+      } catch (e) {
+        debugPrint('[3D Model] Asset fallback for $path: $e');
+        return null;
       }
-    } catch (e) {
-      debugPrint('[3D Assets] Preload fallback active: $e');
+    }
+
+    final boss = await safeLoad(
+      'assets/models/monsters/mecha0.glb',
+      name: 'TitanMecha0',
+      defaultColor: const Color(0xFF1E2229),
+      emissiveColor: const Color(0xFFFF1E38),
+      maxPolys: 1500,
+    );
+
+    final assault = await safeLoad(
+      'assets/models/monsters/mecha1.glb',
+      name: 'AssaultMecha1',
+      defaultColor: AppConstants.emeraldNeon,
+      emissiveColor: AppConstants.cyanNeon,
+      maxPolys: 1200,
+    );
+
+    final mecha5 = await safeLoad(
+      'assets/models/monsters/mecha5.glb',
+      name: 'SentinelMecha5',
+      defaultColor: AppConstants.magentaNeon,
+      emissiveColor: AppConstants.amberGold,
+      maxPolys: 1200,
+    );
+
+    final katana = await safeLoad(
+      'assets/models/weapons/cyberpunk_katana.glb',
+      name: 'CyberpunkKatana',
+      defaultColor: Colors.white,
+      emissiveColor: AppConstants.cyanNeon,
+      maxPolys: 600,
+    );
+
+    final city = await safeLoad(
+      'assets/models/citadel_london.glb',
+      name: 'CitadelLondon',
+      defaultColor: const Color(0xFF142E40),
+      emissiveColor: AppConstants.cyanNeon,
+      maxPolys: 1500,
+    ) ?? await safeLoad(
+      'assets/models/cyberpunk_city.glb',
+      name: 'CyberpunkCity',
+      defaultColor: const Color(0xFF142E40),
+      emissiveColor: AppConstants.cyanNeon,
+      maxPolys: 1500,
+    );
+
+    final hovercar = await safeLoad(
+      'assets/models/hovercar.glb',
+      name: 'HovercarPatrol',
+      defaultColor: const Color(0xFF162534),
+      emissiveColor: AppConstants.cyanNeon,
+      maxPolys: 1000,
+    );
+
+    final turret = await safeLoad(
+      'assets/models/defense_turret.glb',
+      name: 'DefenseTurret',
+      defaultColor: const Color(0xFF222830),
+      emissiveColor: AppConstants.amberGold,
+      maxPolys: 1200,
+    );
+
+    final pylon = await safeLoad(
+      'assets/models/quantum_pylon.glb',
+      name: 'QuantumPylon',
+      defaultColor: const Color(0xFF0F384A),
+      emissiveColor: AppConstants.cyanNeon,
+      maxPolys: 1000,
+    );
+
+    final sentinel = await safeLoad(
+      'assets/models/sentinel_robot.glb',
+      name: 'SentinelCombat',
+      defaultColor: const Color(0xFF183244),
+      emissiveColor: AppConstants.emeraldNeon,
+      maxPolys: 1500,
+    );
+
+    if (mounted) {
+      setState(() {
+        _mecha0BossMesh = boss;
+        _mecha1Mesh = assault;
+        _mecha5Mesh = mecha5;
+        _katanaMesh = katana;
+        _cityMesh = city;
+        _hovercarMesh = hovercar;
+        _turretMesh = turret;
+        _pylonMesh = pylon;
+        _sentinelMesh = sentinel;
+        _assetsLoaded = true;
+      });
+      debugPrint('[3D Assets] Fleet initialized: boss=${boss != null}, city=${city != null}, car=${hovercar != null}, turret=${turret != null}, pylon=${pylon != null}, sentinel=${sentinel != null}');
     }
   }
 
@@ -898,10 +957,12 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   void _toggleFpsView() {
     setState(() {
-      if (currentSpectrum == ViewSpectrum.firstPersonFps) {
-        _cameraDistance = 140.0; // Zoom out to Tactical RTS
+      if (_cameraDistance <= 4.0 || _forceFpsMode) {
+        _forceFpsMode = false;
+        _cameraDistance = 140.0; // Zoom out to Tactical RTS / Globe
       } else {
-        _cameraDistance = 45.0; // Zoom in to First-Person Shooter
+        _forceFpsMode = true;
+        _cameraDistance = 2.2; // Zoom in to First-Person Shooter
       }
       _centerCameraOnPlayer();
     });
@@ -1064,8 +1125,12 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         onPointerSignal: (pointerSignal) {
           if (pointerSignal is PointerScrollEvent) {
             setState(() {
-              final zoomDelta = pointerSignal.scrollDelta.dy * 0.03;
-              _cameraDistance = (_cameraDistance + zoomDelta).clamp(10.0, 1000.0);
+              // Smooth exponential scroll zoom:
+              // Scrolling up (negative dy) zooms IN (smaller cameraDistance down to 1.8m eye level)
+              // Scrolling down (positive dy) zooms OUT (larger cameraDistance up to 1500m deep space)
+              final scrollFactor = pointerSignal.scrollDelta.dy > 0 ? 1.10 : (1.0 / 1.10);
+              _cameraDistance = (_cameraDistance * scrollFactor).clamp(1.8, 1500.0);
+              _forceFpsMode = (_cameraDistance <= 4.0);
             });
           }
         },
@@ -1081,6 +1146,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               _focusNode.requestFocus();
             }
             _isDragging = true;
+            _baseDistanceOnScaleStart = _cameraDistance;
             if (spectrum == ViewSpectrum.unifiedGlobeAndRts && details.pointerCount == 1) {
               _selectionStart = details.localFocalPoint;
               _selectionCurrent = details.localFocalPoint;
@@ -1091,10 +1157,10 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             final delta = details.focalPointDelta;
 
             setState(() {
-              // 1. Ultra-Gentle Pinch Zoom (Factor 0.003)
-              if (details.scale != 1.0) {
-                final scaleDelta = (details.scale - 1.0) * 0.003;
-                _cameraDistance = (_cameraDistance * (1.0 - scaleDelta)).clamp(10.0, 1000.0);
+              // Responsive pinch zoom
+              if (details.scale != 1.0 && details.pointerCount >= 2) {
+                _cameraDistance = (_baseDistanceOnScaleStart / details.scale).clamp(1.8, 1500.0);
+                _forceFpsMode = (_cameraDistance <= 4.0);
               }
 
               // 2. Pan / Drag
@@ -1107,7 +1173,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                   if (_selectionStart != null && details.pointerCount == 1) {
                     _selectionCurrent = details.localFocalPoint;
                   } else {
-                    final zoom = (260.0 / _cameraDistance) * 1.6;
+                    final zoom = (260.0 / _cameraDistance.clamp(1.8, 1500.0)) * 1.6;
                     _world.playerX -= delta.dx / zoom;
                     _world.playerY += delta.dy / zoom;
                     _centerCameraOnPlayer();
@@ -1158,7 +1224,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               }
               return;
             }
-            if (currentSpectrum == ViewSpectrum.unifiedGlobeAndRts) {
+            if (currentSpectrum == ViewSpectrum.unifiedGlobeAndRts && _cameraDistance > 32.0) {
               _handleGlobeClick(details.localPosition, MediaQuery.of(context).size);
             }
           },
@@ -1229,6 +1295,10 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               mecha5Mesh: _enable3dModels ? _mecha5Mesh : null,
               katanaMesh: _enable3dModels ? _katanaMesh : null,
               cityMesh: _enable3dModels ? _cityMesh : null,
+              hovercarMesh: _enable3dModels ? _hovercarMesh : null,
+              turretMesh: _enable3dModels ? _turretMesh : null,
+              pylonMesh: _enable3dModels ? _pylonMesh : null,
+              sentinelMesh: _enable3dModels ? _sentinelMesh : null,
               selectionStart: _selectionStart,
               selectionCurrent: _selectionCurrent,
             ),
@@ -1399,6 +1469,26 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black45,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: Colors.white12, width: 0.8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.location_on, color: AppConstants.amberGold, size: 10),
+                        const SizedBox(width: 3),
+                        Text(
+                          "${_liveTemperature.toStringAsFixed(0)}°C 💨 ${_liveWindSpeed.toStringAsFixed(0)}km/h | ☁ ${(_liveCloudCoverage * 100).toInt()}% W:$_liveWeatherCode | ${_gpsLocationLabel.split(':').last.replaceAll('★', '').trim()}",
+                          style: const TextStyle(color: Colors.white70, fontSize: 8, fontWeight: FontWeight.bold),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -1986,25 +2076,26 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   }
 
   double _getSliderValue() {
-    final logMin = math.log(10.0);
-    final logMax = math.log(1000.0);
-    final currentLog = math.log(_cameraDistance.clamp(10.0, 1000.0));
+    final logMin = math.log(1.8);
+    final logMax = math.log(1500.0);
+    final currentLog = math.log(_cameraDistance.clamp(1.8, 1500.0));
     return (1.0 - (currentLog - logMin) / (logMax - logMin)).clamp(0.0, 1.0);
   }
 
   void _onSliderChanged(double val) {
-    final logMin = math.log(10.0);
-    final logMax = math.log(1000.0);
+    final logMin = math.log(1.8);
+    final logMax = math.log(1500.0);
     final targetLog = logMax - val * (logMax - logMin);
     setState(() {
-      _cameraDistance = math.exp(targetLog).clamp(10.0, 1000.0);
+      _cameraDistance = math.exp(targetLog).clamp(1.8, 1500.0);
+      _forceFpsMode = (_cameraDistance <= 4.0);
     });
   }
 
   Offset? _screenToWorld(Offset screenPos, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    if (_cameraDistance <= 220) {
-      final zoom = (260.0 / _cameraDistance) * 1.6;
+    if (_cameraDistance <= globeTransitionDistance) {
+      final zoom = (260.0 / _cameraDistance.clamp(1.8, 1500.0)) * 1.6;
       final dx = (screenPos.dx - center.dx) / zoom;
       final dy = -(screenPos.dy - center.dy) / zoom;
       return Offset(_world.playerX + dx, _world.playerY + dy);
@@ -2016,7 +2107,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   Offset _screenPosForWorld(double wx, double wy, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final zoom = (260.0 / _cameraDistance) * 1.6;
+    final zoom = (260.0 / _cameraDistance.clamp(1.8, 1500.0)) * 1.6;
     final sx = center.dx + (wx - _world.playerX) * zoom;
     final sy = center.dy - (wy - _world.playerY) * zoom;
     return Offset(sx, sy);
@@ -2051,6 +2142,10 @@ class _SeraphimWorldPainter extends CustomPainter {
   final Mesh3D? mecha5Mesh;
   final Mesh3D? katanaMesh;
   final Mesh3D? cityMesh;
+  final Mesh3D? hovercarMesh;
+  final Mesh3D? turretMesh;
+  final Mesh3D? pylonMesh;
+  final Mesh3D? sentinelMesh;
 
   final Offset? selectionStart;
   final Offset? selectionCurrent;
@@ -2079,56 +2174,246 @@ class _SeraphimWorldPainter extends CustomPainter {
     this.mecha5Mesh,
     this.katanaMesh,
     this.cityMesh,
+    this.hovercarMesh,
+    this.turretMesh,
+    this.pylonMesh,
+    this.sentinelMesh,
     this.selectionStart,
     this.selectionCurrent,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (spectrum == ViewSpectrum.firstPersonFps) {
+    if (cameraDistance <= 2.8) {
       _paintFirstPersonFpsView(canvas, size);
       return;
     }
 
     final center = Offset(size.width / 2, size.height / 2);
-    final planetR = (math.min(size.width, size.height) * 0.45) * (260.0 / cameraDistance);
+    final planetR = (math.min(size.width, size.height) * 0.45) * (260.0 / cameraDistance.clamp(1.8, 1500.0));
 
-    // 1. High Orbit Tactical Planetary Overlay OR Tactical Coastline Terrain
-    if (cameraDistance > 220) {
-      _paintTacticalPlanetaryOverlay(canvas, center, planetR);
-    } else {
+    // =========================================================================
+    // --- 5-STAGE CONTINUOUS ZERO-CUT SPACE-TO-FIRST-PERSON PIPELINE ---
+    // =========================================================================
+    if (cameraDistance >= 45.0) {
+      // Stage 1: Deep Orbit / Space (D >= 45.0)
+      _paintStarfield(canvas, size);
+      _paintEarthGlobeWithOceans(canvas, center, planetR);
+      _paintEntities(canvas, center, planetR, size, forceTactical: false);
+      _paintCombatEffects(canvas, center, planetR, forceTactical: false);
+    } else if (cameraDistance >= 28.0) {
+      // Stage 2: Atmospheric Re-Entry Blending Zone (28.0 <= D < 45.0)
+      final tAtmo = ((45.0 - cameraDistance) / (45.0 - 28.0)).clamp(0.0, 1.0);
+
+      // Base: High Orbit Globe & Orbit Markers
+      _paintStarfield(canvas, size);
+      _paintEarthGlobeWithOceans(canvas, center, planetR);
+      _paintEntities(canvas, center, planetR, size, forceTactical: false);
+
+      // Overlay: High-Resolution Tactical Surface blending in smoothly
+      canvas.saveLayer(Rect.fromLTWH(0, 0, size.width, size.height), Paint()..color = Colors.white.withValues(alpha: tAtmo));
       _paintTacticalCoastalTerrain(canvas, size, center);
+      _paintEntities(canvas, center, planetR, size, forceTactical: true);
+      _paintCombatEffects(canvas, center, planetR, forceTactical: true);
+      canvas.restore();
+
+      // Atmospheric Re-Entry Piercing Cloud & Shockwave Layer
+      _paintAtmosphericCloudDiveLayer(canvas, size, center, tAtmo);
+    } else if (cameraDistance >= 14.0) {
+      // Stage 3: Full Overhead Tactical RTS Reconnaissance (14.0 <= D < 28.0)
+      _paintTacticalCoastalTerrain(canvas, size, center);
+      _paintEntities(canvas, center, planetR, size, forceTactical: true);
+      _paintCombatEffects(canvas, center, planetR, forceTactical: true);
+    } else {
+      // Stage 4: Seamless Orbital Dive into Jules Vance's Eyes (2.8 < D < 14.0)
+      final tFps = ((14.0 - cameraDistance) / (14.0 - 2.8)).clamp(0.0, 1.0);
+
+      // Base: Tactical Surface & Entities
+      _paintTacticalCoastalTerrain(canvas, size, center);
+      _paintEntities(canvas, center, planetR, size, forceTactical: true);
+      _paintCombatEffects(canvas, center, planetR, forceTactical: true);
+
+      // Blended First-Person Ground Perspective dissolving in
+      canvas.saveLayer(Rect.fromLTWH(0, 0, size.width, size.height), Paint()..color = Colors.white.withValues(alpha: tFps));
+      _paintFirstPersonFpsView(canvas, size);
+      canvas.restore();
+
+      // Supersonic Orbital Dive Wind Streaks & Speed Lines
+      _paintOrbitalDiveWindStreaks(canvas, size, tFps);
     }
 
-    // 2. Project & Render Entities (Citadel Base, Army Units, Companions, 12-ft Boss)
-    _paintEntities(canvas, center, planetR, size);
-
-    // 3. Projectiles & Explosions
-    _paintCombatEffects(canvas, center, planetR);
-
-    // 4. C&C Unit Selection Box (Tactical RTS)
-    if (selectionStart != null && selectionCurrent != null) {
-      final rect = Rect.fromPoints(selectionStart!, selectionCurrent!);
-      final boxPaint = Paint()
-        ..color = AppConstants.cyanNeon.withValues(alpha: 0.18)
-        ..style = PaintingStyle.fill;
-      final borderPaint = Paint()
-        ..color = AppConstants.cyanNeon
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2;
-      canvas.drawRect(rect, boxPaint);
-      canvas.drawRect(rect, borderPaint);
+    // 4. Tactical RTS Selection Box (when elevated above ground level)
+    if (cameraDistance > 4.0 && selectionStart != null && selectionCurrent != null) {
+      _paintSelectionBox(canvas);
     }
+  }
+
+  void _paintOrbitalDiveWindStreaks(Canvas canvas, Size size, double tFps) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final streakAlpha = (math.sin(tFps * math.pi) * 0.75).clamp(0.0, 0.85);
+    if (streakAlpha < 0.05) return;
+
+    final streakPaint = Paint()
+      ..color = AppConstants.cyanNeon.withValues(alpha: streakAlpha)
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+
+    final whiteStreakPaint = Paint()
+      ..color = Colors.white.withValues(alpha: streakAlpha * 0.85)
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+
+    // 28 Radial Supersonic Hyperspace / Dive Streaks
+    for (int i = 0; i < 28; i++) {
+      final angle = (i * (math.pi * 2 / 28)) + (i * 0.17);
+      final speedOffset = ((now * 3.5 + i * 0.4) % 1.0);
+      final rMin = 40.0 + speedOffset * 180.0;
+      final rMax = rMin + 45.0 + tFps * 70.0;
+
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+
+      final p1 = Offset(cx + cosA * rMin, cy + sinA * rMin);
+      final p2 = Offset(cx + cosA * rMax, cy + sinA * rMax);
+
+      canvas.drawLine(p1, p2, (i % 2 == 0) ? streakPaint : whiteStreakPaint);
+    }
+
+    // High-altitude shockwave condensation rings expanding outward
+    final shockR = ((now * 2.2) % 1.0) * (math.max(size.width, size.height) * 0.55);
+    final shockPaint = Paint()
+      ..color = AppConstants.cyanNeon.withValues(alpha: (streakAlpha * 0.45 * (1.0 - shockR / (math.max(size.width, size.height) * 0.55))).clamp(0.0, 1.0))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    canvas.drawCircle(Offset(cx, cy), shockR, shockPaint);
+
+    // Dynamic Altitude HUD indicator during dive
+    final altText = "▼ ORBITAL DESCENT: ${(cameraDistance * 12.0).toInt()}M // HUD DIVE LOCK ▼";
+    _drawLabel(canvas, Offset(cx, cy - 80), altText, AppConstants.cyanNeon.withValues(alpha: streakAlpha));
+  }
+
+  void _paintAtmosphericCloudDiveLayer(Canvas canvas, Size size, Offset center, double tAtmo) {
+    final cx = center.dx;
+    final cy = center.dy;
+    final intensity = (math.sin(tAtmo * math.pi) * 0.7).clamp(0.0, 0.7);
+    if (intensity < 0.05) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+
+    // 1. Rayleigh Atmospheric Blue Condensation Vapor Veil
+    final veilPaint = Paint()
+      ..shader = RadialGradient(
+        center: Alignment.center,
+        radius: 0.9,
+        colors: [
+          const Color(0x0000C8FF),
+          const Color(0x3300C8FF).withValues(alpha: intensity * 0.4),
+          const Color(0x660A447A).withValues(alpha: intensity * 0.6),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.4, 0.8, 1.0],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), veilPaint);
+
+    // 2. High-Altitude Atmospheric Cloud Piercing Bands
+    final cloudPaint = Paint()
+      ..color = Colors.white.withValues(alpha: intensity * 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+
+    for (int i = 0; i < 8; i++) {
+      final yOffset = cy - 140.0 + i * 40.0 + math.sin(now * 1.5 + i) * 12.0;
+      final p1 = Offset(cx - size.width * 0.45, yOffset);
+      final p2 = Offset(cx + size.width * 0.45, yOffset + math.cos(now * 1.2 + i) * 18.0);
+      canvas.drawLine(p1, p2, cloudPaint);
+    }
+
+    // 3. Stratospheric Re-entry Telemetry Readout
+    final reEntryText = "⚡ ATMOSPHERIC ENTRY // ALTITUDE: ${(cameraDistance * 100.0).toInt()}KM // THERMAL SHIELD ACTIVE ⚡";
+    _drawLabel(canvas, Offset(cx, cy - 120), reEntryText, AppConstants.amberGold.withValues(alpha: intensity));
+  }
+
+  void _paintSelectionBox(Canvas canvas) {
+    if (selectionStart == null || selectionCurrent == null) return;
+    final rect = Rect.fromPoints(selectionStart!, selectionCurrent!);
+    final boxPaint = Paint()
+      ..color = AppConstants.cyanNeon.withValues(alpha: 0.18)
+      ..style = PaintingStyle.fill;
+    final borderPaint = Paint()
+      ..color = AppConstants.cyanNeon
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawRect(rect, boxPaint);
+    canvas.drawRect(rect, borderPaint);
   }
 
 
 
+  void _paintStarfield(Canvas canvas, Size size) {
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), Paint()..color = const Color(0xFF020611));
+    final starPaint = Paint()..color = Colors.white;
+    for (int i = 0; i < 90; i++) {
+      final x = ((i * 157.3) % size.width);
+      final y = ((i * 241.7) % size.height);
+      final radius = (i % 3 == 0) ? 1.5 : 0.8;
+      starPaint.color = (i % 5 == 0)
+          ? AppConstants.cyanNeon.withValues(alpha: 0.8)
+          : Colors.white.withValues(alpha: 0.6);
+      canvas.drawCircle(Offset(x, y), radius, starPaint);
+    }
+  }
+
   // =========================================================================
-  // --- 1. TACTICAL PLANETARY OVERLAY (ORBITAL RADAR, BEACONS & NODES) ---
+  // --- 1. 1:1 SCALE AAA EARTH GLOBE WITH SAPPHIRE OCEANS & CONTINENTS ---
   // =========================================================================
-  void _paintTacticalPlanetaryOverlay(Canvas canvas, Offset center, double R) {
+  void _paintEarthGlobeWithOceans(Canvas canvas, Offset center, double R) {
     // 0. Physical Astronomy: Real-time UTC Subsolar Point
     final sun = AstronomyEngine.getSubsolarPoint();
+
+    // A. Rayleigh Atmospheric Corona Scattering (Outer orbital limb glow)
+    _paintRayleighAtmosphericCorona(canvas, center, R);
+
+    // B. Clip all planetary sphere geometry directly to the Earth disc
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: R)));
+
+    // Sapphire Oceanic Planetary Sphere with 3D Spherical Normal Lighting
+    final oceanPaint = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-0.35, -0.35),
+        colors: [
+          Color(0xFF165B94), // Shallows & sunlit oceanic surface
+          Color(0xFF0C3660), // Deep oceanic waters
+          Color(0xFF041930), // Abyssal ocean trench
+          Color(0xFF020914), // Unilluminated planetary limb
+        ],
+        stops: [0.0, 0.55, 0.85, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: R));
+    canvas.drawCircle(center, R, oceanPaint);
+
+    // Specular Sunlight Glint tracking real-time Sun vector
+    final sunGlintPt = _projectSpherical(sun.lat, sun.lon, center, R);
+    if (sunGlintPt.z > 0) {
+      final glintPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.75),
+            const Color(0xFF7DE9FF).withValues(alpha: 0.35),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(Rect.fromCircle(center: Offset(sunGlintPt.x, sunGlintPt.y), radius: R * 0.35));
+      canvas.drawCircle(Offset(sunGlintPt.x, sunGlintPt.y), R * 0.35, glintPaint);
+    }
+
+    // High-Resolution 1:1 Geographically Accurate Continents of Earth (Horizon-Safe)
+    for (final continent in EarthContinentsData.continents) {
+      _drawHorizonSafeContinent(canvas, center, R, continent);
+    }
 
     // Solar Terminator / Night Shadow Mask
     _paintSolarTerminatorShadow(canvas, center, R, sun.lat, sun.lon);
@@ -2138,6 +2423,9 @@ class _SeraphimWorldPainter extends CustomPainter {
 
     // Live OpenSky Commercial Flights Radar Tracks
     _paintLiveFlights(canvas, center, R);
+
+    // Dynamic Swirling Atmospheric Cloud Bands & Weather Radar Fronts
+    _paintAtmosphericClouds(canvas, center, R);
 
     // Celestial Spherical Grid Lines (Latitude & Longitude Graticule)
     final gridPaint = Paint()
@@ -2166,17 +2454,29 @@ class _SeraphimWorldPainter extends CustomPainter {
       canvas.drawPath(path, gridPaint);
     }
 
-    // Forward Operating Bases & Inter-Continental Trade Corridors
+    canvas.restore();
+
+    // Crisp Glowing Planetary Limb
+    canvas.drawCircle(
+      center,
+      R,
+      Paint()
+        ..color = AppConstants.cyanNeon.withValues(alpha: 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+
+    // C. Forward Operating Bases & Inter-Continental Trade Corridors
     _paintForwardBasesAndCorridors(canvas, center, R);
 
-    // Live 3D Orbital Satellites (Starlink, SpaceX, Seraphim Defense Relays)
+    // D. Live 3D Orbital Satellites (Starlink, SpaceX, Seraphim Defense Relays)
     _paintOrbitalSatellites(canvas, center, R);
 
-    // High-Orbit Team Citadel Beacon & Player Seraphim Marker on Globe
+    // E. High-Orbit Team Citadel Beacon & Player Seraphim Marker on Globe
     final home = teamWorld.homeNode;
     final homeX = home.isDeployed ? home.x : 0.0;
     final homeY = home.isDeployed ? home.y : 0.0;
-    final homePt = _worldToSphere(homeX, homeY, center, R);
+    final homePt = _worldToSpherical(homeX, homeY, center, R);
     if (homePt.z >= 0) {
       const domeR = 26.0;
       canvas.drawCircle(Offset(homePt.x, homePt.y), domeR, Paint()..color = AppConstants.cyanNeon.withValues(alpha: 0.15));
@@ -2206,7 +2506,7 @@ class _SeraphimWorldPainter extends CustomPainter {
     }
 
     // Commander Jules Player Beacon on Globe
-    final playerPt = _worldToSphere(world.playerX, world.playerY, center, R);
+    final playerPt = _worldToSpherical(world.playerX, world.playerY, center, R);
     if (playerPt.z >= 0) {
       canvas.drawCircle(
         Offset(playerPt.x, playerPt.y),
@@ -2221,7 +2521,7 @@ class _SeraphimWorldPainter extends CustomPainter {
     // 12-Foot Titan Boss Colossus Hazard Beacon on Globe
     final boss = world.bossRobot;
     if (boss != null && !boss.isDead) {
-      final bossPt = _worldToSphere(boss.x, boss.y, center, R);
+      final bossPt = _worldToSpherical(boss.x, boss.y, center, R);
       if (bossPt.z >= 0) {
         canvas.drawCircle(Offset(bossPt.x, bossPt.y), 6, Paint()..color = Colors.redAccent);
         _drawLabel(canvas, Offset(bossPt.x, bossPt.y - 12), "⚠ TITAN BOSS", Colors.redAccent);
@@ -2245,6 +2545,184 @@ class _SeraphimWorldPainter extends CustomPainter {
             ..strokeWidth = 1.0,
         );
         _drawLabel(canvas, Offset(pt.x, pt.y - 11), "${node.name} (${node.latencyMs}ms)", nodeColor);
+      }
+    }
+  }
+
+  void _paintRayleighAtmosphericCorona(Canvas canvas, Offset center, double R) {
+    final coronaPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0x0000C8FF),
+          const Color(0x2200D4FF),
+          const Color(0x8800E5FF),
+          const Color(0x330088FF),
+          Colors.transparent,
+        ],
+        stops: const [0.85, 0.94, 0.98, 1.0, 1.15],
+      ).createShader(Rect.fromCircle(center: center, radius: R * 1.15));
+    canvas.drawCircle(center, R * 1.15, coronaPaint);
+  }
+
+  void _drawHorizonSafeContinent(
+    Canvas canvas,
+    Offset center,
+    double R,
+    EarthContinent continent,
+  ) {
+    final rawCoords = continent.coordinates;
+    if (rawCoords.length < 3) return;
+
+    final subPoints = <List<double>>[];
+    for (int i = 0; i < rawCoords.length; i++) {
+      final a = rawCoords[i];
+      final b = rawCoords[(i + 1) % rawCoords.length];
+      subPoints.add(a);
+      final dLat = b[0] - a[0];
+      var dLon = b[1] - a[1];
+      if (dLon > 180.0) dLon -= 360.0;
+      if (dLon < -180.0) dLon += 360.0;
+
+      final dist = math.sqrt(dLat * dLat + dLon * dLon);
+      if (dist > 4.0) {
+        final steps = (dist / 3.0).ceil();
+        for (int s = 1; s < steps; s++) {
+          final t = s / steps;
+          subPoints.add([a[0] + dLat * t, a[1] + dLon * t]);
+        }
+      }
+    }
+
+    final projected = <_ProjectedVertex>[];
+    bool anyFront = false;
+
+    for (final coord in subPoints) {
+      final radLat = coord[0] * math.pi / 180.0;
+      final radLon = coord[1] * math.pi / 180.0;
+      final dLon = radLon - yaw;
+
+      final x = R * math.cos(radLat) * math.sin(dLon);
+      final y = R * math.sin(radLat);
+      final z = R * math.cos(radLat) * math.cos(dLon);
+
+      final cosP = math.cos(pitch);
+      final sinP = math.sin(pitch);
+      final yPrime = y * cosP - z * sinP;
+      final zPrime = y * sinP + z * cosP;
+
+      if (zPrime > -R * 0.05) {
+        anyFront = true;
+      }
+      projected.add(_ProjectedVertex(x, yPrime, zPrime));
+    }
+
+    if (!anyFront || projected.isEmpty) return;
+
+    final screenPath = Path();
+    bool first = true;
+
+    for (int i = 0; i < projected.length; i++) {
+      final cur = projected[i];
+      final nxt = projected[(i + 1) % projected.length];
+
+      Offset ptScreen;
+      if (cur.z >= 0) {
+        ptScreen = Offset(center.dx + cur.x, center.dy - cur.y);
+      } else {
+        final len = math.sqrt(cur.x * cur.x + cur.y * cur.y);
+        if (len > 1e-4) {
+          final factor = (R * 1.35) / len;
+          ptScreen = Offset(center.dx + cur.x * factor, center.dy - cur.y * factor);
+        } else {
+          ptScreen = Offset(center.dx, center.dy - R * 1.35);
+        }
+      }
+
+      if (first) {
+        screenPath.moveTo(ptScreen.dx, ptScreen.dy);
+        first = false;
+      } else {
+        screenPath.lineTo(ptScreen.dx, ptScreen.dy);
+      }
+
+      // If crossing the horizon between cur and nxt, calculate exact point on limb
+      if ((cur.z >= 0 && nxt.z < 0) || (cur.z < 0 && nxt.z >= 0)) {
+        final t = cur.z / (cur.z - nxt.z);
+        final hx = cur.x + (nxt.x - cur.x) * t;
+        final hy = cur.y + (nxt.y - cur.y) * t;
+        final hLen = math.sqrt(hx * hx + hy * hy);
+        if (hLen > 1e-4) {
+          final rimX = center.dx + (hx / hLen) * R;
+          final rimY = center.dy - (hy / hLen) * R;
+          screenPath.lineTo(rimX, rimY);
+        }
+      }
+    }
+
+    screenPath.close();
+
+    // 1. Continental Shelf Glowing Boundary
+    canvas.drawPath(
+      screenPath,
+      Paint()
+        ..color = continent.shelfColor.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2,
+    );
+
+    // 2. Continental Landmass Fill
+    canvas.drawPath(
+      screenPath,
+      Paint()
+        ..color = continent.landColor
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  void _paintAtmosphericClouds(Canvas canvas, Offset center, double R) {
+    final time = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final cloudPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.28)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10.0);
+
+    final wispPaint = Paint()
+      ..color = const Color(0xFFD8F3FF).withValues(alpha: 0.22)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0);
+
+    final cloudSystems = [
+      {'lat': 14.0, 'lon': -50.0 + time * 0.7, 'scale': R * 0.16},
+      {'lat': -8.0, 'lon': 20.0 + time * 0.6, 'scale': R * 0.18},
+      {'lat': 22.0, 'lon': 90.0 + time * 0.8, 'scale': R * 0.20},
+      {'lat': 48.0, 'lon': -70.0 - time * 0.9, 'scale': R * 0.22},
+      {'lat': 54.0, 'lon': 30.0 - time * 1.0, 'scale': R * 0.24},
+      {'lat': 38.0, 'lon': 140.0 - time * 0.9, 'scale': R * 0.22},
+      {'lat': -38.0, 'lon': -80.0 - time * 0.8, 'scale': R * 0.24},
+      {'lat': -50.0, 'lon': 50.0 - time * 1.0, 'scale': R * 0.22},
+    ];
+
+    for (final c in cloudSystems) {
+      final latRad = (c['lat'] as double) * math.pi / 180.0;
+      final rawLon = c['lon'] as double;
+      final lonRad = ((rawLon + 180.0) % 360.0 - 180.0) * math.pi / 180.0;
+      final s = c['scale'] as double;
+
+      final pt = _projectSpherical(latRad, lonRad, center, R * 1.015);
+      if (pt.z >= -R * 0.05) {
+        final cx = pt.x;
+        final cy = pt.y;
+
+        final cloudPath = Path();
+        cloudPath.addOval(Rect.fromCenter(center: Offset(cx, cy), width: s * 1.8, height: s * 0.9));
+        cloudPath.addOval(Rect.fromCenter(center: Offset(cx + s * 0.4, cy - s * 0.2), width: s * 1.3, height: s * 0.7));
+        cloudPath.addOval(Rect.fromCenter(center: Offset(cx - s * 0.5, cy + s * 0.15), width: s * 1.2, height: s * 0.6));
+        canvas.drawPath(cloudPath, cloudPaint);
+
+        final wispPath = Path()
+          ..moveTo(cx - s * 1.1, cy + s * 0.2)
+          ..quadraticBezierTo(cx, cy - s * 0.4, cx + s * 1.3, cy - s * 0.1);
+        canvas.drawPath(wispPath, wispPaint);
       }
     }
   }
@@ -2438,28 +2916,45 @@ class _SeraphimWorldPainter extends CustomPainter {
   void _paintTacticalCoastalTerrain(Canvas canvas, Size size, Offset center) {
     final zoom = (260.0 / cameraDistance) * 1.6;
 
-    // 1. Atmospheric Deep Ground Canvas
+    // 1. Atmospheric Deep Ground Canvas with Celestialpunk Radial Horizon
     final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
+      ..shader = const RadialGradient(
+        center: Alignment.center,
+        radius: 1.25,
         colors: [
-          Color(0xFF0B192C), // Deep terrestrial sky
-          Color(0xFF1A3A34), // Emerald woodland horizon
-          Color(0xFF1E2822), // Coastal base loam
+          Color(0xFF07141E), // Deep cyber midnight
+          Color(0xFF0B1B2C), // Terrestrial stratosphere
+          Color(0xFF0E282E), // Emerald woodland horizon
+          Color(0xFF060F14), // Deep outer abyss
         ],
-        stops: [0.0, 0.5, 1.0],
+        stops: [0.0, 0.45, 0.8, 1.0],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
-    // 2. Real-World OpenStreetMap Tactical Map Tiles
+    // 2. Real-World OpenStreetMap Tactical Map Tiles (when enabled)
     _paintTacticalMapTiles(canvas, size, center, zoom);
 
-    // 3. Fortified Citadel Base Foundation Pad & Apron
+    // 3. Holographic Tactical Hex-Grid Matrix
+    _paintTacticalHexGrid(canvas, size, center, zoom);
+
+    // 4. Tactical Topography Elevation Isolines
+    _paintTacticalTopography(canvas, size, center, zoom);
+
+    // 5. Heavy Roadways & Active 3D Hovercar Maglev Patrols
+    _paintRoadways(canvas, center, zoom);
+
+    // 6. Quantum Power Conduits & Citadel Radar Reconnaissance Sweep
+    final home = teamWorld.homeNode;
+    if (home.isDeployed) {
+      final hPt = _worldToPlanar(home.x, home.y, center);
+      _paintEnergyConduits(canvas, Offset(hPt.x, hPt.y), center, zoom);
+      _paintCitadelRadarSweep(canvas, Offset(hPt.x, hPt.y), zoom);
+    }
+
+    // 7. Fortified Citadel Base Foundation Pad & Real 3D City Architecture Spires
     _paintCitadelFoundation(canvas, center, zoom);
 
-    // 4. Heavy Roadways & Blast Calderas
-    _paintRoadways(canvas, center, zoom);
+    // 8. Heavy Blast Calderas, Mining Veins & Geothermal Vents
     _paintImpactCraters(canvas, center, zoom);
     _paintCrystallineVeins(canvas, center, zoom);
     _paintSteamVents(canvas, center, zoom);
@@ -2468,16 +2963,13 @@ class _SeraphimWorldPainter extends CustomPainter {
   void _paintTacticalMapTiles(Canvas canvas, Size size, Offset center, double zoom) {
     if (!tileManager.tileStreamingEnabled) return;
 
-    // Convert player position to WGS84 Lat/Lon
     final playerLatDeg = (MmoGameCanvasState.baseLat + world.playerY * MmoGameCanvasState.coordScale) * 180.0 / math.pi;
     final playerLonDeg = (MmoGameCanvasState.baseLon + world.playerX * MmoGameCanvasState.coordScale) * 180.0 / math.pi;
 
-    // Tactical zoom level: 12 if zoomed out, 13 if close
     final z = cameraDistance > 160 ? 12 : 13;
     final centerTile = MapTileManager.latLonToTile(playerLatDeg, playerLonDeg, z);
     final n = 1 << z;
 
-    // Stream 3x3 local neighborhood
     const radius = 1;
     for (int dy = -radius; dy <= radius; dy++) {
       for (int dx = -radius; dx <= radius; dx++) {
@@ -2488,19 +2980,16 @@ class _SeraphimWorldPainter extends CustomPainter {
         final coord = TileCoordinate(z, tx < 0 ? tx + n : tx, ty);
         final bounds = MapTileManager.tileToBounds(coord);
 
-        // Convert tile bounds (WGS84 Lat/Lon degrees) to local world units
         final wx0 = (bounds.minLon * math.pi / 180.0 - MmoGameCanvasState.baseLon) / MmoGameCanvasState.coordScale;
         final wx1 = (bounds.maxLon * math.pi / 180.0 - MmoGameCanvasState.baseLon) / MmoGameCanvasState.coordScale;
         final wy0 = (bounds.minLat * math.pi / 180.0 - MmoGameCanvasState.baseLat) / MmoGameCanvasState.coordScale;
         final wy1 = (bounds.maxLat * math.pi / 180.0 - MmoGameCanvasState.baseLat) / MmoGameCanvasState.coordScale;
 
-        // Convert world units to screen canvas space (top-left, top-right, bottom-right, bottom-left)
         final p00 = _worldToSphere(wx0, wy1, center, 0);
         final p10 = _worldToSphere(wx1, wy1, center, 0);
         final p11 = _worldToSphere(wx1, wy0, center, 0);
         final p01 = _worldToSphere(wx0, wy0, center, 0);
 
-        // Quick AABB culling against viewport
         final minX = math.min(math.min(p00.x, p10.x), math.min(p11.x, p01.x));
         final maxX = math.max(math.max(p00.x, p10.x), math.max(p11.x, p01.x));
         final minY = math.min(math.min(p00.y, p10.y), math.min(p11.y, p01.y));
@@ -2536,7 +3025,6 @@ class _SeraphimWorldPainter extends CustomPainter {
             ..shader = ui.ImageShader(img, ui.TileMode.clamp, ui.TileMode.clamp, Matrix4.identity().storage);
           canvas.drawVertices(vertices, BlendMode.srcOver, tilePaint);
 
-          // Subtle neon tile boundary with watermark
           final quadPath = Path()
             ..moveTo(p00.x, p00.y)
             ..lineTo(p10.x, p10.y)
@@ -2557,7 +3045,6 @@ class _SeraphimWorldPainter extends CustomPainter {
             AppConstants.cyanNeon.withValues(alpha: 0.4),
           );
         } else {
-          // Streaming placeholder quad
           final quadPath = Path()
             ..moveTo(p00.x, p00.y)
             ..lineTo(p10.x, p10.y)
@@ -2588,6 +3075,235 @@ class _SeraphimWorldPainter extends CustomPainter {
     }
   }
 
+  void _paintTacticalHexGrid(Canvas canvas, Size size, Offset center, double zoom) {
+    final hexR = (46.0 * (zoom / 1.6)).clamp(26.0, 72.0);
+    final hexW = math.sqrt(3) * hexR;
+    final vertSpacing = 1.5 * hexR;
+    final horizSpacing = hexW;
+
+    final gridPaint = Paint()
+      ..color = const Color(0xFF08202C).withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+
+    final nodePaint = Paint()
+      ..color = AppConstants.cyanNeon.withValues(alpha: 0.35)
+      ..style = PaintingStyle.fill;
+
+    final textStyle = const TextStyle(
+      color: Color(0x3300E5FF),
+      fontSize: 8,
+      fontWeight: FontWeight.w600,
+      fontFamily: 'monospace',
+    );
+
+    final cols = (size.width / horizSpacing).ceil() + 2;
+    final rows = (size.height / vertSpacing).ceil() + 2;
+    final offsetX = (center.dx % horizSpacing);
+    final offsetY = (center.dy % vertSpacing);
+
+    for (int r = -1; r <= rows; r++) {
+      final cy = r * vertSpacing + offsetY;
+      final xShift = (r % 2 == 0) ? 0.0 : horizSpacing * 0.5;
+
+      for (int c = -1; c <= cols; c++) {
+        final cx = c * horizSpacing + xShift + offsetX;
+        if (cx < -hexR || cx > size.width + hexR || cy < -hexR || cy > size.height + hexR) continue;
+
+        final path = Path();
+        for (int i = 0; i < 6; i++) {
+          final angle = (i * math.pi / 3.0) - (math.pi / 6.0);
+          final px = cx + hexR * math.cos(angle);
+          final py = cy + hexR * math.sin(angle);
+          if (i == 0) {
+            path.moveTo(px, py);
+          } else {
+            path.lineTo(px, py);
+          }
+        }
+        path.close();
+        canvas.drawPath(path, gridPaint);
+
+        if ((r * 7 + c * 13) % 9 == 0) {
+          canvas.drawCircle(Offset(cx, cy), 1.6, nodePaint);
+        }
+
+        if ((r * 5 + c * 11) % 19 == 0) {
+          final tp = TextPainter(
+            text: TextSpan(text: "SEC-${(c.abs() % 8) + 1}${(r.abs() % 8) + 1}", style: textStyle),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          tp.paint(canvas, Offset(cx - tp.width / 2, cy - tp.height / 2));
+        }
+      }
+    }
+  }
+
+  void _paintTacticalTopography(Canvas canvas, Size size, Offset center, double zoom) {
+    final topoPaint = Paint()
+      ..color = const Color(0xFF0D323A).withValues(alpha: 0.38)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    final altTextStyle = const TextStyle(
+      color: Color(0x4400E5FF),
+      fontSize: 8,
+      fontWeight: FontWeight.bold,
+      fontFamily: 'monospace',
+    );
+
+    final contourOffsets = [-180.0, -90.0, 0.0, 90.0, 180.0, 270.0];
+    final labels = [
+      "ELEV: +120m SERAPHIM RIDGE",
+      "ELEV: +85m OUTER REDOUBT",
+      "ELEV: +40m MIDLAND PLATEAU",
+      "ELEV: +15m COASTAL TERRACE",
+      "ELEV: -05m TIDAL BASIN",
+      "ELEV: -25m DEEP TRENCH"
+    ];
+
+    for (int k = 0; k < contourOffsets.length; k++) {
+      final baseY = center.dy + contourOffsets[k] * zoom * 0.8;
+      if (baseY < -50 || baseY > size.height + 50) continue;
+
+      final path = Path();
+      const step = 20.0;
+      bool started = false;
+
+      for (double x = 0; x <= size.width; x += step) {
+        final wave = math.sin((x + center.dx) * 0.006 + k * 1.4) * (28.0 * zoom * 0.5) +
+            math.cos((x + center.dx) * 0.012 + k) * (14.0 * zoom * 0.5);
+        final y = baseY + wave;
+        if (!started) {
+          path.moveTo(x, y);
+          started = true;
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, topoPaint);
+
+      final labelX = (center.dx + k * 140.0) % (size.width - 150.0) + 30.0;
+      final waveAtLabel = math.sin((labelX + center.dx) * 0.006 + k * 1.4) * (28.0 * zoom * 0.5);
+      final labelY = baseY + waveAtLabel - 6.0;
+
+      final tp = TextPainter(
+        text: TextSpan(text: labels[k], style: altTextStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(labelX, labelY));
+    }
+  }
+
+  void _paintCitadelRadarSweep(Canvas canvas, Offset hPt, double zoom) {
+    final radarR = (280.0 * zoom).clamp(160.0, 520.0);
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final sweepAngle = (now * 1.2) % (2 * math.pi);
+
+    final ringPaint = Paint()
+      ..color = AppConstants.cyanNeon.withValues(alpha: 0.12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+
+    for (final fraction in [0.33, 0.66, 1.0]) {
+      final r = radarR * fraction;
+      canvas.drawCircle(hPt, r, ringPaint);
+      _drawLabel(
+        canvas,
+        Offset(hPt.dx + r - 16, hPt.dy - 6),
+        "${(fraction * 3.0).toStringAsFixed(1)}km",
+        AppConstants.cyanNeon.withValues(alpha: 0.28),
+      );
+    }
+
+    final sweepPath = Path();
+    sweepPath.moveTo(hPt.dx, hPt.dy);
+    const wedgeSegments = 16;
+    const wedgeSpread = math.pi / 4.0;
+
+    for (int i = 0; i <= wedgeSegments; i++) {
+      final a = sweepAngle - wedgeSpread * (1.0 - i / wedgeSegments);
+      final px = hPt.dx + radarR * math.cos(a);
+      final py = hPt.dy + radarR * math.sin(a);
+      sweepPath.lineTo(px, py);
+    }
+    sweepPath.close();
+
+    final sweepShader = SweepGradient(
+      center: Alignment.center,
+      startAngle: sweepAngle - wedgeSpread,
+      endAngle: sweepAngle,
+      colors: [
+        Colors.transparent,
+        AppConstants.cyanNeon.withValues(alpha: 0.04),
+        AppConstants.cyanNeon.withValues(alpha: 0.18),
+      ],
+      stops: const [0.0, 0.6, 1.0],
+    ).createShader(Rect.fromCircle(center: hPt, radius: radarR));
+
+    canvas.drawPath(sweepPath, Paint()..shader = sweepShader);
+
+    final leadX = hPt.dx + radarR * math.cos(sweepAngle);
+    final leadY = hPt.dy + radarR * math.sin(sweepAngle);
+    canvas.drawLine(
+      hPt,
+      Offset(leadX, leadY),
+      Paint()
+        ..color = AppConstants.cyanNeon.withValues(alpha: 0.65)
+        ..strokeWidth = 1.4,
+    );
+  }
+
+  void _paintEnergyConduits(Canvas canvas, Offset hPt, Offset center, double zoom) {
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+
+    for (int idx = 0; idx < teamWorld.structures.length; idx++) {
+      final s = teamWorld.structures[idx];
+      final sPt = _worldToSphere(s.x, s.y, center, 0);
+
+      final conduitPath = Path()
+        ..moveTo(hPt.dx, hPt.dy)
+        ..lineTo(sPt.x, sPt.y);
+
+      canvas.drawPath(
+        conduitPath,
+        Paint()
+          ..color = const Color(0xFF071822)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.5,
+      );
+
+      final isPylon = (s.type == StructureType.quantumEnergyPylon);
+      final conduitColor = isPylon ? AppConstants.cyanNeon : AppConstants.amberGold;
+      canvas.drawPath(
+        conduitPath,
+        Paint()
+          ..color = conduitColor.withValues(alpha: 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+
+      for (int p = 0; p < 2; p++) {
+        final phase = ((now * 0.9 + idx * 0.4 + p * 0.5) % 1.0);
+        final px = hPt.dx + (sPt.x - hPt.dx) * phase;
+        final py = hPt.dy + (sPt.y - hPt.dy) * phase;
+
+        canvas.drawCircle(
+          Offset(px, py),
+          3.0 * zoom.clamp(0.8, 1.4),
+          Paint()..color = Colors.white,
+        );
+        canvas.drawCircle(
+          Offset(px, py),
+          6.0 * zoom.clamp(0.8, 1.4),
+          Paint()
+            ..color = conduitColor.withValues(alpha: 0.8)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+      }
+    }
+  }
+
   void _paintRoadways(Canvas canvas, Offset center, double zoom) {
     final home = teamWorld.homeNode;
     final routes = <List<Offset>>[
@@ -2596,7 +3312,10 @@ class _SeraphimWorldPainter extends CustomPainter {
       [Offset(home.x, home.y), Offset(home.x, home.y - 45), Offset(home.x, home.y - 85)],
     ];
 
-    for (final route in routes) {
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+
+    for (int routeIdx = 0; routeIdx < routes.length; routeIdx++) {
+      final route = routes[routeIdx];
       final subPoints = <Offset>[];
       for (int i = 0; i < route.length - 1; i++) {
         final a = route[i];
@@ -2615,13 +3334,106 @@ class _SeraphimWorldPainter extends CustomPainter {
           roadPath.lineTo(pt.x, pt.y);
         }
       }
+
+      // 1. Heavy fortified maglev roadway bed
       final roadBedPaint = Paint()
-        ..color = const Color(0xFF09151E)
+        ..color = const Color(0xFF081520)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = (16.0 * zoom).clamp(8.0, 32.0)
+        ..strokeWidth = (18.0 * zoom).clamp(10.0, 36.0)
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
       canvas.drawPath(roadPath, roadBedPaint);
+
+      // 2. High-speed Maglev Guidance Rail
+      final maglevRailPaint = Paint()
+        ..color = AppConstants.cyanNeon.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (2.2 * zoom).clamp(1.0, 3.5);
+      canvas.drawPath(roadPath, maglevRailPaint);
+
+      // 3. Neon runway edge dashes
+      final edgeDashPaint = Paint()
+        ..color = AppConstants.amberGold.withValues(alpha: 0.28)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0;
+      canvas.drawPath(roadPath, edgeDashPaint);
+
+      // 4. ACTIVE 3D HOVERCAR PATROL CONVOY ALONG ROUTE!
+      const patrolSpeed = 0.12;
+      final rawT = (now * patrolSpeed + routeIdx * 0.33) % 1.0;
+      final pointCount = subPoints.length;
+      final floatIndex = rawT * (pointCount - 1);
+      final idx0 = floatIndex.floor().clamp(0, pointCount - 2);
+      final idx1 = idx0 + 1;
+      final localU = floatIndex - idx0;
+
+      final carWorldX = subPoints[idx0].dx + (subPoints[idx1].dx - subPoints[idx0].dx) * localU;
+      final carWorldY = subPoints[idx0].dy + (subPoints[idx1].dy - subPoints[idx0].dy) * localU;
+      final headingAngle = math.atan2(
+        subPoints[idx1].dy - subPoints[idx0].dy,
+        subPoints[idx1].dx - subPoints[idx0].dx,
+      );
+
+      final carScreen = _worldToSphere(carWorldX, carWorldY, center, 0);
+
+      // Engine thruster trail
+      final trailLen = 22.0 * zoom;
+      final tailX = carScreen.x - math.cos(headingAngle) * trailLen;
+      final tailY = carScreen.y - math.sin(headingAngle) * trailLen;
+      canvas.drawLine(
+        Offset(carScreen.x, carScreen.y),
+        Offset(tailX, tailY),
+        Paint()
+          ..color = AppConstants.cyanNeon.withValues(alpha: 0.75)
+          ..strokeWidth = 3.5 * zoom
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+
+      // Render 3D Hovercar model
+      if (hovercarMesh != null && hovercarMesh!.polygons.isNotEmpty) {
+        _render3dModelWithSize(
+          canvas,
+          hovercarMesh!,
+          carScreen.x,
+          carScreen.y,
+          (32.0 * zoom).clamp(18.0, 52.0),
+          rotX: 0.35,
+          rotY: -headingAngle + math.pi / 2.0,
+        );
+      } else {
+        final carR = 8.0 * zoom;
+        canvas.drawCircle(Offset(carScreen.x, carScreen.y), carR, Paint()..color = AppConstants.cyanNeon);
+        canvas.drawCircle(Offset(carScreen.x, carScreen.y), carR * 0.5, Paint()..color = Colors.white);
+      }
+
+      // Headlight illumination cone
+      final lightPath = Path();
+      lightPath.moveTo(carScreen.x, carScreen.y);
+      final beamReach = 28.0 * zoom;
+      const beamSpread = 0.35;
+      lightPath.lineTo(
+        carScreen.x + math.cos(headingAngle - beamSpread) * beamReach,
+        carScreen.y + math.sin(headingAngle - beamSpread) * beamReach,
+      );
+      lightPath.lineTo(
+        carScreen.x + math.cos(headingAngle + beamSpread) * beamReach,
+        carScreen.y + math.sin(headingAngle + beamSpread) * beamReach,
+      );
+      lightPath.close();
+
+      canvas.drawPath(
+        lightPath,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.22)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+
+      _drawLabel(
+        canvas,
+        Offset(carScreen.x, carScreen.y - 14 * zoom),
+        "PATROL V-${routeIdx + 1}",
+        AppConstants.cyanNeon.withValues(alpha: 0.75),
+      );
     }
   }
 
@@ -2703,8 +3515,10 @@ class _SeraphimWorldPainter extends CustomPainter {
     if (!home.isDeployed) return;
 
     final hPt = _worldToSphere(home.x, home.y, center, 0);
-    final padRadius = (58.0 * zoom).clamp(35.0, 140.0);
+    final padRadius = (64.0 * zoom).clamp(38.0, 160.0);
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
 
+    // 1. Fortified Citadel Base Octagonal Slab
     final octPath = Path();
     for (int i = 0; i < 8; i++) {
       final angle = (i * math.pi / 4.0) + (math.pi / 8.0);
@@ -2717,142 +3531,278 @@ class _SeraphimWorldPainter extends CustomPainter {
       }
     }
     octPath.close();
-    canvas.drawPath(octPath, Paint()..color = const Color(0xFF0C1B26));
 
-    // Render 3D City Architecture from assets folder if available
+    canvas.drawPath(octPath, Paint()..color = const Color(0xFF091620));
+    canvas.drawPath(
+      octPath,
+      Paint()
+        ..color = AppConstants.cyanNeon.withValues(alpha: 0.6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    // Inner landing pad markings
+    canvas.drawCircle(Offset(hPt.x, hPt.y), padRadius * 0.65, Paint()..color = const Color(0xFF0E2230));
+    canvas.drawCircle(
+      Offset(hPt.x, hPt.y),
+      padRadius * 0.65,
+      Paint()
+        ..color = AppConstants.cyanNeon.withValues(alpha: 0.3)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+
+    // 2. Render Real 3D City Architecture Spires from assets folder!
     if (cityMesh != null && cityMesh!.polygons.isNotEmpty) {
-      _render3dModel(
+      _render3dModelWithSize(
         canvas,
         cityMesh!,
         hPt.x,
         hPt.y,
-        0.035 * zoom,
-        rotX: 0.35,
-        rotY: 0.8,
+        (120.0 * zoom).clamp(70.0, 240.0),
+        rotX: 0.42,
+        rotY: (now * 0.12) % (2 * math.pi),
       );
     }
 
-    // Territorial Defense Shield Dome
-    final domeRadius = padRadius * 1.08;
-    canvas.drawCircle(Offset(hPt.x, hPt.y), domeRadius, Paint()..color = AppConstants.cyanNeon.withValues(alpha: 0.12));
+    // 3. Rotating Orbital Defense Shield Rings
+    final ringRadius = padRadius * 1.15;
+    final ringRot = (now * 0.4) % (2 * math.pi);
+    for (int i = 0; i < 4; i++) {
+      final ringAngle = ringRot + (i * math.pi / 2.0);
+      final rx = hPt.x + ringRadius * math.cos(ringAngle);
+      final ry = hPt.y + ringRadius * math.sin(ringAngle) * 0.88;
+      canvas.drawCircle(Offset(rx, ry), 3.5 * zoom, Paint()..color = AppConstants.cyanNeon);
+      canvas.drawCircle(Offset(rx, ry), 1.5 * zoom, Paint()..color = Colors.white);
+    }
+
+    // 4. Territorial Defense Quantum Shield Dome
+    final domeRadius = padRadius * 1.12;
+    canvas.drawCircle(
+      Offset(hPt.x, hPt.y),
+      domeRadius,
+      Paint()..color = AppConstants.cyanNeon.withValues(alpha: 0.12 + 0.04 * math.sin(now * 2.5)),
+    );
     canvas.drawCircle(
       Offset(hPt.x, hPt.y),
       domeRadius,
       Paint()
-        ..color = AppConstants.cyanNeon
+        ..color = AppConstants.cyanNeon.withValues(alpha: 0.8)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8,
+        ..strokeWidth = 2.0,
     );
 
-    // Citadel Spire Core
-    canvas.drawCircle(Offset(hPt.x, hPt.y), 9, Paint()..color = AppConstants.cyanNeon);
-    canvas.drawCircle(Offset(hPt.x, hPt.y), 4, Paint()..color = Colors.white);
+    // 5. Central Seraphim Quantum Spire Beacon (Sky Beam)
+    final beamHeight = 120.0 * zoom;
+    final beamPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [
+          Colors.white,
+          AppConstants.cyanNeon,
+          AppConstants.cyanNeon.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.35, 1.0],
+      ).createShader(Rect.fromLTWH(hPt.x - 4, hPt.y - beamHeight, 8, beamHeight));
+    canvas.drawRect(Rect.fromLTWH(hPt.x - 3 * zoom, hPt.y - beamHeight, 6 * zoom, beamHeight), beamPaint);
 
-    _drawLabel(canvas, Offset(hPt.x, hPt.y - domeRadius - 12), "★ CITADEL SANCTUARY // HOME BASE ★", AppConstants.cyanNeon);
+    canvas.drawCircle(Offset(hPt.x, hPt.y), 10 * zoom, Paint()..color = AppConstants.cyanNeon);
+    canvas.drawCircle(Offset(hPt.x, hPt.y), 5 * zoom, Paint()..color = Colors.white);
+
+    _drawLabel(canvas, Offset(hPt.x, hPt.y - domeRadius - 14), "★ CITADEL SANCTUARY // HOME BASE ★", AppConstants.cyanNeon);
   }
 
-  void _paintEntities(Canvas canvas, Offset center, double R, Size size) {
-    final isTactical = (cameraDistance <= 220);
+  void _paintEntities(Canvas canvas, Offset center, double R, Size size, {bool? forceTactical}) {
+    final isTactical = forceTactical ?? (cameraDistance <= MmoGameCanvasState.globeTransitionDistance);
+
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
 
     // 1. Citadel Structures (Foundries, Pylons, Turrets, Refineries)
     for (final s in teamWorld.structures) {
-      final sPt = _worldToSphere(s.x, s.y, center, R);
+      final sPt = isTactical ? _worldToPlanar(s.x, s.y, center) : _worldToSpherical(s.x, s.y, center, R);
       if (sPt.z >= 0) {
-        final color = s.type == StructureType.quantumEnergyPylon ? AppConstants.cyanNeon : AppConstants.amberGold;
-        const bSize = 18.0;
-        canvas.drawRect(Rect.fromCenter(center: Offset(sPt.x, sPt.y), width: bSize + 4, height: bSize + 4), Paint()..color = const Color(0xFF0F2430));
-        canvas.drawRect(Rect.fromCenter(center: Offset(sPt.x, sPt.y), width: bSize, height: bSize), Paint()..color = color);
-        canvas.drawCircle(Offset(sPt.x, sPt.y - bSize / 2), 2.5, Paint()..color = Colors.white);
-        _drawLabel(canvas, Offset(sPt.x, sPt.y - bSize / 2 - 8), s.name.split(' ').first, color);
+        final isPylon = (s.type == StructureType.quantumEnergyPylon);
+        final isTurret = (s.type == StructureType.sentinelRailTurret);
+        final color = isPylon ? AppConstants.cyanNeon : AppConstants.amberGold;
+
+        // Ground shadow
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(sPt.x, sPt.y + 10 * (isTactical ? 1.0 : 0.6)), width: 34, height: 14),
+          Paint()..color = Colors.black.withValues(alpha: 0.55)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+
+        if (isPylon && pylonMesh != null && pylonMesh!.polygons.isNotEmpty) {
+          // 3D Quantum Energy Pylon
+          final pylonSize = isTactical ? 42.0 : 24.0;
+          _render3dModelWithSize(
+            canvas,
+            pylonMesh!,
+            sPt.x,
+            sPt.y - 6,
+            pylonSize,
+            rotX: 0.35,
+            rotY: (now * 0.9 + s.hashCode) % (2 * math.pi),
+          );
+          // Vertical sky beam
+          final beamH = 65.0 * (isTactical ? 1.2 : 0.7);
+          canvas.drawRect(
+            Rect.fromLTWH(sPt.x - 1.5, sPt.y - 6 - beamH, 3, beamH),
+            Paint()..color = AppConstants.cyanNeon.withValues(alpha: 0.75)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+          );
+          canvas.drawCircle(Offset(sPt.x, sPt.y - 6), 4.5, Paint()..color = Colors.white);
+        } else if (isTurret && turretMesh != null && turretMesh!.polygons.isNotEmpty) {
+          // 3D Defense Turret with targeting laser
+          final turretSize = isTactical ? 40.0 : 22.0;
+          final turretAngle = (now * 0.35 + s.hashCode) % (2 * math.pi);
+          _render3dModelWithSize(
+            canvas,
+            turretMesh!,
+            sPt.x,
+            sPt.y - 6,
+            turretSize,
+            rotX: 0.35,
+            rotY: turretAngle,
+          );
+          // Targeting laser sight
+          final laserLen = 75.0 * (isTactical ? 1.2 : 0.7);
+          final lx = sPt.x + math.cos(turretAngle) * laserLen;
+          final ly = sPt.y - 6 + math.sin(turretAngle) * (laserLen * 0.65);
+          canvas.drawLine(
+            Offset(sPt.x, sPt.y - 6),
+            Offset(lx, ly),
+            Paint()
+              ..color = Colors.redAccent.withValues(alpha: 0.65)
+              ..strokeWidth = 1.2,
+          );
+          canvas.drawCircle(Offset(lx, ly), 2.5, Paint()..color = Colors.redAccent);
+        } else {
+          // High-tech structure fallback
+          const bSize = 20.0;
+          canvas.drawRect(Rect.fromCenter(center: Offset(sPt.x, sPt.y), width: bSize + 4, height: bSize + 4), Paint()..color = const Color(0xFF0F2430));
+          canvas.drawRect(Rect.fromCenter(center: Offset(sPt.x, sPt.y), width: bSize, height: bSize), Paint()..color = color);
+          canvas.drawCircle(Offset(sPt.x, sPt.y - bSize / 2), 2.5, Paint()..color = Colors.white);
+        }
+        _drawLabel(canvas, Offset(sPt.x, sPt.y - 24), s.name.split(' ').first, color);
       }
     }
 
     // 2. Squad Companions (Kael, Vesper, Astral, Sentinel, Titan, Orion, Lyra)
     for (final tm in teamWorld.teammates) {
-      final tmPt = _worldToSphere(tm.x, tm.y, center, R);
+      final tmPt = isTactical ? _worldToPlanar(tm.x, tm.y, center) : _worldToSpherical(tm.x, tm.y, center, R);
       if (tmPt.z >= 0) {
-        final companionMesh = mecha5Mesh ?? mecha1Mesh ?? mecha0BossMesh;
+        final companionMesh = sentinelMesh ?? mecha5Mesh ?? mecha1Mesh ?? mecha0BossMesh;
+        final compSize = isTactical ? 38.0 : 22.0;
+
+        // Ground shadow
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(tmPt.x, tmPt.y + 12), width: 28, height: 12),
+          Paint()..color = Colors.black.withValues(alpha: 0.55)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+        );
+
+        // Elemental House aura ring
+        final auraColor = (tm.callsign.contains('Kael') || tm.callsign.contains('Lyra'))
+            ? AppConstants.cyanNeon
+            : (tm.callsign.contains('Vesper') ? AppConstants.amberGold : AppConstants.emeraldNeon);
+        canvas.drawCircle(
+          Offset(tmPt.x, tmPt.y + 8),
+          16.0 * (isTactical ? 1.0 : 0.65),
+          Paint()..color = auraColor.withValues(alpha: 0.25)..style = PaintingStyle.stroke..strokeWidth = 1.5,
+        );
+
         if (companionMesh != null && companionMesh.polygons.isNotEmpty) {
-          _render3dModel(
+          _render3dModelWithSize(
             canvas,
             companionMesh,
             tmPt.x,
-            tmPt.y,
-            0.55 * (isTactical ? 1.2 : 0.65),
+            tmPt.y - 4,
+            compSize,
             rotX: 0.35,
-            rotY: DateTime.now().millisecondsSinceEpoch / 1000.0 * 0.35,
+            rotY: (now * 0.45 + tm.hashCode) % (2 * math.pi),
           );
         } else {
-          canvas.drawCircle(Offset(tmPt.x, tmPt.y), 7, Paint()..color = AppConstants.emeraldNeon);
+          canvas.drawCircle(Offset(tmPt.x, tmPt.y), 8, Paint()..color = auraColor);
+          canvas.drawCircle(Offset(tmPt.x, tmPt.y), 4, Paint()..color = Colors.white);
         }
-        _drawLabel(canvas, Offset(tmPt.x, tmPt.y - 16), tm.callsign.split(' ').first, AppConstants.emeraldNeon);
+        _drawLabel(canvas, Offset(tmPt.x, tmPt.y - 22), tm.callsign.split(' ').first, auraColor);
       }
     }
 
     // 3. World Entities (12-Foot Boss Colossus, C&C Units, Cyber Companions)
     for (final e in world.entities) {
       if (e.isDead) continue;
-      final ePt = _worldToSphere(e.x, e.y, center, R);
+      final ePt = isTactical ? _worldToPlanar(e.x, e.y, center) : _worldToSpherical(e.x, e.y, center, R);
       if (ePt.z >= 0) {
         if (e.entityType == EntityType.robotBoss) {
           // --- 12-FOOT GIANT ROBOT BOSS COLOSSUS (TITAN MECHA-0) ---
-          final bScale = isTactical ? 1.2 : 0.65;
-          final bw = 36.0 * bScale;
-          final bh = 48.0 * bScale;
+          final bScale = isTactical ? 1.3 : 0.7;
+          final bw = 42.0 * bScale;
+          final bh = 54.0 * bScale;
 
           // Shadow
           canvas.drawOval(
-            Rect.fromCenter(center: Offset(ePt.x, ePt.y + bh / 2), width: bw * 1.3, height: 14 * bScale),
-            Paint()..color = Colors.black.withValues(alpha: 0.6)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+            Rect.fromCenter(center: Offset(ePt.x, ePt.y + bh * 0.45), width: bw * 1.5, height: 16 * bScale),
+            Paint()..color = Colors.black.withValues(alpha: 0.75)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
           );
 
-          // If real 3D model from assets/models/monsters/mecha0.glb is loaded, render it directly!
+          // Stomp shockwave ripples
+          final stompPhase = ((now * 0.6) % 1.0);
+          final shockR = (25.0 + stompPhase * 55.0) * bScale;
+          final shockAlpha = (1.0 - stompPhase) * 0.45;
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(ePt.x, ePt.y + bh * 0.45), width: shockR * 2, height: shockR * 1.1),
+            Paint()
+              ..color = Colors.redAccent.withValues(alpha: shockAlpha)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.0,
+          );
+
+          // Real 3D Titan Mecha Boss from assets/models/monsters/mecha0.glb!
           if (mecha0BossMesh != null && mecha0BossMesh!.polygons.isNotEmpty) {
-            _render3dModel(
+            _render3dModelWithSize(
               canvas,
               mecha0BossMesh!,
               ePt.x,
-              ePt.y,
-              0.85 * bScale,
+              ePt.y - 6 * bScale,
+              68.0 * bScale,
               rotX: 0.35,
-              rotY: DateTime.now().millisecondsSinceEpoch / 1000.0 * 0.4,
+              rotY: (now * 0.35) % (2 * math.pi),
             );
           } else {
-            // Procedural fallback
             final legPaint = Paint()..color = const Color(0xFF1E2229);
             final legH = 20.0 * bScale;
             canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x - 12 * bScale, ePt.y + bh / 2 - legH / 2), width: 8 * bScale, height: legH), legPaint);
             canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x + 12 * bScale, ePt.y + bh / 2 - legH / 2), width: 8 * bScale, height: legH), legPaint);
-
             canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x, ePt.y - 2 * bScale), width: bw * 0.75, height: 22 * bScale), Paint()..color = const Color(0xFF12141A));
-
-            canvas.drawCircle(
-              Offset(ePt.x, ePt.y - 2 * bScale),
-              6 * bScale,
-              Paint()..color = const Color(0xFFFF1E38)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-            );
+            canvas.drawCircle(Offset(ePt.x, ePt.y - 2 * bScale), 6 * bScale, Paint()..color = const Color(0xFFFF1E38)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
             canvas.drawCircle(Offset(ePt.x, ePt.y - 2 * bScale), 3 * bScale, Paint()..color = Colors.white);
-
-            canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x - bw / 2 - 2 * bScale, ePt.y - 12 * bScale), width: 14 * bScale, height: 20 * bScale), Paint()..color = const Color(0xFF262C38));
-            canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x + bw / 2 + 2 * bScale, ePt.y - 12 * bScale), width: 14 * bScale, height: 20 * bScale), Paint()..color = const Color(0xFF262C38));
-
-            canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x - bw / 2 + 2 * bScale, ePt.y + 4 * bScale), width: 5 * bScale, height: 18 * bScale), Paint()..color = const Color(0xFF384050));
-            canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x + bw / 2 - 2 * bScale, ePt.y + 4 * bScale), width: 5 * bScale, height: 18 * bScale), Paint()..color = const Color(0xFF384050));
-
-            canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x, ePt.y - 18 * bScale), width: 12 * bScale, height: 10 * bScale), Paint()..color = const Color(0xFF1E2229));
-            canvas.drawRect(Rect.fromCenter(center: Offset(ePt.x, ePt.y - 18 * bScale), width: 10 * bScale, height: 2.5 * bScale), Paint()..color = const Color(0xFFFF1E38));
           }
 
-          _drawLabel(canvas, Offset(ePt.x, ePt.y - 36 * bScale), "⚠ TITAN MECHA-0 [12-FT] ⚠", Colors.redAccent);
+          // Optic scanner sweep beam
+          final scanAngle = math.sin(now * 1.8) * 0.55 + math.pi / 2.0;
+          final scanLen = 70.0 * bScale;
+          final sx = ePt.x + math.cos(scanAngle) * scanLen;
+          final sy = ePt.y + math.sin(scanAngle) * (scanLen * 0.7);
+          canvas.drawLine(
+            Offset(ePt.x, ePt.y - 12 * bScale),
+            Offset(sx, sy),
+            Paint()
+              ..color = const Color(0xFFFF1E38).withValues(alpha: 0.7)
+              ..strokeWidth = 1.5,
+          );
+          canvas.drawCircle(Offset(sx, sy), 3.0 * bScale, Paint()..color = const Color(0xFFFF1E38));
+
+          _drawLabel(canvas, Offset(ePt.x, ePt.y - 44 * bScale), "⚠ TITAN MECHA-0 [12-FT COLOSSUS] ⚠", Colors.redAccent);
         } else if (e.entityType == EntityType.armyUnit) {
-          final unitMesh = mecha1Mesh ?? mecha5Mesh ?? mecha0BossMesh;
+          final unitMesh = mecha1Mesh ?? sentinelMesh ?? mecha5Mesh ?? mecha0BossMesh;
+          final unitSize = isTactical ? 32.0 : 18.0;
           if (unitMesh != null && unitMesh.polygons.isNotEmpty) {
-            _render3dModel(
+            _render3dModelWithSize(
               canvas,
               unitMesh,
               ePt.x,
-              ePt.y,
-              0.5 * (isTactical ? 1.2 : 0.65),
+              ePt.y - 4,
+              unitSize,
               rotX: 0.35,
               rotY: 0.6,
             );
@@ -2863,33 +3813,34 @@ class _SeraphimWorldPainter extends CustomPainter {
           if (e.isSelected) {
             canvas.drawCircle(
               Offset(ePt.x, ePt.y),
-              14,
-              Paint()..color = AppConstants.cyanNeon..style = PaintingStyle.stroke..strokeWidth = 1.2,
+              16,
+              Paint()..color = AppConstants.cyanNeon..style = PaintingStyle.stroke..strokeWidth = 1.4,
             );
           }
-          _drawLabel(canvas, Offset(ePt.x, ePt.y - 16), e.name.split(' ').first, e.isSelected ? AppConstants.cyanNeon : Colors.white70);
+          _drawLabel(canvas, Offset(ePt.x, ePt.y - 18), e.name.split(' ').first, e.isSelected ? AppConstants.cyanNeon : Colors.white70);
         } else if (e.entityType == EntityType.cyberCompanion) {
-          final companionMesh = mecha5Mesh ?? mecha1Mesh ?? mecha0BossMesh;
-          if (companionMesh != null && companionMesh.polygons.isNotEmpty) {
-            _render3dModel(
+          final compMesh = sentinelMesh ?? mecha5Mesh ?? mecha1Mesh;
+          final compSize = isTactical ? 32.0 : 18.0;
+          if (compMesh != null && compMesh.polygons.isNotEmpty) {
+            _render3dModelWithSize(
               canvas,
-              companionMesh,
+              compMesh,
               ePt.x,
-              ePt.y,
-              0.5 * (isTactical ? 1.2 : 0.65),
+              ePt.y - 4,
+              compSize,
               rotX: 0.35,
               rotY: 0.8,
             );
           } else {
             canvas.drawCircle(Offset(ePt.x, ePt.y), 8, Paint()..color = AppConstants.magentaNeon);
           }
-          _drawLabel(canvas, Offset(ePt.x, ePt.y - 16), e.name.split(' ').first, AppConstants.magentaNeon);
+          _drawLabel(canvas, Offset(ePt.x, ePt.y - 18), e.name.split(' ').first, AppConstants.magentaNeon);
         }
       }
     }
 
     // 4. Player Commander Julian "Jules" Vance with 6 Celestial Wings
-    final pPt = _worldToSphere(world.playerX, world.playerY, center, R);
+    final pPt = isTactical ? _worldToPlanar(world.playerX, world.playerY, center) : _worldToSpherical(world.playerX, world.playerY, center, R);
     if (pPt.z >= 0) {
       canvas.drawCircle(
         Offset(pPt.x, pPt.y),
@@ -2928,16 +3879,17 @@ class _SeraphimWorldPainter extends CustomPainter {
     }
   }
 
-  void _paintCombatEffects(Canvas canvas, Offset center, double R) {
+  void _paintCombatEffects(Canvas canvas, Offset center, double R, {bool? forceTactical}) {
+    final isTactical = forceTactical ?? (cameraDistance <= MmoGameCanvasState.globeTransitionDistance);
     for (final proj in projectiles) {
-      final pPt = _worldToSphere(proj.x, proj.y, center, R);
+      final pPt = isTactical ? _worldToPlanar(proj.x, proj.y, center) : _worldToSpherical(proj.x, proj.y, center, R);
       if (pPt.z >= 0) {
         canvas.drawCircle(Offset(pPt.x, pPt.y), 5, Paint()..color = proj.color);
       }
     }
 
     for (final exp in explosions) {
-      final ePt = _worldToSphere(exp.x, exp.y, center, R);
+      final ePt = isTactical ? _worldToPlanar(exp.x, exp.y, center) : _worldToSpherical(exp.x, exp.y, center, R);
       if (ePt.z >= 0) {
         canvas.drawCircle(
           Offset(ePt.x, ePt.y),
@@ -3312,6 +4264,21 @@ class _SeraphimWorldPainter extends CustomPainter {
     }
   }
 
+  void _render3dModelWithSize(
+    Canvas canvas,
+    Mesh3D mesh,
+    double cx,
+    double cy,
+    double targetPixelSize, {
+    double rotX = 0.0,
+    double rotY = 0.0,
+    double rotZ = 0.0,
+  }) {
+    if (mesh.polygons.isEmpty) return;
+    final scale = targetPixelSize / mesh.maxDimension;
+    _render3dModel(canvas, mesh, cx, cy, scale, rotX: rotX, rotY: rotY, rotZ: rotZ);
+  }
+
   void _render3dModel(
     Canvas canvas,
     Mesh3D mesh,
@@ -3476,19 +4443,26 @@ class _SeraphimWorldPainter extends CustomPainter {
     return h1 + h2 + h3;
   }
 
-  _SpherePoint _worldToSphere(double wx, double wy, Offset center, double R) {
-    if (cameraDistance <= 220) {
-      final zoom = (260.0 / cameraDistance) * 1.6;
-      final h = _sampleHeight(wx, wy);
-      final playerH = _sampleHeight(world.playerX, world.playerY);
-      final sx = center.dx + (wx - world.playerX) * zoom;
-      final sy = center.dy - (wy - world.playerY) * zoom - ((h - playerH) * zoom * 0.35);
-      return _SpherePoint(sx, sy, 1.0);
-    }
+  _SpherePoint _worldToPlanar(double wx, double wy, Offset center) {
+    final zoom = (260.0 / cameraDistance.clamp(1.8, 1500.0)) * 1.6;
+    final h = _sampleHeight(wx, wy);
+    final playerH = _sampleHeight(world.playerX, world.playerY);
+    final sx = center.dx + (wx - world.playerX) * zoom;
+    final sy = center.dy - (wy - world.playerY) * zoom - ((h - playerH) * zoom * 0.35);
+    return _SpherePoint(sx, sy, 1.0);
+  }
 
+  _SpherePoint _worldToSpherical(double wx, double wy, Offset center, double R) {
     final lon = MmoGameCanvasState.baseLon + wx * MmoGameCanvasState.coordScale;
     final lat = (MmoGameCanvasState.baseLat + wy * MmoGameCanvasState.coordScale).clamp(-math.pi * 0.485, math.pi * 0.485);
     return _projectSpherical(lat, lon, center, R);
+  }
+
+  _SpherePoint _worldToSphere(double wx, double wy, Offset center, double R) {
+    if (cameraDistance <= MmoGameCanvasState.globeTransitionDistance) {
+      return _worldToPlanar(wx, wy, center);
+    }
+    return _worldToSpherical(wx, wy, center, R);
   }
 
   _SpherePoint _projectSpherical(double lat, double lon, Offset center, double R) {
@@ -3526,6 +4500,13 @@ class _SpherePoint {
   final double y;
   final double z;
   _SpherePoint(this.x, this.y, this.z);
+}
+
+class _ProjectedVertex {
+  final double x;
+  final double y;
+  final double z;
+  const _ProjectedVertex(this.x, this.y, this.z);
 }
 
 class _FpsEntityItem {

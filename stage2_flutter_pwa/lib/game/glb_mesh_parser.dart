@@ -18,6 +18,7 @@ class GlbMeshParser {
     Color? emissiveColor,
     double scale = 1.0,
     int maxPolys = 15000,
+    bool autoCenter = true,
   }) async {
     if (_cache.containsKey(assetPath)) {
       return _cache[assetPath];
@@ -33,6 +34,7 @@ class GlbMeshParser {
         emissiveColor: emissiveColor,
         scale: scale,
         maxPolys: maxPolys,
+        autoCenter: autoCenter,
       );
 
       if (mesh != null) {
@@ -54,6 +56,7 @@ class GlbMeshParser {
     Color? emissiveColor,
     double scale = 1.0,
     int maxPolys = 15000,
+    bool autoCenter = true,
   }) {
     if (bytes.lengthInBytes < 12) return null;
     final ByteData bd = ByteData.sublistView(bytes);
@@ -253,6 +256,37 @@ class GlbMeshParser {
           }
         }
       }
+    }
+
+    if (autoCenter && polygons.isNotEmpty) {
+      double minX = double.infinity, maxX = -double.infinity;
+      double minY = double.infinity, maxY = -double.infinity;
+      double minZ = double.infinity, maxZ = -double.infinity;
+      for (final p in polygons) {
+        for (final v in p.vertices) {
+          if (v.x < minX) minX = v.x;
+          if (v.x > maxX) maxX = v.x;
+          if (v.y < minY) minY = v.y;
+          if (v.y > maxY) maxY = v.y;
+          if (v.z < minZ) minZ = v.z;
+          if (v.z > maxZ) maxZ = v.z;
+        }
+      }
+      final midX = (minX + maxX) / 2.0;
+      final midY = (minY + maxY) / 2.0;
+      final midZ = (minZ + maxZ) / 2.0;
+      final centeredPolys = <Polygon3D>[];
+      for (final p in polygons) {
+        final newVerts = p.vertices.map((v) => Vertex3D(v.x - midX, v.y - midY, v.z - midZ)).toList();
+        centeredPolys.add(Polygon3D(
+          vertices: newVerts,
+          baseColor: p.baseColor,
+          emissiveColor: p.emissiveColor,
+          metallic: p.metallic,
+          roughness: p.roughness,
+        ));
+      }
+      return Mesh3D(name: name, polygons: centeredPolys);
     }
 
     return Mesh3D(name: name, polygons: polygons);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'earth_continents_data.dart';
 
 /// Represents a geographic or logical node in the Cyan Network.
 class CyanNode {
@@ -257,6 +258,20 @@ class _PhotorealisticGlobePainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final R = math.min(size.width, size.height) * 0.44;
 
+    // A. Outer Rayleigh Atmospheric Glow
+    final coronaPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0x0000C8FF),
+          const Color(0x2200D4FF),
+          const Color(0x8800E5FF),
+          const Color(0x330088FF),
+          Colors.transparent,
+        ],
+        stops: const [0.85, 0.94, 0.98, 1.0, 1.15],
+      ).createShader(Rect.fromCircle(center: center, radius: R * 1.15));
+    canvas.drawCircle(center, R * 1.15, coronaPaint);
+
     canvas.save();
     canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: R)));
 
@@ -265,17 +280,19 @@ class _PhotorealisticGlobePainter extends CustomPainter {
       ..shader = const RadialGradient(
         center: Alignment(-0.35, -0.35),
         colors: [
-          Color(0xFF144D7E),
-          Color(0xFF0A2B4E),
-          Color(0xFF041528),
+          Color(0xFF165B94),
+          Color(0xFF0C3660),
+          Color(0xFF041930),
           Color(0xFF020914),
         ],
         stops: [0.0, 0.55, 0.85, 1.0],
       ).createShader(Rect.fromCircle(center: center, radius: R));
     canvas.drawCircle(center, R, oceanPaint);
 
-    // 2. Earth Continents (Solid Fill)
-    _paintEarthContinents(canvas, center, R);
+    // 2. High-Resolution Earth Continents (Horizon-Safe)
+    for (final continent in EarthContinentsData.continents) {
+      _drawHorizonSafeContinent(canvas, center, R, continent);
+    }
 
     // 3. Volumetric Cloud Wisps
     _paintClouds(canvas, center, R);
@@ -320,80 +337,19 @@ class _PhotorealisticGlobePainter extends CustomPainter {
     );
   }
 
-  void _paintEarthContinents(Canvas canvas, Offset center, double R) {
-    // North America
-    _drawContinentPoly(
-      canvas, center, R,
-      const [
-        [71, -156], [70, -141], [69, -135], [68, -125], [64, -88], [62, -78],
-        [60, -64], [55, -57], [52, -55], [47, -53], [44, -66], [42, -70],
-        [38, -75], [32, -80], [28, -80], [25, -80], [25, -97], [29, -95],
-        [21, -97], [18, -96], [15, -92], [9, -83], [8, -77], [14, -91],
-        [21, -105], [29, -112], [34, -119], [42, -124], [54, -130], [60, -140], [71, -156]
-      ],
-      const Color(0xFF215A36), const Color(0xFF147B96),
-    );
-
-    // South America
-    _drawContinentPoly(
-      canvas, center, R,
-      const [
-        [12, -72], [11, -61], [8, -58], [5, -52], [-2, -44], [-5, -36],
-        [-18, -39], [-23, -42], [-35, -53], [-46, -66], [-53, -68], [-45, -74],
-        [-30, -71], [-15, -75], [-5, -81], [5, -77], [12, -72]
-      ],
-      const Color(0xFF1E6038), const Color(0xFF147B96),
-    );
-
-    // Eurasia
-    _drawContinentPoly(
-      canvas, center, R,
-      const [
-        [36, -6], [43, 3], [50, 1], [58, 6], [68, 14], [71, 28], [68, 50],
-        [73, 80], [77, 105], [72, 140], [66, 170], [60, 163], [53, 142],
-        [37, 122], [30, 122], [22, 114], [10, 106], [1, 103], [15, 96],
-        [22, 90], [16, 73], [8, 77], [22, 69], [25, 57], [14, 53], [12, 44],
-        [27, 35], [37, 27], [44, 12], [38, 0], [36, -6]
-      ],
-      const Color(0xFF26653B), const Color(0xFF147B96),
-    );
-
-    // Africa
-    _drawContinentPoly(
-      canvas, center, R,
-      const [
-        [36, -6], [35, -1], [32, 25], [28, 34], [12, 51], [2, 41],
-        [-10, 40], [-26, 33], [-34, 19], [-22, 14], [-5, 12], [5, 9],
-        [10, -14], [26, -15], [35, -2], [36, -6]
-      ],
-      const Color(0xFF866838), const Color(0xFF147B96),
-    );
-
-    // Australia
-    _drawContinentPoly(
-      canvas, center, R,
-      const [
-        [-12, 131], [-11, 137], [-16, 145], [-20, 148], [-28, 153],
-        [-37, 150], [-38, 140], [-32, 128], [-34, 115], [-22, 114], [-12, 131]
-      ],
-      const Color(0xFF8F6A33), const Color(0xFF147B96),
-    );
-  }
-
-  void _drawContinentPoly(
+  void _drawHorizonSafeContinent(
     Canvas canvas,
     Offset center,
     double R,
-    List<List<double>> latLonCoords,
-    Color landColor,
-    Color shelfColor,
+    EarthContinent continent,
   ) {
-    if (latLonCoords.length < 3) return;
+    final rawCoords = continent.coordinates;
+    if (rawCoords.length < 3) return;
 
     final subPoints = <List<double>>[];
-    for (int i = 0; i < latLonCoords.length; i++) {
-      final a = latLonCoords[i];
-      final b = latLonCoords[(i + 1) % latLonCoords.length];
+    for (int i = 0; i < rawCoords.length; i++) {
+      final a = rawCoords[i];
+      final b = rawCoords[(i + 1) % rawCoords.length];
       subPoints.add(a);
       final dLat = b[0] - a[0];
       var dLon = b[1] - a[1];
@@ -410,48 +366,87 @@ class _PhotorealisticGlobePainter extends CustomPainter {
       }
     }
 
-    final polyPath = Path();
-    final screenPts = <Offset>[];
-    int visibleCount = 0;
+    final projected = <_ProjectedVertex>[];
+    bool anyFront = false;
 
     for (final coord in subPoints) {
       final radLat = coord[0] * math.pi / 180.0;
       final radLon = coord[1] * math.pi / 180.0;
-      final pt = _projectSpherical(radLat, radLon, center, R);
+      final dLon = radLon - rotation;
 
-      if (pt.z >= -R * 0.05) {
-        visibleCount++;
-        screenPts.add(Offset(pt.x, pt.y));
+      final x = R * math.cos(radLat) * math.sin(dLon);
+      final y = R * math.sin(radLat);
+      final z = R * math.cos(radLat) * math.cos(dLon);
+
+      final cosP = math.cos(pitch);
+      final sinP = math.sin(pitch);
+      final yPrime = y * cosP - z * sinP;
+      final zPrime = y * sinP + z * cosP;
+
+      if (zPrime > -R * 0.05) {
+        anyFront = true;
+      }
+      projected.add(_ProjectedVertex(x, yPrime, zPrime));
+    }
+
+    if (!anyFront || projected.isEmpty) return;
+
+    final screenPath = Path();
+    bool first = true;
+
+    for (int i = 0; i < projected.length; i++) {
+      final cur = projected[i];
+      final nxt = projected[(i + 1) % projected.length];
+
+      Offset ptScreen;
+      if (cur.z >= 0) {
+        ptScreen = Offset(center.dx + cur.x, center.dy - cur.y);
+      } else {
+        final len = math.sqrt(cur.x * cur.x + cur.y * cur.y);
+        if (len > 1e-4) {
+          final factor = (R * 1.35) / len;
+          ptScreen = Offset(center.dx + cur.x * factor, center.dy - cur.y * factor);
+        } else {
+          ptScreen = Offset(center.dx, center.dy - R * 1.35);
+        }
+      }
+
+      if (first) {
+        screenPath.moveTo(ptScreen.dx, ptScreen.dy);
+        first = false;
+      } else {
+        screenPath.lineTo(ptScreen.dx, ptScreen.dy);
+      }
+
+      if ((cur.z >= 0 && nxt.z < 0) || (cur.z < 0 && nxt.z >= 0)) {
+        final t = cur.z / (cur.z - nxt.z);
+        final hx = cur.x + (nxt.x - cur.x) * t;
+        final hy = cur.y + (nxt.y - cur.y) * t;
+        final hLen = math.sqrt(hx * hx + hy * hy);
+        if (hLen > 1e-4) {
+          final rimX = center.dx + (hx / hLen) * R;
+          final rimY = center.dy - (hy / hLen) * R;
+          screenPath.lineTo(rimX, rimY);
+        }
       }
     }
 
-    if (visibleCount >= 3 && screenPts.isNotEmpty) {
-      polyPath.moveTo(screenPts[0].dx, screenPts[0].dy);
-      for (int i = 1; i < screenPts.length; i++) {
-        final p0 = screenPts[i - 1];
-        final p1 = screenPts[i];
-        final midX = (p0.dx + p1.dx) / 2;
-        final midY = (p0.dy + p1.dy) / 2;
-        polyPath.quadraticBezierTo(p0.dx, p0.dy, midX, midY);
-      }
-      polyPath.lineTo(screenPts.last.dx, screenPts.last.dy);
-      polyPath.close();
+    screenPath.close();
 
-      canvas.drawPath(
-        polyPath,
-        Paint()
-          ..color = const Color(0xFF00A896).withValues(alpha: 0.35)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.5,
-      );
+    canvas.drawPath(
+      screenPath,
+      Paint()
+        ..color = continent.shelfColor.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
 
-      canvas.drawPath(
-        polyPath,
-        Paint()
-          ..color = landColor
-          ..style = PaintingStyle.fill,
-      );
-    }
+    canvas.drawPath(
+      screenPath,
+      Paint()
+        ..color = continent.landColor
+        ..style = PaintingStyle.fill,
+    );
   }
 
   void _paintClouds(Canvas canvas, Offset center, double R) {
@@ -512,6 +507,13 @@ class _SpherePoint {
   final double y;
   final double z;
   _SpherePoint(this.x, this.y, this.z);
+}
+
+class _ProjectedVertex {
+  final double x;
+  final double y;
+  final double z;
+  const _ProjectedVertex(this.x, this.y, this.z);
 }
 
 /// Immersive First-Person / Automotive View for Cyan Network.

@@ -88,6 +88,22 @@ class Mesh3D {
   })  : position = position ?? Vertex3D(0, 0, 0),
         rotation = rotation ?? Vertex3D(0, 0, 0),
         scale = scale ?? Vertex3D(1, 1, 1);
+
+  double? _maxDim;
+  double get maxDimension {
+    if (_maxDim != null) return _maxDim!;
+    if (polygons.isEmpty) return 1.0;
+    double maxDistSq = 0.0;
+    for (final p in polygons) {
+      for (final v in p.vertices) {
+        final dSq = v.x * v.x + v.y * v.y + v.z * v.z;
+        if (dSq > maxDistSq) maxDistSq = dSq;
+      }
+    }
+    _maxDim = math.sqrt(maxDistSq) * 2.0;
+    if (_maxDim! <= 0.001) _maxDim = 1.0;
+    return _maxDim!;
+  }
 }
 
 class Camera3D {
