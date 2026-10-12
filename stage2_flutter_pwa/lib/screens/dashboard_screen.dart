@@ -4,6 +4,7 @@ import '../core/constants/app_constants.dart';
 import '../core/network/websocket_client.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/mmo_game_canvas.dart';
+import '../widgets/fluorite_view.dart';
 import 'dart:ui' as ui;
 
 class DashboardScreen extends StatefulWidget {
@@ -16,6 +17,7 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<MmoGameCanvasState> _canvasKey = GlobalKey<MmoGameCanvasState>();
   bool _isMenuOpen = false;
+  bool _showFluoriteInspector = false;
 
   void _toggleMenu() {
     setState(() {
@@ -65,6 +67,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (_isMenuOpen)
             Positioned.fill(
               child: _buildStartMenu(context),
+            ),
+
+          // 4. Native Fluorite 3D Vulkan Inspection Overlay
+          if (_showFluoriteInspector)
+            Positioned.fill(
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.90),
+                padding: const EdgeInsets.all(20),
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.view_in_ar, color: AppConstants.cyanNeon, size: 22),
+                              SizedBox(width: 10),
+                              Text(
+                                "FLUORITE VULKAN 3D CHASSIS INSPECTOR",
+                                style: TextStyle(color: AppConstants.cyanNeon, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 1.2),
+                              ),
+                            ],
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close, color: Colors.white),
+                            onPressed: () => setState(() => _showFluoriteInspector = false),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Expanded(
+                        child: FluoriteView(height: double.infinity, showControls: true),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
         ],
       ),
@@ -136,6 +176,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _buildMenuButton(context, 'TOGGLE 3D MODELS', Icons.view_in_ar, () {
                         _canvasKey.currentState?.toggle3dModels();
                         _toggleMenu();
+                      }),
+                      const SizedBox(height: 10),
+
+                      _buildMenuButton(context, '3D ARMOR INSPECTOR', Icons.shield, () {
+                        setState(() {
+                          _showFluoriteInspector = true;
+                          _isMenuOpen = false;
+                        });
                       }),
                       const SizedBox(height: 10),
 
