@@ -8,12 +8,14 @@ class FluoridianVectorGlobe extends StatefulWidget {
   final double initialLat;
   final double initialLon;
   final double initialZoom;
+  final MapController? mapController;
 
   const FluoridianVectorGlobe({
     super.key,
     this.initialLat = 37.7749,
     this.initialLon = -122.4194,
     this.initialZoom = 3.0,
+    this.mapController,
   });
 
   @override
@@ -28,7 +30,15 @@ class _FluoridianVectorGlobeState extends State<FluoridianVectorGlobe> {
   @override
   void initState() {
     super.initState();
-    _mapController = MapController();
+    _mapController = widget.mapController ?? MapController();
+  }
+
+  @override
+  void didUpdateWidget(covariant FluoridianVectorGlobe oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.mapController != null && widget.mapController != _mapController) {
+      _mapController = widget.mapController!;
+    }
   }
 
   @override

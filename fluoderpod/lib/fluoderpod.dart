@@ -23,4 +23,5 @@ export 'src/ui/dashboard_layout.dart';
 export 'src/ui/cyan_globe.dart';
 export 'src/ui/fluorite_menu.dart';
 export 'src/ui/tactical_hud.dart';
+export 'src/ui/crt_phosphor_scanlines.dart';
 export 'src/entity/shared_entity.dart';

@@ -5,7 +5,6 @@ import '../core/network/websocket_client.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/mmo_game_canvas.dart';
 import '../widgets/fluorite_view.dart';
-import '../widgets/fluoridian_vector_globe.dart';
 import 'dart:ui' as ui;
 
 class DashboardScreen extends StatefulWidget {
@@ -19,7 +18,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<MmoGameCanvasState> _canvasKey = GlobalKey<MmoGameCanvasState>();
   bool _isMenuOpen = false;
   bool _showFluoriteInspector = false;
-  bool _showVectorGlobe = false;
 
   void _toggleMenu() {
     setState(() {
@@ -109,54 +107,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
 
-          // 5. Fluoridian 3D MapLibre Vector Globe Overlay
-          if (_showVectorGlobe)
-            Positioned.fill(
-              child: Container(
-                color: Colors.black,
-                child: SafeArea(
-                  child: Stack(
-                    children: [
-                      const FluoridianVectorGlobe(),
-                      Positioned(
-                        top: 16,
-                        right: 16,
-                        child: CircleAvatar(
-                          backgroundColor: Colors.black.withValues(alpha: 0.8),
-                          child: IconButton(
-                            icon: const Icon(Icons.close, color: AppConstants.cyanNeon),
-                            onPressed: () => setState(() => _showVectorGlobe = false),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 16,
-                        left: 16,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppConstants.cyanNeon),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.public, color: AppConstants.cyanNeon, size: 18),
-                              SizedBox(width: 8),
-                              Text(
-                                "FLUORIDIAN 3D VECTOR GLOBE (MAPLIBRE GL)",
-                                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.0),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -238,13 +188,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       }),
                       const SizedBox(height: 10),
 
-                      _buildMenuButton(context, 'FLUORIDIAN VECTOR GLOBE', Icons.public, () {
-                        setState(() {
-                          _showVectorGlobe = true;
-                          _isMenuOpen = false;
-                        });
-                      }),
-                      const SizedBox(height: 10),
+
 
                       _buildMenuButton(context, 'RE-CENTER ON JULES', Icons.my_location, () {
                         _canvasKey.currentState?.recenterOnPlayer();

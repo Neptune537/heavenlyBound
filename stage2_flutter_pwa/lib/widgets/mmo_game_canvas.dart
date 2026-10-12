@@ -18,6 +18,7 @@ import '../game/map_tile_manager.dart';
 import '../game/vector_3d_mesh.dart';
 import '../game/glb_mesh_parser.dart';
 import 'continuous_building_deck.dart';
+import 'fluoridian_vector_globe.dart';
 
 enum ViewSpectrum {
   unifiedGlobeAndRts, // Unified 3D Globe & Tactical RTS Map (Deep Space to Real Street Scale)
@@ -1191,6 +1192,16 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   Widget _buildViewportStack(BuildContext context, ViewSpectrum spectrum, WorldEntity? boss) {
     return Stack(
       children: [
+        // 0. Fluoridian High-Resolution Vector Tile Globe (Directly integrated into main viewport)
+        if (spectrum == ViewSpectrum.unifiedGlobeAndRts)
+          Positioned.fill(
+            child: FluoridianVectorGlobe(
+              initialLat: _baseLat * 180.0 / math.pi,
+              initialLon: _baseLon * 180.0 / math.pi,
+              initialZoom: (_cameraDistance > 220) ? 2.5 : 8.0,
+            ),
+          ),
+
         // 1. Primary Full-Fidelity Custom Render Viewport
         Positioned.fill(
           child: CustomPaint(
@@ -1220,6 +1231,17 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               cityMesh: _enable3dModels ? _cityMesh : null,
               selectionStart: _selectionStart,
               selectionCurrent: _selectionCurrent,
+            ),
+          ),
+        ),
+
+        // 1.2. 2D CRT Phosphor Scanlines Overlay (Retaining fluoderpod strictly for 2D UI)
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: CrtPhosphorScanlines(
+              scanlineSpacing: 3.5,
+              scanlineOpacity: 0.12,
+              phosphorColor: AppConstants.cyanNeon,
             ),
           ),
         ),
@@ -2071,23 +2093,20 @@ class _SeraphimWorldPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final planetR = (math.min(size.width, size.height) * 0.45) * (260.0 / cameraDistance);
 
-    // 1. Cosmic Deep Space Starfield
-    _paintStarfield(canvas, size);
-
-    // 2. High Orbit 1:1 Scale Earth Globe OR Tactical Coastline Terrain
+    // 1. High Orbit Tactical Planetary Overlay OR Tactical Coastline Terrain
     if (cameraDistance > 220) {
-      _paintEarthGlobeWithOceans(canvas, center, planetR);
+      _paintTacticalPlanetaryOverlay(canvas, center, planetR);
     } else {
       _paintTacticalCoastalTerrain(canvas, size, center);
     }
 
-    // 3. Project & Render Entities (Citadel Base, Army Units, Companions, 12-ft Boss)
+    // 2. Project & Render Entities (Citadel Base, Army Units, Companions, 12-ft Boss)
     _paintEntities(canvas, center, planetR, size);
 
-    // 4. Projectiles & Explosions
+    // 3. Projectiles & Explosions
     _paintCombatEffects(canvas, center, planetR);
 
-    // 5. C&C Unit Selection Box (Tactical RTS)
+    // 4. C&C Unit Selection Box (Tactical RTS)
     if (selectionStart != null && selectionCurrent != null) {
       final rect = Rect.fromPoints(selectionStart!, selectionCurrent!);
       final boxPaint = Paint()
@@ -2102,60 +2121,14 @@ class _SeraphimWorldPainter extends CustomPainter {
     }
   }
 
-  void _paintStarfield(Canvas canvas, Size size) {
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), Paint()..color = const Color(0xFF020611));
-    final starPaint = Paint()..color = Colors.white;
-    for (int i = 0; i < 90; i++) {
-      final x = ((i * 157.3) % size.width);
-      final y = ((i * 241.7) % size.height);
-      final radius = (i % 3 == 0) ? 1.5 : 0.8;
-      starPaint.color = (i % 5 == 0) ? AppConstants.cyanNeon.withValues(alpha: 0.8) : Colors.white.withValues(alpha: 0.6);
-      canvas.drawCircle(Offset(x, y), radius, starPaint);
-    }
-  }
+
 
   // =========================================================================
-  // --- 1. 1:1 SCALE EARTH GLOBE WITH SAPPHIRE OCEANS & CONTINENTS ---
+  // --- 1. TACTICAL PLANETARY OVERLAY (ORBITAL RADAR, BEACONS & NODES) ---
   // =========================================================================
-  void _paintEarthGlobeWithOceans(Canvas canvas, Offset center, double R) {
+  void _paintTacticalPlanetaryOverlay(Canvas canvas, Offset center, double R) {
     // 0. Physical Astronomy: Real-time UTC Subsolar Point
     final sun = AstronomyEngine.getSubsolarPoint();
-
-    // B. Clip all spherical geometry directly to the planetary disc
-    canvas.save();
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: R)));
-
-    // Sapphire Oceanic Planetary Sphere with Specular Sun Core
-    final oceanPaint = Paint()
-      ..shader = const RadialGradient(
-        center: Alignment(-0.35, -0.35),
-        colors: [
-          Color(0xFF144D7E), // Shallows & sunlit oceanic surface
-          Color(0xFF0A2B4E), // Deep oceanic waters
-          Color(0xFF041528), // Abyssal ocean trench
-          Color(0xFF020914), // Unilluminated planetary limb
-        ],
-        stops: [0.0, 0.55, 0.85, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: R));
-    canvas.drawCircle(center, R, oceanPaint);
-
-    // Specular Sunlight Glint on the Ocean tracking real-time Sun vector
-    final sunGlintPt = _projectSpherical(sun.lat, sun.lon, center, R);
-    if (sunGlintPt.z > 0) {
-      final glintPaint = Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Colors.white.withValues(alpha: 0.75),
-            const Color(0xFF7DE9FF).withValues(alpha: 0.35),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(Rect.fromCircle(center: Offset(sunGlintPt.x, sunGlintPt.y), radius: R * 0.35));
-      canvas.drawCircle(Offset(sunGlintPt.x, sunGlintPt.y), R * 0.35, glintPaint);
-    }
-
-    // Accurate 1:1 Continental Landmass Polygons of Earth
-    _paintEarthContinents(canvas, center, R);
 
     // Solar Terminator / Night Shadow Mask
     _paintSolarTerminatorShadow(canvas, center, R, sun.lat, sun.lon);
@@ -2165,9 +2138,6 @@ class _SeraphimWorldPainter extends CustomPainter {
 
     // Live OpenSky Commercial Flights Radar Tracks
     _paintLiveFlights(canvas, center, R);
-
-    // Dynamic Swirling Atmospheric Cloud Bands & Weather Radar Fronts
-    _paintAtmosphericClouds(canvas, center, R);
 
     // Celestial Spherical Grid Lines (Latitude & Longitude Graticule)
     final gridPaint = Paint()
@@ -2196,15 +2166,13 @@ class _SeraphimWorldPainter extends CustomPainter {
       canvas.drawPath(path, gridPaint);
     }
 
-    canvas.restore();
-
-    // C. Forward Operating Bases & Inter-Continental Trade Corridors
+    // Forward Operating Bases & Inter-Continental Trade Corridors
     _paintForwardBasesAndCorridors(canvas, center, R);
 
-    // D. Live 3D Orbital Satellites (Starlink, SpaceX, Seraphim Defense Relays)
+    // Live 3D Orbital Satellites (Starlink, SpaceX, Seraphim Defense Relays)
     _paintOrbitalSatellites(canvas, center, R);
 
-    // E. High-Orbit Team Citadel Beacon & Player Seraphim Marker on Globe
+    // High-Orbit Team Citadel Beacon & Player Seraphim Marker on Globe
     final home = teamWorld.homeNode;
     final homeX = home.isDeployed ? home.x : 0.0;
     final homeY = home.isDeployed ? home.y : 0.0;
@@ -2279,94 +2247,6 @@ class _SeraphimWorldPainter extends CustomPainter {
         _drawLabel(canvas, Offset(pt.x, pt.y - 11), "${node.name} (${node.latencyMs}ms)", nodeColor);
       }
     }
-  }
-
-  void _paintSphericalMapTiles(Canvas canvas, Offset center, double R) {
-    if (!tileManager.tileStreamingEnabled) return;
-
-    // Zoom 1 has 4 tiles covering the entire planet:
-    // (1,0,0), (1,1,0), (1,0,1), (1,1,1)
-    for (int ty = 0; ty < 2; ty++) {
-      for (int tx = 0; tx < 2; tx++) {
-        final coord = TileCoordinate(1, tx, ty);
-        final img = tileManager.getTile(coord);
-
-        // Subdivide tile into 4x4 quad patches for spherical projection
-        const steps = 4;
-        for (int i = 0; i < steps; i++) {
-          for (int j = 0; j < steps; j++) {
-            final u0 = i / steps;
-            final u1 = (i + 1) / steps;
-            final v0 = j / steps;
-            final v1 = (j + 1) / steps;
-
-            final worldX0 = (tx + u0) / 2.0;
-            final worldX1 = (tx + u1) / 2.0;
-            final worldY0 = (ty + v0) / 2.0;
-            final worldY1 = (ty + v1) / 2.0;
-
-            final lonRad0 = (worldX0 * 360.0 - 180.0) * math.pi / 180.0;
-            final lonRad1 = (worldX1 * 360.0 - 180.0) * math.pi / 180.0;
-            final latRad0 = _mercatorYToLatRad(worldY0);
-            final latRad1 = _mercatorYToLatRad(worldY1);
-
-            final p00 = _projectSpherical(latRad0, lonRad0, center, R);
-            final p10 = _projectSpherical(latRad0, lonRad1, center, R);
-            final p11 = _projectSpherical(latRad1, lonRad1, center, R);
-            final p01 = _projectSpherical(latRad1, lonRad0, center, R);
-
-            if (p00.z >= 0 || p10.z >= 0 || p11.z >= 0 || p01.z >= 0) {
-              if (img != null) {
-                final positions = Float32List.fromList([
-                  p00.x, p00.y,
-                  p10.x, p10.y,
-                  p11.x, p11.y,
-                  p00.x, p00.y,
-                  p11.x, p11.y,
-                  p01.x, p01.y,
-                ]);
-                final texCoords = Float32List.fromList([
-                  u0 * img.width, v0 * img.height,
-                  u1 * img.width, v0 * img.height,
-                  u1 * img.width, v1 * img.height,
-                  u0 * img.width, v0 * img.height,
-                  u1 * img.width, v1 * img.height,
-                  u0 * img.width, v1 * img.height,
-                ]);
-                final vertices = ui.Vertices.raw(
-                  ui.VertexMode.triangles,
-                  positions,
-                  textureCoordinates: texCoords,
-                );
-                final tilePaint = Paint()
-                  ..shader = ui.ImageShader(img, ui.TileMode.clamp, ui.TileMode.clamp, Matrix4.identity().storage);
-                canvas.drawVertices(vertices, BlendMode.srcOver, tilePaint);
-              } else {
-                final quadPath = Path()
-                  ..moveTo(p00.x, p00.y)
-                  ..lineTo(p10.x, p10.y)
-                  ..lineTo(p11.x, p11.y)
-                  ..lineTo(p01.x, p01.y)
-                  ..close();
-                canvas.drawPath(
-                  quadPath,
-                  Paint()
-                    ..color = AppConstants.cyanNeon.withValues(alpha: 0.04)
-                    ..style = PaintingStyle.stroke
-                    ..strokeWidth = 0.5,
-                );
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  static double _mercatorYToLatRad(double yNorm) {
-    final val = (math.pi * (1.0 - 2.0 * yNorm)).clamp(-5.0, 5.0);
-    final sinhVal = (math.exp(val) - math.exp(-val)) / 2.0;
-    return math.atan(sinhVal);
   }
 
   void _paintSolarTerminatorShadow(Canvas canvas, Offset center, double R, double sunLat, double sunLon) {
@@ -2548,283 +2428,6 @@ class _SeraphimWorldPainter extends CustomPainter {
         }
 
         _drawLabel(canvas, Offset(sx, sy - 10), sat.name, sat.glowColor.withValues(alpha: satAlpha));
-      }
-    }
-  }
-
-  void _paintEarthContinents(Canvas canvas, Offset center, double R) {
-    // 1. North America & Greenland
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [70, -165], [72, -135], [68, -95], [60, -75], [52, -55], [45, -63],
-        [38, -75], [28, -80], [24, -82], [18, -96], [14, -90], [8, -83],
-        [15, -96], [24, -108], [33, -118], [48, -124], [60, -140], [65, -168]
-      ],
-      const Color(0xFF1E5E35),
-      const Color(0xFF12728E),
-    );
-
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [76, -65], [82, -30], [75, -20], [65, -40], [60, -45], [70, -55]
-      ],
-      const Color(0xFFE5F4FA),
-      const Color(0xFF76C4DD),
-    );
-
-    // 2. South America
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [10, -75], [8, -60], [-2, -44], [-8, -35], [-23, -43], [-35, -57],
-        [-45, -66], [-54, -68], [-50, -74], [-35, -73], [-15, -76], [-2, -80], [8, -78]
-      ],
-      const Color(0xFF196338),
-      const Color(0xFF12728E),
-    );
-
-    // 3. Eurasia (Europe & Asia)
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [36, -6], [44, -1], [50, 2], [54, 8], [58, 6], [62, 5], [71, 26],
-        [68, 50], [73, 75], [77, 105], [72, 140], [66, 170], [60, 163],
-        [53, 142], [43, 132], [37, 126], [30, 122], [22, 114], [10, 106],
-        [1, 103], [15, 96], [22, 90], [13, 80], [8, 77], [22, 69], [25, 57],
-        [14, 53], [12, 44], [27, 35], [31, 35], [37, 27], [40, 23], [44, 12], [38, 0]
-      ],
-      const Color(0xFF23683A),
-      const Color(0xFF12728E),
-    );
-
-    // British Isles
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [50, -5], [58, -5], [58, -2], [52, 1]
-      ],
-      const Color(0xFF246C3E),
-      const Color(0xFF12728E),
-    );
-
-    // Japan Archipelago
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [31, 130], [36, 136], [44, 144], [43, 141], [34, 131]
-      ],
-      const Color(0xFF226438),
-      const Color(0xFF12728E),
-    );
-
-    // 4. Africa
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [36, -6], [32, 25], [31, 32], [24, 37], [12, 51], [0, 42], [-12, 40],
-        [-26, 33], [-34, 19], [-30, 17], [-15, 12], [5, 9], [4, 2], [5, -3],
-        [10, -14], [15, -17], [26, -15], [35, -2]
-      ],
-      const Color(0xFF886A34),
-      const Color(0xFF12728E),
-    );
-
-    // Madagascar
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [-12, 49], [-25, 47], [-25, 44], [-16, 44]
-      ],
-      const Color(0xFF266E3A),
-      const Color(0xFF12728E),
-    );
-
-    // 5. Australia & New Zealand
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [-12, 132], [-11, 142], [-20, 148], [-28, 153], [-37, 150], [-38, 144],
-        [-35, 136], [-32, 128], [-34, 116], [-22, 114], [-15, 125]
-      ],
-      const Color(0xFF916A30),
-      const Color(0xFF12728E),
-    );
-
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [-36, 174], [-44, 170], [-46, 168], [-40, 175]
-      ],
-      const Color(0xFF266E3A),
-      const Color(0xFF12728E),
-    );
-
-    // 6. Antarctica (South Polar Ice Cap)
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [-68, -180], [-66, -140], [-70, -100], [-64, -60], [-70, -20],
-        [-67, 20], [-66, 60], [-65, 100], [-66, 140], [-68, 180],
-        [-88, 180], [-88, -180]
-      ],
-      const Color(0xFFEAF6FC),
-      const Color(0xFF75C6DE),
-    );
-
-    // 7. Arctic Ice Cap (North Polar Sea Ice)
-    _drawContinentPoly(
-      canvas,
-      center,
-      R,
-      const [
-        [78, -180], [76, -120], [80, -60], [78, 0], [81, 60], [77, 120],
-        [78, 180], [88, 180], [88, -180]
-      ],
-      const Color(0xFFEAF6FC),
-      const Color(0xFF75C6DE),
-    );
-  }
-
-  void _drawContinentPoly(
-    Canvas canvas,
-    Offset center,
-    double R,
-    List<List<double>> latLonCoords,
-    Color landColor,
-    Color shelfColor,
-  ) {
-    final subPoints = <List<double>>[];
-    for (int i = 0; i < latLonCoords.length; i++) {
-      final a = latLonCoords[i];
-      final b = latLonCoords[(i + 1) % latLonCoords.length];
-      subPoints.add(a);
-      final dLat = b[0] - a[0];
-      final dLon = b[1] - a[1];
-      final segDist = math.sqrt(dLat * dLat + dLon * dLon);
-      if (segDist > 10.0) {
-        final steps = (segDist / 6.0).ceil();
-        for (int s = 1; s < steps; s++) {
-          final t = s / steps;
-          subPoints.add([a[0] + dLat * t, a[1] + dLon * t]);
-        }
-      }
-    }
-
-    final polyPath = Path();
-    int visibleCount = 0;
-    bool first = true;
-
-    for (final coord in subPoints) {
-      final radLat = coord[0] * math.pi / 180.0;
-      final radLon = coord[1] * math.pi / 180.0;
-      final pt = _projectSpherical(radLat, radLon, center, R);
-
-      if (pt.z >= -R * 0.1) {
-        visibleCount++;
-        if (first) {
-          polyPath.moveTo(pt.x, pt.y);
-          first = false;
-        } else {
-          polyPath.lineTo(pt.x, pt.y);
-        }
-      }
-    }
-
-    if (visibleCount >= 3) {
-      polyPath.close();
-
-      canvas.drawPath(
-        polyPath,
-        Paint()
-          ..color = shelfColor.withValues(alpha: 0.65)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4,
-      );
-
-      canvas.drawPath(
-        polyPath,
-        Paint()
-          ..color = landColor
-          ..style = PaintingStyle.fill,
-      );
-    }
-  }
-
-  void _paintAtmosphericClouds(Canvas canvas, Offset center, double R) {
-    final time = DateTime.now().millisecondsSinceEpoch / 1000.0;
-
-    // Soft Volumetric Atmospheric Cloud Shader
-    final cloudPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12.0);
-
-    final wispPaint = Paint()
-      ..color = const Color(0xFFE2F1FF).withValues(alpha: 0.22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0);
-
-    // Weather Systems: Trade Wind Belts & Cyclonic Weather Fronts
-    final cloudSystems = [
-      {'lat': 12.0, 'lon': -50.0 + time * 0.6, 'scale': R * 0.14},
-      {'lat': -5.0, 'lon': 15.0 + time * 0.5, 'scale': R * 0.16},
-      {'lat': 18.0, 'lon': 85.0 + time * 0.7, 'scale': R * 0.18},
-      {'lat': 48.0, 'lon': -70.0 - time * 0.8, 'scale': R * 0.22},
-      {'lat': 54.0, 'lon': 20.0 - time * 0.9, 'scale': R * 0.25},
-      {'lat': 42.0, 'lon': 130.0 - time * 0.8, 'scale': R * 0.20},
-      {'lat': -42.0, 'lon': -85.0 - time * 0.7, 'scale': R * 0.24},
-      {'lat': -50.0, 'lon': 45.0 - time * 0.9, 'scale': R * 0.22},
-    ];
-
-    for (final c in cloudSystems) {
-      final latRad = (c['lat'] as double) * math.pi / 180.0;
-      final rawLon = c['lon'] as double;
-      final lonRad = ((rawLon + 180.0) % 360.0 - 180.0) * math.pi / 180.0;
-      final s = c['scale'] as double;
-
-      final pt = _projectSpherical(latRad, lonRad, center, R * 1.015);
-
-      if (pt.z >= -R * 0.1) {
-        final cx = pt.x;
-        final cy = pt.y;
-
-        // Draw organic multi-lobed cloud cluster wisp
-        final cloudPath = Path();
-        cloudPath.addOval(Rect.fromCenter(center: Offset(cx, cy), width: s * 1.8, height: s * 0.9));
-        cloudPath.addOval(Rect.fromCenter(center: Offset(cx + s * 0.4, cy - s * 0.2), width: s * 1.3, height: s * 0.7));
-        cloudPath.addOval(Rect.fromCenter(center: Offset(cx - s * 0.5, cy + s * 0.15), width: s * 1.2, height: s * 0.6));
-
-        canvas.drawPath(cloudPath, cloudPaint);
-
-        // Weather wisp streak along wind vector
-        final wispPath = Path()
-          ..moveTo(cx - s * 1.2, cy + s * 0.2)
-          ..quadraticBezierTo(cx, cy - s * 0.4, cx + s * 1.4, cy - s * 0.1);
-        canvas.drawPath(wispPath, wispPaint);
       }
     }
   }
