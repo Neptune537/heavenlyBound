@@ -20,9 +20,8 @@ import '../game/glb_mesh_parser.dart';
 import 'continuous_building_deck.dart';
 
 enum ViewSpectrum {
-  highOrbitGlobe, // Strategic 1:1 Earth Globe Overview with Oceans & Continents (Distance > 220)
-  tacticalRts, // Command & Conquer Coastal Tactical RTS // Army Command (70 < Distance <= 220)
-  firstPersonFps, // Seamless Ground-Level First-Person Shooter (FPS) View (Distance <= 70)
+  unifiedGlobeAndRts, // Unified 3D Globe & Tactical RTS Map (Deep Space to Real Street Scale)
+  firstPersonFps,     // First-Person Shooter (FPS) Ground Combat View
 }
 
 class Projectile {
@@ -92,9 +91,10 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   bool _assetsLoaded = false;
   bool _enable3dModels = true;
 
-  // View Spectrum & Zoom Distance from Earth
-  // Distance: 35.0 (First-Person FPS) -> 140.0 (Tactical RTS) -> 350.0 (High Orbit Earth Globe)
-  double _cameraDistance = 140.0;
+  // Unified View Spectrum & Zoom Distance (Space to Real Street Scale)
+  bool _forceFpsMode = false;
+  double _cameraDistance = 180.0;
+  double _targetCameraDistance = 320.0;
   bool _showCncSidebar = false;
   bool _showBuildingDeck = false;
   bool _showTacticalHud = false;
@@ -186,36 +186,291 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   double worldToLat(double wy) => (_baseLat + wy * coordScale).clamp(-math.pi * 0.485, math.pi * 0.485);
 
   Future<void> _fetchRealGpsLocation() async {
+    final endpoints = [
+      'http://ip-api.com/json',
+      'https://ipapi.co/json/',
+      'https://ipinfo.io/json',
+    ];
+
+    for (final url in endpoints) {
+      try {
+        final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 3));
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          double? lat;
+          double? lon;
+          String city = 'Local Sector';
+          String country = 'Earth';
+
+          if (data.containsKey('lat') && data.containsKey('lon')) {
+            lat = (data['lat'] as num?)?.toDouble();
+            lon = (data['lon'] as num?)?.toDouble();
+            city = data['city'] ?? city;
+            country = data['country'] ?? country;
+          } else if (data.containsKey('latitude') && data.containsKey('longitude')) {
+            lat = (data['latitude'] as num?)?.toDouble();
+            lon = (data['longitude'] as num?)?.toDouble();
+            city = data['city'] ?? city;
+            country = data['country_name'] ?? country;
+          } else if (data.containsKey('loc')) {
+            final parts = (data['loc'] as String).split(',');
+            if (parts.length == 2) {
+              lat = double.tryParse(parts[0]);
+              lon = double.tryParse(parts[1]);
+              city = data['city'] ?? city;
+              country = data['country'] ?? country;
+            }
+          }
+
+          if (lat != null && lon != null && mounted) {
+            setManualGpsLocation(lat, lon, "$city, $country");
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  void setManualGpsLocation(double lat, double lon, String locationName) {
+    final latRad = lat * math.pi / 180.0;
+    final lonRad = lon * math.pi / 180.0;
+    if (!mounted) return;
+    setState(() {
+      _baseLat = latRad;
+      _baseLon = lonRad;
+      baseLat = latRad;
+      baseLon = lonRad;
+      _globeYaw = lonRad;
+      _globePitch = latRad;
+      _targetYaw = lonRad;
+      _targetPitch = latRad;
+      _world.playerX = 0.0;
+      _world.playerY = 0.0;
+      _gpsLocationLabel = "★ GPS LOCK: $locationName (${lat.toStringAsFixed(2)}°, ${lon.toStringAsFixed(2)}°) ★";
+      _centerCameraOnPlayer();
+    });
+    _tileManager.preloadTacticalRegion(lat, lon);
+    _fetchLiveFlights();
+    _fetchLiveWeather();
+  }
+
+  void _showLocationPickerDialog() {
+    final latController = TextEditingController();
+    final lonController = TextEditingController();
+
+    final cities = [
+      {'name': 'New York, USA', 'lat': 40.7128, 'lon': -74.0060},
+      {'name': 'Los Angeles, USA', 'lat': 34.0522, 'lon': -118.2437},
+      {'name': 'Chicago, USA', 'lat': 41.8781, 'lon': -87.6298},
+      {'name': 'Miami, USA', 'lat': 25.7617, 'lon': -80.1918},
+      {'name': 'London, UK', 'lat': 51.5074, 'lon': -0.1278},
+      {'name': 'Paris, France', 'lat': 48.8566, 'lon': 2.3522},
+      {'name': 'Frankfurt, Germany', 'lat': 50.1109, 'lon': 8.6821},
+      {'name': 'Tokyo, Japan', 'lat': 35.6762, 'lon': 139.6503},
+      {'name': 'Sydney, Australia', 'lat': -33.8688, 'lon': 151.2093},
+    ];
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0A1424),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppConstants.cyanNeon),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.my_location, color: AppConstants.cyanNeon, size: 20),
+            SizedBox(width: 8),
+            Text(
+              "SET PLANETARY GPS LOCATION",
+              style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text("QUICK SELECT CITY:", style: TextStyle(color: AppConstants.cyanNeon, fontSize: 10, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: cities.map((c) {
+                  return InkWell(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      setManualGpsLocation(c['lat'] as double, c['lon'] as double, c['name'] as String);
+                    },
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppConstants.cyanNeon.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppConstants.cyanNeon.withValues(alpha: 0.5)),
+                      ),
+                      child: Text(
+                        c['name'] as String,
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              const Divider(color: Colors.white24),
+              const SizedBox(height: 8),
+              const Text("CUSTOM LATITUDE / LONGITUDE:", style: TextStyle(color: AppConstants.amberGold, fontSize: 10, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: latController,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: const InputDecoration(
+                  labelText: "Latitude (e.g. 40.71)",
+                  labelStyle: TextStyle(color: Colors.white54, fontSize: 11),
+                  enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: AppConstants.cyanNeon)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: lonController,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: const InputDecoration(
+                  labelText: "Longitude (e.g. -74.00)",
+                  labelStyle: TextStyle(color: Colors.white54, fontSize: 11),
+                  enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: AppConstants.cyanNeon)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("CANCEL", style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppConstants.cyanNeon),
+            onPressed: () {
+              final lat = double.tryParse(latController.text);
+              final lon = double.tryParse(lonController.text);
+              if (lat != null && lon != null) {
+                Navigator.pop(ctx);
+                setManualGpsLocation(lat, lon, "Custom Sector");
+              }
+            },
+            child: const Text("LOCK GPS", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<WorldEntity> _liveFlights = [];
+
+  Future<void> _fetchLiveFlights() async {
     try {
-      final response = await http.get(Uri.parse('https://ipapi.co/json/')).timeout(const Duration(seconds: 4));
+      final playerLat = _baseLat * 180.0 / math.pi;
+      final playerLon = _baseLon * 180.0 / math.pi;
+
+      final minLat = (playerLat - 15.0).clamp(-89.0, 89.0);
+      final maxLat = (playerLat + 15.0).clamp(-89.0, 89.0);
+      final minLon = (playerLon - 20.0).clamp(-179.0, 179.0);
+      final maxLon = (playerLon + 20.0).clamp(-179.0, 179.0);
+
+      final url = 'https://opensky-network.org/api/states/all?lamin=$minLat&lamax=$maxLat&lomin=$minLon&lomax=$maxLon';
+      final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 4));
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final double? lat = (data['latitude'] as num?)?.toDouble();
-        final double? lon = (data['longitude'] as num?)?.toDouble();
-        final String city = data['city'] ?? 'Local Sector';
-        final String country = data['country_name'] ?? 'Earth';
+        final List<dynamic>? states = data['states'] as List<dynamic>?;
+        if (states != null) {
+          final newFlights = <WorldEntity>[];
+          for (final s in states.take(24)) {
+            if (s is List && s.length >= 10) {
+              final icao = s[0] as String? ?? 'AERO';
+              final cs = (s[1] as String? ?? 'FLIGHT').trim();
+              final lon = (s[5] as num?)?.toDouble();
+              final lat = (s[6] as num?)?.toDouble();
 
-        if (lat != null && lon != null && mounted) {
-          final latRad = lat * math.pi / 180.0;
-          final lonRad = lon * math.pi / 180.0;
-          setState(() {
-            _baseLat = latRad;
-            _baseLon = lonRad;
-            baseLat = latRad;
-            baseLon = lonRad;
-            _globeYaw = lonRad;
-            _globePitch = latRad;
-            _targetYaw = lonRad;
-            _targetPitch = latRad;
-            _gpsLocationLabel = "★ GPS LOCK: $city, $country (${lat.toStringAsFixed(2)}°, ${lon.toStringAsFixed(2)}°) ★";
-            _centerCameraOnPlayer();
-          });
-          _tileManager.preloadTacticalRegion(lat, lon);
-          debugPrint('[GPS Lock] Synced real location: $_gpsLocationLabel');
+              if (lat != null && lon != null) {
+                final wx = (lon * math.pi / 180.0 - _baseLon) / coordScale;
+                final wy = (lat * math.pi / 180.0 - _baseLat) / coordScale;
+
+                newFlights.add(WorldEntity(
+                  id: 'FLIGHT-$icao',
+                  name: cs.isNotEmpty ? '✈ $cs' : '✈ $icao',
+                  entityType: EntityType.cyberCompanion,
+                  role: 'COMMERCIAL_FLIGHT',
+                  x: wx,
+                  y: wy,
+                  hp: 100,
+                  maxHp: 100,
+                  damage: 0,
+                  attackRange: 0,
+                  speed: 250,
+                ));
+              }
+            }
+          }
+
+          if (mounted) {
+            setState(() {
+              _liveFlights = newFlights;
+            });
+            debugPrint('[Flight Radar] Loaded ${newFlights.length} active live commercial flights');
+          }
         }
       }
     } catch (e) {
-      debugPrint('[GPS Lock] Location fallback active: $e');
+      debugPrint('[Flight Radar] OpenSky API deferred: $e');
+    }
+  }
+
+  double _liveCloudCoverage = 0.35;
+  int _liveWeatherCode = 0;
+  double _liveTemperature = 22.0;
+  double _liveWindSpeed = 12.0;
+
+  Future<void> _fetchLiveWeather() async {
+    try {
+      final playerLat = _baseLat * 180.0 / math.pi;
+      final playerLon = _baseLon * 180.0 / math.pi;
+
+      final url = 'https://api.open-meteo.com/v1/forecast?latitude=${playerLat.toStringAsFixed(4)}&longitude=${playerLon.toStringAsFixed(4)}&current_weather=true';
+      final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final currentWeather = data['current_weather'] as Map<String, dynamic>?;
+        if (currentWeather != null && mounted) {
+          final temp = (currentWeather['temperature'] as num?)?.toDouble() ?? 20.0;
+          final wind = (currentWeather['windspeed'] as num?)?.toDouble() ?? 10.0;
+          final code = (currentWeather['weathercode'] as num?)?.toInt() ?? 0;
+
+          double cloudFrac = 0.25;
+          if (code >= 1 && code <= 3) cloudFrac = 0.50;
+          if (code >= 51 && code <= 67) cloudFrac = 0.78;
+          if (code >= 71) cloudFrac = 0.92;
+
+          setState(() {
+            _liveTemperature = temp;
+            _liveWindSpeed = wind;
+            _liveWeatherCode = code;
+            _liveCloudCoverage = cloudFrac;
+          });
+          debugPrint('[Live Weather API] Temp: ${temp}°C, Wind: ${wind}km/h, Code: $code, Cloud: ${(cloudFrac * 100).toInt()}%');
+        }
+      }
+    } catch (e) {
+      debugPrint('[Live Weather API] Weather request deferred: $e');
     }
   }
 
@@ -249,9 +504,22 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   double _lastTimestamp = 0;
 
   ViewSpectrum get currentSpectrum {
-    if (_cameraDistance > 220) return ViewSpectrum.highOrbitGlobe;
-    if (_cameraDistance > 70) return ViewSpectrum.tacticalRts;
-    return ViewSpectrum.firstPersonFps;
+    if (_forceFpsMode) return ViewSpectrum.firstPersonFps;
+    if (_cameraDistance <= 70.0) return ViewSpectrum.firstPersonFps;
+    return ViewSpectrum.unifiedGlobeAndRts;
+  }
+
+  void setViewSpectrum(ViewSpectrum mode) {
+    setState(() {
+      if (mode == ViewSpectrum.firstPersonFps) {
+        _forceFpsMode = true;
+        _cameraDistance = 35.0;
+      } else {
+        _forceFpsMode = false;
+        _cameraDistance = 180.0;
+      }
+      _centerCameraOnPlayer();
+    });
   }
 
   void _onTileLoaded() {
@@ -283,8 +551,9 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     _tileManager.preloadTacticalRegion(37.0, -9.2);
     _tileManager.addListener(_onTileLoaded);
 
-    // Sync real-time GPS location
+    // Sync real-time GPS location & live commercial flights
     _fetchRealGpsLocation();
+    _fetchLiveFlights();
 
     _focusNode.addListener(() {
       if (!_focusNode.hasFocus) {
@@ -496,8 +765,8 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
       }
     }
 
-    // 2. Smooth Earth Globe Camera Orbit Interpolation
-    if (_autoOrbitGlobe && currentSpectrum == ViewSpectrum.highOrbitGlobe && !_isDragging) {
+    // 2. Earth Globe Rotation Interpolation
+    if (_autoOrbitGlobe && currentSpectrum == ViewSpectrum.unifiedGlobeAndRts && !_isDragging) {
       _targetYaw += dt * 0.035;
     }
     _globeYaw += (_targetYaw - _globeYaw) * 0.16;
@@ -530,8 +799,10 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           final dist = math.sqrt(math.pow(e.x - p.x, 2) + math.pow(e.y - p.y, 2));
           final hitRadius = (e.entityType == EntityType.robotBoss) ? 55.0 : 28.0;
           if (dist < hitRadius) {
-            e.hp -= 185;
-            _combat.spawnDamageText(e.x, e.y - 30, 185, true);
+            final isCrit = math.Random().nextDouble() < 0.22;
+            final dmg = isCrit ? 125 : 65;
+            e.hp -= dmg;
+            _combat.spawnDamageText(e.x, e.y - 30, dmg, isCrit);
             _explosions.add(Explosion(x: p.x, y: p.y, maxRadius: (e.entityType == EntityType.robotBoss) ? 52.0 : 32.0, color: AppConstants.amberGold));
             p.life = 0;
             break;
@@ -792,8 +1063,8 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         onPointerSignal: (pointerSignal) {
           if (pointerSignal is PointerScrollEvent) {
             setState(() {
-              final zoomDelta = pointerSignal.scrollDelta.dy * 0.35;
-              _cameraDistance = (_cameraDistance + zoomDelta).clamp(30.0, 420.0);
+              final zoomDelta = pointerSignal.scrollDelta.dy * 0.03;
+              _cameraDistance = (_cameraDistance + zoomDelta).clamp(10.0, 1000.0);
             });
           }
         },
@@ -809,7 +1080,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               _focusNode.requestFocus();
             }
             _isDragging = true;
-            if (spectrum == ViewSpectrum.tacticalRts && details.pointerCount == 1) {
+            if (spectrum == ViewSpectrum.unifiedGlobeAndRts && details.pointerCount == 1) {
               _selectionStart = details.localFocalPoint;
               _selectionCurrent = details.localFocalPoint;
             }
@@ -819,10 +1090,10 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             final delta = details.focalPointDelta;
 
             setState(() {
-              // 1. Dampened Pinch Zoom
+              // 1. Ultra-Gentle Pinch Zoom (Factor 0.003)
               if (details.scale != 1.0) {
-                final scaleDelta = (details.scale - 1.0) * 0.15;
-                _cameraDistance = (_cameraDistance * (1.0 - scaleDelta)).clamp(30.0, 420.0);
+                final scaleDelta = (details.scale - 1.0) * 0.003;
+                _cameraDistance = (_cameraDistance * (1.0 - scaleDelta)).clamp(10.0, 1000.0);
               }
 
               // 2. Pan / Drag
@@ -831,7 +1102,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                   // Dragging right = turn right (+), dragging left = turn left (-)
                   _world.playerFacing += delta.dx * 0.0045;
                   _fpsPitch = (_fpsPitch - delta.dy * 0.0045).clamp(-0.65, 0.65);
-                } else if (spectrum == ViewSpectrum.tacticalRts) {
+                } else {
                   if (_selectionStart != null && details.pointerCount == 1) {
                     _selectionCurrent = details.localFocalPoint;
                   } else {
@@ -840,9 +1111,6 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                     _world.playerY += delta.dy / zoom;
                     _centerCameraOnPlayer();
                   }
-                } else {
-                  _targetYaw -= delta.dx * 0.0055;
-                  _targetPitch = (_targetPitch + delta.dy * 0.0055).clamp(-math.pi * 0.485, math.pi * 0.485);
                 }
               }
             });
@@ -850,11 +1118,18 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           onScaleEnd: (_) {
             _isDragging = false;
             if (_selectionStart != null && _selectionCurrent != null) {
+              final size = MediaQuery.of(context).size;
+              final selectRect = Rect.fromPoints(_selectionStart!, _selectionCurrent!);
               setState(() {
+                _world.selectedUnitIds.clear();
                 for (final u in _world.entities) {
                   if (u.entityType == EntityType.armyUnit) {
-                    u.isSelected = true;
-                    _world.selectedUnitIds.add(u.id);
+                    final uPos = _screenPosForWorld(u.x, u.y, size);
+                    final inside = selectRect.contains(uPos);
+                    u.isSelected = inside;
+                    if (inside) {
+                      _world.selectedUnitIds.add(u.id);
+                    }
                   }
                 }
                 _selectionStart = null;
@@ -882,7 +1157,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               }
               return;
             }
-            if (currentSpectrum == ViewSpectrum.highOrbitGlobe) {
+            if (currentSpectrum == ViewSpectrum.unifiedGlobeAndRts) {
               _handleGlobeClick(details.localPosition, MediaQuery.of(context).size);
             }
           },
@@ -937,6 +1212,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               tileManager: _tileManager,
               baseLat: _baseLat,
               baseLon: _baseLon,
+              liveFlights: _liveFlights,
               mecha0BossMesh: _enable3dModels ? _mecha0BossMesh : null,
               mecha1Mesh: _enable3dModels ? _mecha1Mesh : null,
               mecha5Mesh: _enable3dModels ? _mecha5Mesh : null,
@@ -1035,24 +1311,9 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    spectrum == ViewSpectrum.highOrbitGlobe
-                        ? Icons.public
-                        : spectrum == ViewSpectrum.tacticalRts
-                            ? Icons.grid_view
-                            : Icons.visibility,
-                    color: AppConstants.cyanNeon,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    spectrum == ViewSpectrum.highOrbitGlobe
-                        ? "1:1 SCALE EARTH GLOBE (OCEANS & CONTINENTS // WHEEL TO ZOOM)"
-                        : spectrum == ViewSpectrum.tacticalRts
-                            ? "COASTAL TACTICAL RTS // ARMY COMMAND [PRESS F FOR FPS]"
-                            : "FIRST-PERSON SHOOTER (FPS) // GROUND COMBAT VS 12-FT BOSS",
-                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.8),
-                  ),
+                  _buildModeChip("🌍 3D GLOBE & MAP", ViewSpectrum.unifiedGlobeAndRts),
+                  const SizedBox(width: 6),
+                  _buildModeChip("👁 3D FPS COMBAT", ViewSpectrum.firstPersonFps),
                   if (_assetsLoaded) ...[
                     const SizedBox(width: 8),
                     InkWell(
@@ -1071,8 +1332,8 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                         ),
                         child: Text(
                           _enable3dModels
-                              ? "★ 3D GLB: 60FPS [PRESS M]"
-                              : "⚡ 3D VECTOR: ULTRA FAST [M]",
+                              ? "★ 3D GLB: 60FPS [M]"
+                              : "⚡ 3D VECTOR [M]",
                           style: TextStyle(
                             color: _enable3dModels ? AppConstants.emeraldNeon : Colors.white70,
                             fontSize: 8,
@@ -1107,7 +1368,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            "TILES: ${_tileManager.activeSource.name.toUpperCase().replaceAll('CARTO', 'CARTO ')} [${_tileManager.cachedTileCount}]",
+                            "TILES: ${_tileManager.activeSource.name.toUpperCase()} [${_tileManager.cachedTileCount}]",
                             style: TextStyle(
                               color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white70,
                               fontSize: 8,
@@ -1125,7 +1386,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         ),
 
         // 4. Orbit View Quick-Rotate Control Bar (Movable when touched & held)
-        if (spectrum == ViewSpectrum.highOrbitGlobe)
+        if (spectrum == ViewSpectrum.unifiedGlobeAndRts)
           Positioned(
             top: _orbitBarOffset.dy,
             right: _orbitBarOffset.dx,
@@ -1145,6 +1406,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    _buildGlobeToolBtn(Icons.add_location_alt, "SET GPS", _showLocationPickerDialog),
                     _buildGlobeToolBtn(Icons.my_location, "RESET TO BASE", _centerCameraOnPlayer),
                     _buildGlobeToolBtn(Icons.rotate_left, "WEST", () => setState(() => _targetYaw -= 0.6)),
                     _buildGlobeToolBtn(Icons.rotate_right, "EAST", () => setState(() => _targetYaw += 0.6)),
@@ -1201,12 +1463,12 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                     child: RotatedBox(
                       quarterTurns: -1,
                       child: Slider(
-                        value: (450.0 - _cameraDistance).clamp(30.0, 420.0),
-                        min: 30.0,
-                        max: 420.0,
+                        value: _getSliderValue(),
+                        min: 0.0,
+                        max: 1.0,
                         activeColor: AppConstants.cyanNeon,
                         inactiveColor: Colors.white24,
-                        onChanged: (val) => setState(() => _cameraDistance = 450.0 - val),
+                        onChanged: _onSliderChanged,
                       ),
                     ),
                   ),
@@ -1229,7 +1491,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         ),
 
         // 6. C&C Tactical Army & Citadel Command Bar (Movable when touched & held)
-        if (_showCncSidebar && spectrum != ViewSpectrum.highOrbitGlobe)
+        if (_showCncSidebar && spectrum == ViewSpectrum.unifiedGlobeAndRts)
           Positioned(
             right: _cncSidebarOffset.dx,
             top: _cncSidebarOffset.dy,
@@ -1293,18 +1555,18 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
                     const Text("BUILD STRIKE ARMY:", style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
-                    _buildCncButton("Cyan Siege Tank", "tank", 80, Icons.directions_car),
-                    _buildCncButton("Titan Mech Walker", "mech", 110, Icons.smart_toy),
-                    _buildCncButton("Cyberbike Scout", "bike", 45, Icons.two_wheeler),
-                    _buildCncButton("Ore Harvester", "harvester", 70, Icons.local_shipping),
+                    _buildCncButton("Cyan Siege Tank", "tank", 140, Icons.directions_car),
+                    _buildCncButton("Titan Mech Walker", "mech", 220, Icons.smart_toy),
+                    _buildCncButton("Cyberbike Scout", "bike", 75, Icons.two_wheeler),
+                    _buildCncButton("Ore Harvester", "harvester", 110, Icons.local_shipping),
 
                     const SizedBox(height: 10),
                     const Text("EXPAND HOME CITADEL:", style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
-                    _buildStructureButton("Energy Pylon", StructureType.quantumEnergyPylon, 45),
-                    _buildStructureButton("Extraction Rig", StructureType.darksteelExtractionRig, 80),
-                    _buildStructureButton("Magitech Foundry", StructureType.automatedMagitechFoundry, 150),
-                    _buildStructureButton("Rail Turret", StructureType.sentinelRailTurret, 90),
+                    _buildStructureButton("Energy Pylon", StructureType.quantumEnergyPylon, 90),
+                    _buildStructureButton("Extraction Rig", StructureType.darksteelExtractionRig, 150),
+                    _buildStructureButton("Magitech Foundry", StructureType.automatedMagitechFoundry, 300),
+                    _buildStructureButton("Rail Turret", StructureType.sentinelRailTurret, 180),
 
                     const Spacer(),
                     Row(
@@ -1444,7 +1706,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           ),
 
         // 10. Toggle C&C Sidebar & HUD Visor (when closed)
-        if (!_showCncSidebar && spectrum != ViewSpectrum.highOrbitGlobe)
+        if (!_showCncSidebar && spectrum == ViewSpectrum.unifiedGlobeAndRts)
           Positioned(
             right: 16,
             top: 16,
@@ -1674,7 +1936,48 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     );
   }
 
+  Widget _buildModeChip(String label, ViewSpectrum mode) {
+    final isSelected = currentSpectrum == mode;
+    return InkWell(
+      onTap: () => setViewSpectrum(mode),
+      borderRadius: BorderRadius.circular(4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: isSelected ? AppConstants.cyanNeon.withValues(alpha: 0.35) : Colors.white10,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: isSelected ? AppConstants.cyanNeon : Colors.white24,
+            width: 1.0,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? Colors.white : Colors.white70,
+            fontSize: 9,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
 
+  double _getSliderValue() {
+    final logMin = math.log(10.0);
+    final logMax = math.log(1000.0);
+    final currentLog = math.log(_cameraDistance.clamp(10.0, 1000.0));
+    return (1.0 - (currentLog - logMin) / (logMax - logMin)).clamp(0.0, 1.0);
+  }
+
+  void _onSliderChanged(double val) {
+    final logMin = math.log(10.0);
+    final logMax = math.log(1000.0);
+    final targetLog = logMax - val * (logMax - logMin);
+    setState(() {
+      _cameraDistance = math.exp(targetLog).clamp(10.0, 1000.0);
+    });
+  }
 
   Offset? _screenToWorld(Offset screenPos, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -1687,6 +1990,14 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     final dx = screenPos.dx - center.dx;
     final dy = -(screenPos.dy - center.dy);
     return Offset(_world.playerX + dx, _world.playerY + dy);
+  }
+
+  Offset _screenPosForWorld(double wx, double wy, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final zoom = (260.0 / _cameraDistance) * 1.6;
+    final sx = center.dx + (wx - _world.playerX) * zoom;
+    final sy = center.dy - (wy - _world.playerY) * zoom;
+    return Offset(sx, sy);
   }
 }
 
@@ -1711,6 +2022,7 @@ class _SeraphimWorldPainter extends CustomPainter {
 
   final double baseLat;
   final double baseLon;
+  final List<WorldEntity> liveFlights;
 
   final Mesh3D? mecha0BossMesh;
   final Mesh3D? mecha1Mesh;
@@ -1739,6 +2051,7 @@ class _SeraphimWorldPainter extends CustomPainter {
     required this.tileManager,
     required this.baseLat,
     required this.baseLon,
+    required this.liveFlights,
     this.mecha0BossMesh,
     this.mecha1Mesh,
     this.mecha5Mesh,
@@ -1808,19 +2121,6 @@ class _SeraphimWorldPainter extends CustomPainter {
     // 0. Physical Astronomy: Real-time UTC Subsolar Point
     final sun = AstronomyEngine.getSubsolarPoint();
 
-    // A. Multi-layer Radiant Atmosphere Rayleigh Scattering Halo
-    final atmospherePaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          const Color(0xFF04182E).withValues(alpha: 0.98),
-          const Color(0xFF064872).withValues(alpha: 0.72),
-          AppConstants.cyanNeon.withValues(alpha: 0.42),
-          Colors.transparent,
-        ],
-        stops: const [0.70, 0.90, 0.97, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: R * 1.22));
-    canvas.drawCircle(center, R * 1.22, atmospherePaint);
-
     // B. Clip all spherical geometry directly to the planetary disc
     canvas.save();
     canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: R)));
@@ -1854,9 +2154,6 @@ class _SeraphimWorldPainter extends CustomPainter {
       canvas.drawCircle(Offset(sunGlintPt.x, sunGlintPt.y), R * 0.35, glintPaint);
     }
 
-    // Fluonder Spherical Map Tiles (CartoDB Dark Matter / OSM)
-    _paintSphericalMapTiles(canvas, center, R);
-
     // Accurate 1:1 Continental Landmass Polygons of Earth
     _paintEarthContinents(canvas, center, R);
 
@@ -1866,7 +2163,10 @@ class _SeraphimWorldPainter extends CustomPainter {
     // Night-Side Glowing City Light Webs
     _paintNightCityLights(canvas, center, R, sun.lat, sun.lon);
 
-    // Dynamic Swirling Atmospheric Cloud Bands
+    // Live OpenSky Commercial Flights Radar Tracks
+    _paintLiveFlights(canvas, center, R);
+
+    // Dynamic Swirling Atmospheric Cloud Bands & Weather Radar Fronts
     _paintAtmosphericClouds(canvas, center, R);
 
     // Celestial Spherical Grid Lines (Latitude & Longitude Graticule)
@@ -2100,6 +2400,28 @@ class _SeraphimWorldPainter extends CustomPainter {
           canvas.drawCircle(Offset(pt.x, pt.y), 4.5 * city.intensity, glowPaint);
           canvas.drawCircle(Offset(pt.x, pt.y), 1.8, Paint()..color = const Color(0xFFFFFBEB).withValues(alpha: nightAlpha));
         }
+      }
+    }
+  }
+
+  void _paintLiveFlights(Canvas canvas, Offset center, double R) {
+    for (final flight in liveFlights) {
+      final fPt = _worldToSphere(flight.x, flight.y, center, R * 1.02);
+      if (fPt.z >= 0) {
+        canvas.drawCircle(
+          Offset(fPt.x, fPt.y),
+          3.5,
+          Paint()..color = AppConstants.amberGold,
+        );
+        canvas.drawCircle(
+          Offset(fPt.x, fPt.y),
+          7.0,
+          Paint()
+            ..color = AppConstants.amberGold.withValues(alpha: 0.35)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0,
+        );
+        _drawLabel(canvas, Offset(fPt.x, fPt.y - 12), flight.name, AppConstants.amberGold);
       }
     }
   }
@@ -2454,44 +2776,56 @@ class _SeraphimWorldPainter extends CustomPainter {
 
   void _paintAtmosphericClouds(Canvas canvas, Offset center, double R) {
     final time = DateTime.now().millisecondsSinceEpoch / 1000.0;
-    final cloudBands = [
-      {'lat': 42.0, 'speed': 0.04, 'width': 14.0},
-      {'lat': 12.0, 'speed': -0.05, 'width': 18.0},
-      {'lat': -24.0, 'speed': 0.03, 'width': 16.0},
-      {'lat': -52.0, 'speed': -0.04, 'width': 12.0},
-    ];
 
+    // Soft Volumetric Atmospheric Cloud Shader
     final cloudPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.28)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12.0);
+
+    final wispPaint = Paint()
+      ..color = const Color(0xFFE2F1FF).withValues(alpha: 0.22)
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 3.5
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0);
 
-    for (final band in cloudBands) {
-      final baseLat = band['lat'] as double;
-      final speed = band['speed'] as double;
-      final strokeW = band['width'] as double;
-      cloudPaint.strokeWidth = strokeW;
+    // Weather Systems: Trade Wind Belts & Cyclonic Weather Fronts
+    final cloudSystems = [
+      {'lat': 12.0, 'lon': -50.0 + time * 0.6, 'scale': R * 0.14},
+      {'lat': -5.0, 'lon': 15.0 + time * 0.5, 'scale': R * 0.16},
+      {'lat': 18.0, 'lon': 85.0 + time * 0.7, 'scale': R * 0.18},
+      {'lat': 48.0, 'lon': -70.0 - time * 0.8, 'scale': R * 0.22},
+      {'lat': 54.0, 'lon': 20.0 - time * 0.9, 'scale': R * 0.25},
+      {'lat': 42.0, 'lon': 130.0 - time * 0.8, 'scale': R * 0.20},
+      {'lat': -42.0, 'lon': -85.0 - time * 0.7, 'scale': R * 0.24},
+      {'lat': -50.0, 'lon': 45.0 - time * 0.9, 'scale': R * 0.22},
+    ];
 
-      final path = Path();
-      bool first = true;
-      for (int lon = -180; lon <= 180; lon += 12) {
-        final radLon = (lon * math.pi / 180.0) + (time * speed);
-        final wavyLat = baseLat + math.sin(radLon * 4.0) * 3.5;
-        final radLat = wavyLat * math.pi / 180.0;
-        final pt = _projectSpherical(radLat, radLon, center, R * 1.01);
+    for (final c in cloudSystems) {
+      final latRad = (c['lat'] as double) * math.pi / 180.0;
+      final rawLon = c['lon'] as double;
+      final lonRad = ((rawLon + 180.0) % 360.0 - 180.0) * math.pi / 180.0;
+      final s = c['scale'] as double;
 
-        if (pt.z >= 0) {
-          if (first) {
-            path.moveTo(pt.x, pt.y);
-            first = false;
-          } else {
-            path.lineTo(pt.x, pt.y);
-          }
-        } else {
-          first = true;
-        }
+      final pt = _projectSpherical(latRad, lonRad, center, R * 1.015);
+
+      if (pt.z >= -R * 0.1) {
+        final cx = pt.x;
+        final cy = pt.y;
+
+        // Draw organic multi-lobed cloud cluster wisp
+        final cloudPath = Path();
+        cloudPath.addOval(Rect.fromCenter(center: Offset(cx, cy), width: s * 1.8, height: s * 0.9));
+        cloudPath.addOval(Rect.fromCenter(center: Offset(cx + s * 0.4, cy - s * 0.2), width: s * 1.3, height: s * 0.7));
+        cloudPath.addOval(Rect.fromCenter(center: Offset(cx - s * 0.5, cy + s * 0.15), width: s * 1.2, height: s * 0.6));
+
+        canvas.drawPath(cloudPath, cloudPaint);
+
+        // Weather wisp streak along wind vector
+        final wispPath = Path()
+          ..moveTo(cx - s * 1.2, cy + s * 0.2)
+          ..quadraticBezierTo(cx, cy - s * 0.4, cx + s * 1.4, cy - s * 0.1);
+        canvas.drawPath(wispPath, wispPaint);
       }
-      canvas.drawPath(path, cloudPaint);
     }
   }
 
