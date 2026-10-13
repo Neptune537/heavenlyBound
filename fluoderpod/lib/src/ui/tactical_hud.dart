@@ -1,27 +1,50 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../state/cyan_state.dart';
 
 /// Tactical HUD overlay adhering to Fluorite AAA specifications.
 /// Displays tactical visors, telemetry metrics, and status badges.
-class CyanTacticalHud extends StatelessWidget {
-  final int latencyMs;
-  final double batteryLevel;
-  final bool isXrActive;
-  final bool isAutoActive;
-  final String activeNodeName;
+class CyanTacticalHud extends ConsumerWidget {
   final Widget? child;
+  final int? latencyMs;
+  final double? batteryLevel;
+  final String? activeNodeName;
+  final bool? isXrActive;
+  final bool? isAutoActive;
 
   const CyanTacticalHud({
     super.key,
-    this.latencyMs = 24,
-    this.batteryLevel = 0.95,
-    this.isXrActive = true,
-    this.isAutoActive = true,
-    this.activeNodeName = "Frankfurt Core",
     this.child,
+    this.latencyMs,
+    this.batteryLevel,
+    this.activeNodeName,
+    this.isXrActive,
+    this.isAutoActive,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    CyanHardwareTelemetry? telemetry;
+    CyanNetworkState? network;
+    CyanTelemetryState? worldTelemetry;
+    try {
+      telemetry = ref.watch(cyanHardwareProvider);
+      network = ref.watch(cyanNetworkProvider);
+      worldTelemetry = ref.watch(cyanTelemetryProvider);
+    } catch (_) {
+      // Gracefully allow widget tests without ProviderScope
+    }
+
+    final isFallbackMode = telemetry?.isFallbackMode ?? false;
+    final effectiveIsXrActive = isXrActive ?? telemetry?.isXrActive ?? true;
+    final effectiveIsAutoActive = isAutoActive ?? telemetry?.isCarConnected ?? true;
+    final effectiveBattery = batteryLevel ?? telemetry?.xrBattery ?? 1.0;
+
+    final effectiveLatency = latencyMs ?? network?.averageLatencyMs ?? 0;
+    final effectiveNodeName = activeNodeName ?? network?.selectedNodeId ?? 'Node';
+    final flightCount = worldTelemetry?.flightCount ?? 0;
+    final geofenceZones = worldTelemetry?.activeGeofenceZones ?? const [];
+
     return Stack(
       children: [
         if (child != null) Positioned.fill(child: child!),
@@ -42,47 +65,123 @@ class CyanTacticalHud extends StatelessWidget {
           right: 24,
           child: IgnorePointer(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Hardware & Subsystems
-                Row(
-                  children: [
-                    _buildStatusChip(
-                      icon: Icons.view_in_ar,
-                      label: "XR",
-                      isActive: isXrActive,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildStatusChip(
-                      icon: Icons.directions_car,
-                      label: "AUTO",
-                      isActive: isAutoActive,
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.6)),
+                // Network Status
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                        color: Colors.cyanAccent.withValues(alpha: 0.6)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.hub, color: Colors.cyanAccent, size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        "$effectiveNodeName • ${effectiveLatency}ms",
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            batteryLevel > 0.2 ? Icons.battery_charging_full : Icons.battery_alert,
-                            color: batteryLevel > 0.2 ? Colors.cyanAccent : Colors.redAccent,
-                            size: 16,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            "${(batteryLevel * 100).toInt()}%",
-                            style: const TextStyle(color: Colors.white, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+
+                // Hardware & Subsystems
+                if (!isFallbackMode)
+                  Row(
+                    children: [
+                      _buildStatusChip(
+                        icon: Icons.view_in_ar,
+                        label: "XR",
+                        isActive: effectiveIsXrActive,
+                      ),
+                      const SizedBox(width: 8),
+                      _buildStatusChip(
+                        icon: Icons.directions_car,
+                        label: "AUTO",
+                        isActive: effectiveIsAutoActive,
+                      ),
+                      if (flightCount > 0) ...[
+                        const SizedBox(width: 8),
+                        _buildStatusChip(
+                          icon: Icons.flight,
+                          label: "$flightCount FLIGHTS",
+                          isActive: true,
+                        ),
+                      ],
+                      if (geofenceZones.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        _buildStatusChip(
+                          icon: Icons.fence,
+                          label: geofenceZones.first,
+                          isActive: true,
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: Colors.cyanAccent.withValues(alpha: 0.6)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              effectiveBattery > 0.2
+                                  ? Icons.battery_charging_full
+                                  : Icons.battery_alert,
+                              color: effectiveBattery > 0.2
+                                  ? Colors.cyanAccent
+                                  : Colors.redAccent,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              "${(effectiveBattery * 100).toInt()}%",
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                          color: Colors.orangeAccent.withValues(alpha: 0.6)),
+                    ),
+                    child: Row(
+                      children: const [
+                        Icon(Icons.warning_amber_rounded,
+                            color: Colors.orangeAccent, size: 16),
+                        SizedBox(width: 6),
+                        Text(
+                          "FALLBACK MODE",
+                          style: TextStyle(
+                            color: Colors.orangeAccent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -96,7 +195,9 @@ class CyanTacticalHud extends StatelessWidget {
               height: 80,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.4), width: 1.5),
+                border: Border.all(
+                    color: Colors.cyanAccent.withValues(alpha: 0.4),
+                    width: 1.5),
               ),
               child: Stack(
                 alignment: Alignment.center,
@@ -111,19 +212,23 @@ class CyanTacticalHud extends StatelessWidget {
                   ),
                   Positioned(
                     top: 4,
-                    child: Container(width: 1.5, height: 8, color: Colors.cyanAccent),
+                    child: Container(
+                        width: 1.5, height: 8, color: Colors.cyanAccent),
                   ),
                   Positioned(
                     bottom: 4,
-                    child: Container(width: 1.5, height: 8, color: Colors.cyanAccent),
+                    child: Container(
+                        width: 1.5, height: 8, color: Colors.cyanAccent),
                   ),
                   Positioned(
                     left: 4,
-                    child: Container(width: 8, height: 1.5, color: Colors.cyanAccent),
+                    child: Container(
+                        width: 8, height: 1.5, color: Colors.cyanAccent),
                   ),
                   Positioned(
                     right: 4,
-                    child: Container(width: 8, height: 1.5, color: Colors.cyanAccent),
+                    child: Container(
+                        width: 8, height: 1.5, color: Colors.cyanAccent),
                   ),
                 ],
               ),
@@ -145,7 +250,8 @@ class CyanTacticalHud extends StatelessWidget {
         color: Colors.black.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: isActive ? Colors.cyanAccent : Colors.grey.withValues(alpha: 0.5),
+          color:
+              isActive ? Colors.cyanAccent : Colors.grey.withValues(alpha: 0.5),
         ),
       ),
       child: Row(
@@ -182,20 +288,32 @@ class _VisorBracketPainter extends CustomPainter {
     const padding = 16.0;
 
     // Top-Left
-    canvas.drawLine(const Offset(padding, padding + bracketLen), const Offset(padding, padding), paint);
-    canvas.drawLine(const Offset(padding, padding), const Offset(padding + bracketLen, padding), paint);
+    canvas.drawLine(const Offset(padding, padding + bracketLen),
+        const Offset(padding, padding), paint);
+    canvas.drawLine(const Offset(padding, padding),
+        const Offset(padding + bracketLen, padding), paint);
 
     // Top-Right
-    canvas.drawLine(Offset(size.width - padding - bracketLen, padding), Offset(size.width - padding, padding), paint);
-    canvas.drawLine(Offset(size.width - padding, padding), Offset(size.width - padding, padding + bracketLen), paint);
+    canvas.drawLine(Offset(size.width - padding - bracketLen, padding),
+        Offset(size.width - padding, padding), paint);
+    canvas.drawLine(Offset(size.width - padding, padding),
+        Offset(size.width - padding, padding + bracketLen), paint);
 
     // Bottom-Left
-    canvas.drawLine(Offset(padding, size.height - padding - bracketLen), Offset(padding, size.height - padding), paint);
-    canvas.drawLine(Offset(padding, size.height - padding), Offset(padding + bracketLen, size.height - padding), paint);
+    canvas.drawLine(Offset(padding, size.height - padding - bracketLen),
+        Offset(padding, size.height - padding), paint);
+    canvas.drawLine(Offset(padding, size.height - padding),
+        Offset(padding + bracketLen, size.height - padding), paint);
 
     // Bottom-Right
-    canvas.drawLine(Offset(size.width - padding - bracketLen, size.height - padding), Offset(size.width - padding, size.height - padding), paint);
-    canvas.drawLine(Offset(size.width - padding, size.height - padding - bracketLen), Offset(size.width - padding, size.height - padding), paint);
+    canvas.drawLine(
+        Offset(size.width - padding - bracketLen, size.height - padding),
+        Offset(size.width - padding, size.height - padding),
+        paint);
+    canvas.drawLine(
+        Offset(size.width - padding, size.height - padding - bracketLen),
+        Offset(size.width - padding, size.height - padding),
+        paint);
   }
 
   @override

@@ -192,7 +192,8 @@ class _CyanDashboardState extends State<CyanDashboard> {
           right: 20,
           child: Text(
             "Pinch out or select mode above to enter Immersive XR view",
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
             textAlign: TextAlign.center,
           ),
         ),

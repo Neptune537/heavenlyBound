@@ -42,7 +42,8 @@ class FluoritePopupMenu extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.shield_outlined, color: Colors.cyanAccent, size: 22),
+                  const Icon(Icons.shield_outlined,
+                      color: Colors.cyanAccent, size: 22),
                   const SizedBox(width: 8),
                   const Flexible(
                     child: Text(
@@ -62,28 +63,35 @@ class FluoritePopupMenu extends StatelessWidget {
               Divider(color: Colors.cyan.withValues(alpha: 0.4)),
               ListTile(
                 leading: const Icon(Icons.explore, color: Colors.cyanAccent),
-                title: const Text("Navigate Network", style: TextStyle(color: Colors.white)),
+                title: const Text("Navigate Network",
+                    style: TextStyle(color: Colors.white)),
                 subtitle: Text(
                   "Map & Relay routes",
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
                 ),
                 onTap: onNavigate,
               ),
               ListTile(
-                leading: const Icon(Icons.dashboard_customize, color: Colors.cyanAccent),
-                title: const Text("Toggle Tactical HUD", style: TextStyle(color: Colors.white)),
+                leading: const Icon(Icons.dashboard_customize,
+                    color: Colors.cyanAccent),
+                title: const Text("Toggle Tactical HUD",
+                    style: TextStyle(color: Colors.white)),
                 subtitle: Text(
                   "Visor & Dynamic reticle",
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
                 ),
                 onTap: onToggleHud,
               ),
               ListTile(
                 leading: const Icon(Icons.tune, color: Colors.cyanAccent),
-                title: const Text("Settings & Hardware", style: TextStyle(color: Colors.white)),
+                title: const Text("Settings & Hardware",
+                    style: TextStyle(color: Colors.white)),
                 subtitle: Text(
                   "XR & Automotive FFI",
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
                 ),
                 onTap: onSettings,
               ),
@@ -91,7 +99,8 @@ class FluoritePopupMenu extends StatelessWidget {
               Divider(color: Colors.cyan.withValues(alpha: 0.3)),
               ListTile(
                 leading: const Icon(Icons.exit_to_app, color: Colors.redAccent),
-                title: const Text("Return to Overview", style: TextStyle(color: Colors.redAccent)),
+                title: const Text("Return to Overview",
+                    style: TextStyle(color: Colors.redAccent)),
                 onTap: onExit,
               ),
             ],

@@ -36,6 +36,8 @@ class CyanNativeBindings {
     return _instance!;
   }
 
+  CyanNativeBindings.base();
+
   CyanNativeBindings._internal();
 
   static void resetInstance() {

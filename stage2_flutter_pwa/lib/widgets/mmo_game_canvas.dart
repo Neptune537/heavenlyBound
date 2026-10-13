@@ -19,7 +19,6 @@ import '../game/vector_3d_mesh.dart';
 import '../game/glb_mesh_parser.dart';
 import 'continuous_building_deck.dart';
 import 'fluoridian_vector_globe.dart';
-import '../game/earth_continents_data.dart';
 
 enum ViewSpectrum {
   unifiedGlobeAndRts, // Unified 3D Globe & Tactical RTS Map (Deep Space to Real Street Scale)
@@ -2410,10 +2409,26 @@ class _SeraphimWorldPainter extends CustomPainter {
       canvas.drawCircle(Offset(sunGlintPt.x, sunGlintPt.y), R * 0.35, glintPaint);
     }
 
-    // High-Resolution 1:1 Geographically Accurate Continents of Earth (Horizon-Safe)
-    for (final continent in EarthContinentsData.continents) {
-      _drawHorizonSafeContinent(canvas, center, R, continent);
-    }
+    // High-Resolution Fluonder Vector Map (Celestia-Punk Hologram)
+    FluonderVectorRenderer(
+      dataset: NaturalEarth110mData.dataset,
+      style: const CelestiaPunkMapStyle(
+        coastlineColor: AppConstants.cyanNeon,
+        coastlineGlowColor: Color(0x6600FFFF),
+        coastlineWidth: 1.4,
+        landFillColor: Color(0x1800E5FF),
+      ),
+    ).render(
+      canvas: canvas,
+      center: center,
+      radius: R,
+      engine: FluonderEngine(
+        initialCamera: FluonderCameraState(
+          yawAngle: yaw,
+          pitchAngle: pitch,
+        ),
+      ),
+    );
 
     // Solar Terminator / Night Shadow Mask
     _paintSolarTerminatorShadow(canvas, center, R, sun.lat, sun.lon);
@@ -2423,9 +2438,6 @@ class _SeraphimWorldPainter extends CustomPainter {
 
     // Live OpenSky Commercial Flights Radar Tracks
     _paintLiveFlights(canvas, center, R);
-
-    // Dynamic Swirling Atmospheric Cloud Bands & Weather Radar Fronts
-    _paintAtmosphericClouds(canvas, center, R);
 
     // Celestial Spherical Grid Lines (Latitude & Longitude Graticule)
     final gridPaint = Paint()
@@ -2551,180 +2563,17 @@ class _SeraphimWorldPainter extends CustomPainter {
 
   void _paintRayleighAtmosphericCorona(Canvas canvas, Offset center, double R) {
     final coronaPaint = Paint()
-      ..shader = RadialGradient(
+      ..shader = const RadialGradient(
         colors: [
-          const Color(0x0000C8FF),
-          const Color(0x2200D4FF),
-          const Color(0x8800E5FF),
-          const Color(0x330088FF),
+          Color(0x0000C8FF),
+          Color(0x2200D4FF),
+          Color(0x8800E5FF),
+          Color(0x330088FF),
           Colors.transparent,
         ],
-        stops: const [0.85, 0.94, 0.98, 1.0, 1.15],
+        stops: [0.85, 0.94, 0.98, 1.0, 1.15],
       ).createShader(Rect.fromCircle(center: center, radius: R * 1.15));
     canvas.drawCircle(center, R * 1.15, coronaPaint);
-  }
-
-  void _drawHorizonSafeContinent(
-    Canvas canvas,
-    Offset center,
-    double R,
-    EarthContinent continent,
-  ) {
-    final rawCoords = continent.coordinates;
-    if (rawCoords.length < 3) return;
-
-    final subPoints = <List<double>>[];
-    for (int i = 0; i < rawCoords.length; i++) {
-      final a = rawCoords[i];
-      final b = rawCoords[(i + 1) % rawCoords.length];
-      subPoints.add(a);
-      final dLat = b[0] - a[0];
-      var dLon = b[1] - a[1];
-      if (dLon > 180.0) dLon -= 360.0;
-      if (dLon < -180.0) dLon += 360.0;
-
-      final dist = math.sqrt(dLat * dLat + dLon * dLon);
-      if (dist > 4.0) {
-        final steps = (dist / 3.0).ceil();
-        for (int s = 1; s < steps; s++) {
-          final t = s / steps;
-          subPoints.add([a[0] + dLat * t, a[1] + dLon * t]);
-        }
-      }
-    }
-
-    final projected = <_ProjectedVertex>[];
-    bool anyFront = false;
-
-    for (final coord in subPoints) {
-      final radLat = coord[0] * math.pi / 180.0;
-      final radLon = coord[1] * math.pi / 180.0;
-      final dLon = radLon - yaw;
-
-      final x = R * math.cos(radLat) * math.sin(dLon);
-      final y = R * math.sin(radLat);
-      final z = R * math.cos(radLat) * math.cos(dLon);
-
-      final cosP = math.cos(pitch);
-      final sinP = math.sin(pitch);
-      final yPrime = y * cosP - z * sinP;
-      final zPrime = y * sinP + z * cosP;
-
-      if (zPrime > -R * 0.05) {
-        anyFront = true;
-      }
-      projected.add(_ProjectedVertex(x, yPrime, zPrime));
-    }
-
-    if (!anyFront || projected.isEmpty) return;
-
-    final screenPath = Path();
-    bool first = true;
-
-    for (int i = 0; i < projected.length; i++) {
-      final cur = projected[i];
-      final nxt = projected[(i + 1) % projected.length];
-
-      Offset ptScreen;
-      if (cur.z >= 0) {
-        ptScreen = Offset(center.dx + cur.x, center.dy - cur.y);
-      } else {
-        final len = math.sqrt(cur.x * cur.x + cur.y * cur.y);
-        if (len > 1e-4) {
-          final factor = (R * 1.35) / len;
-          ptScreen = Offset(center.dx + cur.x * factor, center.dy - cur.y * factor);
-        } else {
-          ptScreen = Offset(center.dx, center.dy - R * 1.35);
-        }
-      }
-
-      if (first) {
-        screenPath.moveTo(ptScreen.dx, ptScreen.dy);
-        first = false;
-      } else {
-        screenPath.lineTo(ptScreen.dx, ptScreen.dy);
-      }
-
-      // If crossing the horizon between cur and nxt, calculate exact point on limb
-      if ((cur.z >= 0 && nxt.z < 0) || (cur.z < 0 && nxt.z >= 0)) {
-        final t = cur.z / (cur.z - nxt.z);
-        final hx = cur.x + (nxt.x - cur.x) * t;
-        final hy = cur.y + (nxt.y - cur.y) * t;
-        final hLen = math.sqrt(hx * hx + hy * hy);
-        if (hLen > 1e-4) {
-          final rimX = center.dx + (hx / hLen) * R;
-          final rimY = center.dy - (hy / hLen) * R;
-          screenPath.lineTo(rimX, rimY);
-        }
-      }
-    }
-
-    screenPath.close();
-
-    // 1. Continental Shelf Glowing Boundary
-    canvas.drawPath(
-      screenPath,
-      Paint()
-        ..color = continent.shelfColor.withValues(alpha: 0.45)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
-    );
-
-    // 2. Continental Landmass Fill
-    canvas.drawPath(
-      screenPath,
-      Paint()
-        ..color = continent.landColor
-        ..style = PaintingStyle.fill,
-    );
-  }
-
-  void _paintAtmosphericClouds(Canvas canvas, Offset center, double R) {
-    final time = DateTime.now().millisecondsSinceEpoch / 1000.0;
-    final cloudPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10.0);
-
-    final wispPaint = Paint()
-      ..color = const Color(0xFFD8F3FF).withValues(alpha: 0.22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0);
-
-    final cloudSystems = [
-      {'lat': 14.0, 'lon': -50.0 + time * 0.7, 'scale': R * 0.16},
-      {'lat': -8.0, 'lon': 20.0 + time * 0.6, 'scale': R * 0.18},
-      {'lat': 22.0, 'lon': 90.0 + time * 0.8, 'scale': R * 0.20},
-      {'lat': 48.0, 'lon': -70.0 - time * 0.9, 'scale': R * 0.22},
-      {'lat': 54.0, 'lon': 30.0 - time * 1.0, 'scale': R * 0.24},
-      {'lat': 38.0, 'lon': 140.0 - time * 0.9, 'scale': R * 0.22},
-      {'lat': -38.0, 'lon': -80.0 - time * 0.8, 'scale': R * 0.24},
-      {'lat': -50.0, 'lon': 50.0 - time * 1.0, 'scale': R * 0.22},
-    ];
-
-    for (final c in cloudSystems) {
-      final latRad = (c['lat'] as double) * math.pi / 180.0;
-      final rawLon = c['lon'] as double;
-      final lonRad = ((rawLon + 180.0) % 360.0 - 180.0) * math.pi / 180.0;
-      final s = c['scale'] as double;
-
-      final pt = _projectSpherical(latRad, lonRad, center, R * 1.015);
-      if (pt.z >= -R * 0.05) {
-        final cx = pt.x;
-        final cy = pt.y;
-
-        final cloudPath = Path();
-        cloudPath.addOval(Rect.fromCenter(center: Offset(cx, cy), width: s * 1.8, height: s * 0.9));
-        cloudPath.addOval(Rect.fromCenter(center: Offset(cx + s * 0.4, cy - s * 0.2), width: s * 1.3, height: s * 0.7));
-        cloudPath.addOval(Rect.fromCenter(center: Offset(cx - s * 0.5, cy + s * 0.15), width: s * 1.2, height: s * 0.6));
-        canvas.drawPath(cloudPath, cloudPaint);
-
-        final wispPath = Path()
-          ..moveTo(cx - s * 1.1, cy + s * 0.2)
-          ..quadraticBezierTo(cx, cy - s * 0.4, cx + s * 1.3, cy - s * 0.1);
-        canvas.drawPath(wispPath, wispPaint);
-      }
-    }
   }
 
   void _paintSolarTerminatorShadow(Canvas canvas, Offset center, double R, double sunLat, double sunLon) {
@@ -4500,13 +4349,6 @@ class _SpherePoint {
   final double y;
   final double z;
   _SpherePoint(this.x, this.y, this.z);
-}
-
-class _ProjectedVertex {
-  final double x;
-  final double y;
-  final double z;
-  const _ProjectedVertex(this.x, this.y, this.z);
 }
 
 class _FpsEntityItem {

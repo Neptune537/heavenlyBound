@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 /// Procedural CRT Phosphor Scanline Overlay for 2D Tactical Viewports.
@@ -108,9 +107,12 @@ class _CrtScanlinePainter extends CustomPainter {
       ..color = Colors.black.withValues(alpha: opacity)
       ..strokeWidth = 1.0;
 
+    final scanlinePath = Path();
     for (double y = 0; y < size.height; y += spacing) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), linePaint);
+      scanlinePath.moveTo(0, y);
+      scanlinePath.lineTo(size.width, y);
     }
+    canvas.drawPath(scanlinePath, linePaint);
 
     // Phosphor sweep band (rolling vertical beam)
     final sweepY = (phase * (size.height + 120.0)) - 60.0;
@@ -228,3 +230,142 @@ class TacticalTelemetryTag extends StatelessWidget {
     );
   }
 }
+
+/// Tactical Node Marker 2D UI Widget for planetary and tactical viewports.
+/// Combines CRT phosphor aesthetics with high-precision reticle brackets,
+/// pulsing beacon rings, status dots, and tactical telemetry tags.
+class TacticalNodeMarker extends StatelessWidget {
+  final String label;
+  final String? subLabel;
+  final Color accentColor;
+  final bool isOnline;
+  final bool isHomebase;
+  final bool isSelected;
+  final int? latencyMs;
+  final double pulsePhase;
+  final VoidCallback? onTap;
+
+  const TacticalNodeMarker({
+    super.key,
+    required this.label,
+    this.subLabel,
+    this.accentColor = const Color(0xFF00FFFF),
+    this.isOnline = true,
+    this.isHomebase = false,
+    this.isSelected = false,
+    this.latencyMs,
+    this.pulsePhase = 0.0,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveColor = isHomebase
+        ? const Color(0xFF00FFFF)
+        : (isOnline ? accentColor : const Color(0xFFFF5252));
+
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Tactical Reticle & Pulsing Beacon Core
+          SizedBox(
+            width: 32,
+            height: 32,
+            child: CustomPaint(
+              painter: _TacticalMarkerIconPainter(
+                color: effectiveColor,
+                isSelected: isSelected,
+                isHomebase: isHomebase,
+                pulsePhase: pulsePhase,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          // Attached 2D Telemetry Tag
+          TacticalTelemetryTag(
+            label: label,
+            subLabel: subLabel,
+            accentColor: effectiveColor,
+            isOnline: isOnline,
+            latencyMs: latencyMs,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TacticalMarkerIconPainter extends CustomPainter {
+  final Color color;
+  final bool isSelected;
+  final bool isHomebase;
+  final double pulsePhase;
+
+  _TacticalMarkerIconPainter({
+    required this.color,
+    required this.isSelected,
+    required this.isHomebase,
+    required this.pulsePhase,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+
+    // 1. Pulsing radar wave ring
+    final pulseRadius = 5.0 + (pulsePhase * 9.0);
+    final ringPaint = Paint()
+      ..color = color.withValues(alpha: (1.0 - pulsePhase).clamp(0.0, 0.8))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawCircle(center, pulseRadius, ringPaint);
+
+    // 2. Selection Corner Brackets
+    if (isSelected || isHomebase) {
+      final bracketPaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4;
+      const bracketSize = 5.0;
+      const margin = 2.0;
+
+      // Top-Left
+      canvas.drawLine(const Offset(margin, margin + bracketSize), const Offset(margin, margin), bracketPaint);
+      canvas.drawLine(const Offset(margin, margin), const Offset(margin + bracketSize, margin), bracketPaint);
+
+      // Top-Right
+      canvas.drawLine(Offset(size.width - margin - bracketSize, margin), Offset(size.width - margin, margin), bracketPaint);
+      canvas.drawLine(Offset(size.width - margin, margin), Offset(size.width - margin, margin + bracketSize), bracketPaint);
+
+      // Bottom-Left
+      canvas.drawLine(Offset(margin, size.height - margin - bracketSize), Offset(margin, size.height - margin), bracketPaint);
+      canvas.drawLine(Offset(margin, size.height - margin), Offset(margin + bracketSize, size.height - margin), bracketPaint);
+
+      // Bottom-Right
+      canvas.drawLine(Offset(size.width - margin - bracketSize, size.height - margin), Offset(size.width - margin, size.height - margin), bracketPaint);
+      canvas.drawLine(Offset(size.width - margin, size.height - margin - bracketSize), Offset(size.width - margin, size.height - margin), bracketPaint);
+    }
+
+    // 3. Central Anchor Core Dot & Glow
+    final glowPaint = Paint()
+      ..color = color.withValues(alpha: 0.5)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
+    canvas.drawCircle(center, 5.0, glowPaint);
+
+    final corePaint = Paint()
+      ..color = isHomebase ? Colors.white : color
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, 3.5, corePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TacticalMarkerIconPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.isSelected != isSelected ||
+      oldDelegate.isHomebase != isHomebase ||
+      oldDelegate.pulsePhase != pulsePhase;
+}
+

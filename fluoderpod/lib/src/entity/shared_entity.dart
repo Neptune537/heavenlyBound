@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 /// Entity categories understood by the Fluoderpod GPU ingest path.
@@ -270,5 +269,205 @@ class EntityIngestApi {
     for (final listener in _listeners) {
       listener(copy);
     }
+  }
+
+  void syncToFluoderStore(dynamic store) {
+    store.state['entities'] = getAll();
+  }
+}
+
+/// A zero-allocation contiguous native buffer for streaming 64-byte entity batches
+/// directly into GPU staging buffers or FFI pipelines.
+class NativeEntityRingBuffer {
+  final int capacity;
+  late final Uint8List _buffer;
+  late final ByteData _data;
+  int _count = 0;
+
+  NativeEntityRingBuffer({this.capacity = 10000}) {
+    _buffer = Uint8List(capacity * EntityPacketEncoder.packetSize);
+    _data = ByteData.sublistView(_buffer);
+  }
+
+  /// Underlying raw little-endian byte buffer.
+  Uint8List get rawBuffer => _buffer;
+
+  /// Sublist view of the active valid bytes.
+  Uint8List get activeBytes => Uint8List.sublistView(
+        _buffer,
+        0,
+        _count * EntityPacketEncoder.packetSize,
+      );
+
+  int get count => _count;
+
+  /// Pushes an entity directly into contiguous native memory at [index], avoiding CPU GC churn.
+  void setEntity(int index, EntityPacket e) {
+    if (index >= capacity) {
+      throw RangeError('Index $index exceeds ring buffer capacity $capacity');
+    }
+    EntityPacketEncoder._write(
+      _data,
+      _buffer,
+      index * EntityPacketEncoder.packetSize,
+      e,
+    );
+    if (index >= _count) {
+      _count = index + 1;
+    }
+  }
+
+  /// Appends a batch of entities sequentially into the ring buffer.
+  void pushBatch(List<EntityPacket> entities) {
+    for (var i = 0; i < entities.length; i++) {
+      if (_count >= capacity) {
+        _count = 0; // Wrap-around ring buffer behavior
+      }
+      setEntity(_count, entities[i]);
+    }
+  }
+
+  /// Resets the ring buffer write head.
+  void reset() {
+    _count = 0;
+  }
+}
+
+/// A 2D/Spatial bounding box in geodetic degrees.
+class GeodeticBoundingBox {
+  final double minLon;
+  final double maxLon;
+  final double minLat;
+  final double maxLat;
+
+  const GeodeticBoundingBox({
+    required this.minLon,
+    required this.maxLon,
+    required this.minLat,
+    required this.maxLat,
+  });
+
+  bool contains(double lon, double lat) {
+    return lon >= minLon && lon <= maxLon && lat >= minLat && lat <= maxLat;
+  }
+
+  bool intersects(GeodeticBoundingBox other) {
+    return !(other.minLon > maxLon ||
+        other.maxLon < minLon ||
+        other.minLat > maxLat ||
+        other.maxLat < minLat);
+  }
+}
+
+/// High-performance Spatial Quadtree index for viewport culling before GPU packing.
+class ViewportQuadTree {
+  static const int maxNodeCapacity = 16;
+  static const int maxDepth = 8;
+
+  final GeodeticBoundingBox bounds;
+  final int depth;
+  final List<EntityPacket> _elements = [];
+  List<ViewportQuadTree>? _children;
+
+  ViewportQuadTree(this.bounds, [this.depth = 0]);
+
+  bool insert(EntityPacket entity) {
+    if (!bounds.contains(entity.x, entity.y)) {
+      return false;
+    }
+
+    if (_children != null) {
+      for (final child in _children!) {
+        if (child.insert(entity)) return true;
+      }
+      return false;
+    }
+
+    _elements.add(entity);
+
+    if (_elements.length > maxNodeCapacity && depth < maxDepth) {
+      _subdivide();
+    }
+
+    return true;
+  }
+
+  void _subdivide() {
+    final midLon = (bounds.minLon + bounds.maxLon) * 0.5;
+    final midLat = (bounds.minLat + bounds.maxLat) * 0.5;
+
+    _children = [
+      ViewportQuadTree(
+        GeodeticBoundingBox(
+          minLon: bounds.minLon,
+          maxLon: midLon,
+          minLat: midLat,
+          maxLat: bounds.maxLat,
+        ),
+        depth + 1,
+      ),
+      ViewportQuadTree(
+        GeodeticBoundingBox(
+          minLon: midLon,
+          maxLon: bounds.maxLon,
+          minLat: midLat,
+          maxLat: bounds.maxLat,
+        ),
+        depth + 1,
+      ),
+      ViewportQuadTree(
+        GeodeticBoundingBox(
+          minLon: bounds.minLon,
+          maxLon: midLon,
+          minLat: bounds.minLat,
+          maxLat: midLat,
+        ),
+        depth + 1,
+      ),
+      ViewportQuadTree(
+        GeodeticBoundingBox(
+          minLon: midLon,
+          maxLon: bounds.maxLon,
+          minLat: bounds.minLat,
+          maxLat: midLat,
+        ),
+        depth + 1,
+      ),
+    ];
+
+    for (final e in _elements) {
+      for (final child in _children!) {
+        if (child.insert(e)) break;
+      }
+    }
+    _elements.clear();
+  }
+
+  /// Queries all entities inside the given viewport bounding box.
+  List<EntityPacket> query(GeodeticBoundingBox viewport) {
+    final results = <EntityPacket>[];
+    _queryRecursive(viewport, results);
+    return results;
+  }
+
+  void _queryRecursive(GeodeticBoundingBox viewport, List<EntityPacket> out) {
+    if (!bounds.intersects(viewport)) return;
+
+    for (final e in _elements) {
+      if (viewport.contains(e.x, e.y)) {
+        out.add(e);
+      }
+    }
+
+    if (_children != null) {
+      for (final child in _children!) {
+        child._queryRecursive(viewport, out);
+      }
+    }
+  }
+
+  void clear() {
+    _elements.clear();
+    _children = null;
   }
 }
