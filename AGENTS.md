@@ -74,3 +74,5 @@
    - Adhere strictly to the established lore: Julian "Jules" Vance ("The Caring Asshole", Aquarius Sun / Pisces Moon), Triton's 7 Daughters, 7 Elemental Houses, and the Paladin ascension ladder.
 5. **Static Verification**:
    - Verify changes using `dart analyze` in `stage2_flutter_pwa` and `cargo check --workspace` at the root.
+6. **Exclusive Engine & Rendering Architecture (Fluoder Standard)**:
+   - Only use `fluoder` / `fluoderpod` (Dart state/telemetry) and `fluoderpod_render` (GPU-driven virtual geometry/rendering pipeline) across this project. Do not introduce competing rendering engines, external graphics frameworks, or redundant abstractions.
