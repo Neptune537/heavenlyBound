@@ -1,3 +1,4 @@
+export 'cyan_native_bindings_stub.dart';
 import 'cyan_native_bindings_stub.dart' as stub;
 
 class CyanNativeBindings extends stub.CyanNativeBindings {

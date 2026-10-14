@@ -20,9 +20,33 @@ import '../game/glb_mesh_parser.dart';
 import 'continuous_building_deck.dart';
 import 'fluoridian_vector_globe.dart';
 
+/// The three views over ONE shared, persistent world state.
+///
+/// Switching views only moves the camera; the knight, armies and castles are
+/// never reset. A knight only gets a new start after dying.
 enum ViewSpectrum {
-  unifiedGlobeAndRts, // Unified 3D Globe & Tactical RTS Map (Deep Space to Real Street Scale)
-  firstPersonFps,     // First-Person Shooter (FPS) Ground Combat View
+  globeRadar,     // Default: planetary radar / Knight Command (deep space → region)
+  commandRts,     // C&C-style army & fortress command (region → street scale)
+  firstPersonFps, // First-person knight ground combat
+}
+
+/// Camera distance range allowed in each view.
+extension ViewSpectrumCamera on ViewSpectrum {
+  double get minDistance => switch (this) {
+        ViewSpectrum.globeRadar => 32.0,
+        ViewSpectrum.commandRts => 4.0,
+        ViewSpectrum.firstPersonFps => 1.8,
+      };
+  double get maxDistance => switch (this) {
+        ViewSpectrum.globeRadar => 1500.0,
+        ViewSpectrum.commandRts => 220.0,
+        ViewSpectrum.firstPersonFps => 4.0,
+      };
+  double get defaultDistance => switch (this) {
+        ViewSpectrum.globeRadar => 180.0,
+        ViewSpectrum.commandRts => 24.0,
+        ViewSpectrum.firstPersonFps => 2.2,
+      };
 }
 
 class Projectile {
@@ -98,7 +122,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   // Unified View Spectrum & Zoom Distance (Space to Real Street Scale)
   static const double globeTransitionDistance = 32.0;
-  bool _forceFpsMode = false;
+  ViewSpectrum _activeView = ViewSpectrum.globeRadar;
   double _cameraDistance = 180.0;
   double _baseDistanceOnScaleStart = 180.0;
   bool _showCncSidebar = false;
@@ -509,20 +533,18 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   final Set<LogicalKeyboardKey> _pressedKeys = {};
   double _lastTimestamp = 0;
 
-  ViewSpectrum get currentSpectrum {
-    if (_forceFpsMode || _cameraDistance <= 4.0) return ViewSpectrum.firstPersonFps;
-    return ViewSpectrum.unifiedGlobeAndRts;
-  }
+  ViewSpectrum get currentSpectrum => _activeView;
 
+  /// Clamps a requested zoom to the active view's camera range.
+  double _clampZoom(double distance) =>
+      distance.clamp(_activeView.minDistance, _activeView.maxDistance).toDouble();
+
+  /// Switches the camera to another view of the same world. Player position,
+  /// armies and castles are untouched.
   void setViewSpectrum(ViewSpectrum mode) {
     setState(() {
-      if (mode == ViewSpectrum.firstPersonFps) {
-        _forceFpsMode = true;
-        _cameraDistance = 2.2;
-      } else {
-        _forceFpsMode = false;
-        _cameraDistance = 180.0;
-      }
+      _activeView = mode;
+      _cameraDistance = mode.defaultDistance;
       _centerCameraOnPlayer();
     });
   }
@@ -825,7 +847,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     }
 
     // 2. Earth Globe Rotation Interpolation
-    if (_autoOrbitGlobe && currentSpectrum == ViewSpectrum.unifiedGlobeAndRts && !_isDragging) {
+    if (_autoOrbitGlobe && currentSpectrum == ViewSpectrum.globeRadar && !_isDragging) {
       _targetYaw += dt * 0.035;
     }
     _globeYaw += (_targetYaw - _globeYaw) * 0.16;
@@ -931,40 +953,42 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   }
 
   void _relocateHomeBaseToPlayer() {
+    // The home castle is bound to the knight's Cyan node and is never
+    // relocated. New ground is gained by establishing territory in person.
+    if (_teamWorld.homeNode.isDeployed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Your castle is bound to your Cyan node. Travel there to establish territory instead.'),
+        ),
+      );
+      return;
+    }
     setState(() {
       _teamWorld.deployHomeNodeAt(
         _world.playerX,
         _world.playerY,
-        "Cyan Sanctuary Citadel // Sector ${_teamWorld.structures.length + 1}",
+        "Cyan Sanctuary Citadel",
       );
-      _cameraDistance = 140.0;
+      _cameraDistance = _clampZoom(140.0);
       _centerCameraOnPlayer();
     });
   }
 
+  /// Focuses the camera on the home castle. Does NOT teleport the knight:
+  /// getting home takes real-world travel time.
   void _rallyToHomeBase() {
+    if (!_teamWorld.homeNode.isDeployed) return;
     setState(() {
-      if (!_teamWorld.homeNode.isDeployed) {
-        _teamWorld.deployHomeNodeAt(0.0, 0.0, "Cyan Sanctuary Spire Alpha");
-      }
-      _world.playerX = _teamWorld.homeNode.x;
-      _world.playerY = _teamWorld.homeNode.y - 15.0;
-      _cameraDistance = 140.0;
-      _centerCameraOnPlayer();
+      _targetYaw = worldToLon(_teamWorld.homeNode.x);
+      _targetPitch = worldToLat(_teamWorld.homeNode.y);
+      _cameraDistance = _clampZoom(140.0);
     });
   }
 
   void _toggleFpsView() {
-    setState(() {
-      if (_cameraDistance <= 4.0 || _forceFpsMode) {
-        _forceFpsMode = false;
-        _cameraDistance = 140.0; // Zoom out to Tactical RTS / Globe
-      } else {
-        _forceFpsMode = true;
-        _cameraDistance = 2.2; // Zoom in to First-Person Shooter
-      }
-      _centerCameraOnPlayer();
-    });
+    setViewSpectrum(currentSpectrum == ViewSpectrum.firstPersonFps
+        ? ViewSpectrum.commandRts
+        : ViewSpectrum.firstPersonFps);
   }
 
   void _handleKeyEvent(KeyEvent event) {
@@ -1128,8 +1152,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               // Scrolling up (negative dy) zooms IN (smaller cameraDistance down to 1.8m eye level)
               // Scrolling down (positive dy) zooms OUT (larger cameraDistance up to 1500m deep space)
               final scrollFactor = pointerSignal.scrollDelta.dy > 0 ? 1.10 : (1.0 / 1.10);
-              _cameraDistance = (_cameraDistance * scrollFactor).clamp(1.8, 1500.0);
-              _forceFpsMode = (_cameraDistance <= 4.0);
+              _cameraDistance = _clampZoom(_cameraDistance * scrollFactor);
             });
           }
         },
@@ -1146,7 +1169,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             }
             _isDragging = true;
             _baseDistanceOnScaleStart = _cameraDistance;
-            if (spectrum == ViewSpectrum.unifiedGlobeAndRts && details.pointerCount == 1) {
+            if (spectrum == ViewSpectrum.commandRts && details.pointerCount == 1) {
               _selectionStart = details.localFocalPoint;
               _selectionCurrent = details.localFocalPoint;
             }
@@ -1158,8 +1181,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             setState(() {
               // Responsive pinch zoom
               if (details.scale != 1.0 && details.pointerCount >= 2) {
-                _cameraDistance = (_baseDistanceOnScaleStart / details.scale).clamp(1.8, 1500.0);
-                _forceFpsMode = (_cameraDistance <= 4.0);
+                _cameraDistance = _clampZoom(_baseDistanceOnScaleStart / details.scale);
               }
 
               // 2. Pan / Drag
@@ -1223,7 +1245,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               }
               return;
             }
-            if (currentSpectrum == ViewSpectrum.unifiedGlobeAndRts && _cameraDistance > 32.0) {
+            if (currentSpectrum == ViewSpectrum.globeRadar) {
               _handleGlobeClick(details.localPosition, MediaQuery.of(context).size);
             }
           },
@@ -1258,7 +1280,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     return Stack(
       children: [
         // 0. Fluoridian High-Resolution Vector Tile Globe (Directly integrated into main viewport)
-        if (spectrum == ViewSpectrum.unifiedGlobeAndRts)
+        if (spectrum != ViewSpectrum.firstPersonFps)
           Positioned.fill(
             child: FluoridianVectorGlobe(
               initialLat: _baseLat * 180.0 / math.pi,
@@ -1402,9 +1424,11 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildModeChip("🌍 3D GLOBE & MAP", ViewSpectrum.unifiedGlobeAndRts),
+                  _buildModeChip("🛰 GLOBE RADAR", ViewSpectrum.globeRadar),
                   const SizedBox(width: 6),
-                  _buildModeChip("👁 3D FPS COMBAT", ViewSpectrum.firstPersonFps),
+                  _buildModeChip("🏰 COMMAND", ViewSpectrum.commandRts),
+                  const SizedBox(width: 6),
+                  _buildModeChip("⚔ KNIGHT FPS", ViewSpectrum.firstPersonFps),
                   if (_assetsLoaded) ...[
                     const SizedBox(width: 8),
                     InkWell(
@@ -1497,7 +1521,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         ),
 
         // 4. Orbit View Quick-Rotate Control Bar (Movable when touched & held)
-        if (spectrum == ViewSpectrum.unifiedGlobeAndRts)
+        if (spectrum == ViewSpectrum.globeRadar)
           Positioned(
             top: _orbitBarOffset.dy,
             right: _orbitBarOffset.dx,
@@ -1602,7 +1626,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         ),
 
         // 6. C&C Tactical Army & Citadel Command Bar (Movable when touched & held)
-        if (_showCncSidebar && spectrum == ViewSpectrum.unifiedGlobeAndRts)
+        if (_showCncSidebar && spectrum == ViewSpectrum.commandRts)
           Positioned(
             right: _cncSidebarOffset.dx,
             top: _cncSidebarOffset.dy,
@@ -1817,7 +1841,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           ),
 
         // 10. Toggle C&C Sidebar & HUD Visor (when closed)
-        if (!_showCncSidebar && spectrum == ViewSpectrum.unifiedGlobeAndRts)
+        if (!_showCncSidebar && spectrum == ViewSpectrum.commandRts)
           Positioned(
             right: 16,
             top: 16,
@@ -2086,8 +2110,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
     final logMax = math.log(1500.0);
     final targetLog = logMax - val * (logMax - logMin);
     setState(() {
-      _cameraDistance = math.exp(targetLog).clamp(1.8, 1500.0);
-      _forceFpsMode = (_cameraDistance <= 4.0);
+      _cameraDistance = _clampZoom(math.exp(targetLog));
     });
   }
 
