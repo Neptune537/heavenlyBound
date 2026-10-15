@@ -27,13 +27,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ws = context.watch<WebSocketClient>();
+
     return Scaffold(
       backgroundColor: AppConstants.backgroundDark,
       body: Stack(
         children: [
           // 1. Core Game Engine Canvas
           Positioned.fill(
-            child: MmoGameCanvas(key: _canvasKey),
+            child: MmoGameCanvas(key: _canvasKey, wsClient: ws),
           ),
 
           // 2. Glowing Pause / Menu Button (Top-Right)

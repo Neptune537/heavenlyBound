@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -8,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:fluoderpod/fluoderpod.dart' hide Provider;
 import '../core/constants/app_constants.dart';
+import '../core/network/websocket_client.dart';
 import '../game/martial_combat_engine.dart';
 import '../game/mmo_world_state.dart';
 import '../game/team_world_state.dart';
@@ -93,7 +95,9 @@ class Explosion {
 /// - assets/models/weapons/cyberpunk_katana.glb (First-Person Katana Blade)
 /// - assets/models/cyberpunk_city.glb (Citadel Base Architecture)
 class MmoGameCanvas extends StatefulWidget {
-  const MmoGameCanvas({super.key});
+  final WebSocketClient? wsClient;
+
+  const MmoGameCanvas({super.key, this.wsClient});
 
   @override
   State<MmoGameCanvas> createState() => MmoGameCanvasState();
@@ -135,6 +139,8 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   bool _showTabletDeck = false;
   bool _autoOrbitGlobe = false;
   final CyanNativeBindings _cyanBindings = CyanNativeBindings();
+  StreamSubscription<Map<String, dynamic>>? _wsSub;
+  double _broadcastTimer = 0.0;
 
   // Movable Floating Tab & HUD Position Offsets (Touch & Hold to Move)
   Offset _topRibbonOffset = const Offset(12, 14);
@@ -640,6 +646,119 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
     // Asynchronously load production 3D models from assets folder (.glb)
     _loadAsset3dModels();
+
+    // Listen to real-time Cyan Network gossip stream
+    _initNetworkListeners();
+  }
+
+  void _initNetworkListeners() {
+    final ws = widget.wsClient;
+    if (ws != null) {
+      _wsSub = ws.messageStream.listen((data) {
+        _handleNetworkGossipMessage(data);
+      });
+    }
+  }
+
+  void _handleNetworkGossipMessage(Map<String, dynamic> data) {
+    try {
+      final type = data['type'] as String? ?? data['action'] as String? ?? '';
+      
+      // 1. Automatic Player Presence: Live players connecting anywhere in the world
+      if (type == 'player_presence' || type == 'MESH_HEARTBEAT' || type == 'peer_joined') {
+        final payload = data['payload'] as Map<String, dynamic>? ?? data;
+        final playerId = payload['playerId'] as String? ?? payload['nodeId'] as String? ?? payload['did'] as String?;
+        final callsign = payload['callsign'] as String? ?? payload['alias'] as String? ?? 'Seraph Operative';
+        final house = payload['elementalHouse'] as String? ?? 'Radiance';
+        final rank = payload['paladinRank'] as String? ?? 'Knight';
+        final level = (payload['level'] as num?)?.toInt() ?? 1;
+
+        double? px = (payload['x'] as num?)?.toDouble();
+        double? py = (payload['y'] as num?)?.toDouble();
+
+        // If coordinates provided in lat/lon, convert to planar world coords
+        if (px == null && payload.containsKey('lat') && payload.containsKey('lon')) {
+          final latDeg = (payload['lat'] as num).toDouble();
+          final lonDeg = (payload['lon'] as num).toDouble();
+          px = (lonDeg * math.pi / 180.0 - _baseLon) / coordScale;
+          py = (latDeg * math.pi / 180.0 - _baseLat) / coordScale;
+        }
+
+        if (playerId != null && px != null && py != null && mounted) {
+          setState(() {
+            // All online players join the unified planetary vanguard team
+            _teamWorld.upsertOnlinePlayer(
+              playerId: playerId,
+              callsign: callsign,
+              x: px!,
+              y: py!,
+              elementalHouse: house,
+              paladinRank: rank,
+              level: level,
+            );
+          });
+        }
+      } else if (type == 'player_left' || type == 'peer_dropped') {
+        final playerId = data['playerId'] as String? ?? data['nodeId'] as String?;
+        if (playerId != null && mounted) {
+          setState(() {
+            _teamWorld.removeOnlinePlayer(playerId);
+          });
+        }
+      }
+
+      // 2. Telemetry: Live OpenSky flights pushed through Cyan Network gossip
+      else if (type == 'flight_radar_update' || type == 'telemetry/flight_radar') {
+        final flightsList = data['flights'] as List<dynamic>?;
+        if (flightsList != null && mounted) {
+          final newFlights = <WorldEntity>[];
+          for (final f in flightsList) {
+            if (f is Map<String, dynamic>) {
+              final icao = f['icao'] as String? ?? 'FLIGHT';
+              final callsign = f['callsign'] as String? ?? icao;
+              final lat = (f['lat'] as num?)?.toDouble();
+              final lon = (f['lon'] as num?)?.toDouble();
+              if (lat != null && lon != null) {
+                final wx = (lon * math.pi / 180.0 - _baseLon) / coordScale;
+                final wy = (lat * math.pi / 180.0 - _baseLat) / coordScale;
+                newFlights.add(WorldEntity(
+                  id: 'FLIGHT-$icao',
+                  name: '✈ $callsign',
+                  entityType: EntityType.cyberCompanion,
+                  role: 'COMMERCIAL_FLIGHT',
+                  x: wx,
+                  y: wy,
+                  hp: 100,
+                  maxHp: 100,
+                  damage: 0,
+                  attackRange: 0,
+                  speed: 250,
+                ));
+              }
+            }
+          }
+          if (newFlights.isNotEmpty) {
+            setState(() {
+              _liveFlights = newFlights;
+            });
+          }
+        }
+      }
+
+      // 3. Telemetry: Atmospheric Weather updates from Cyan Network
+      else if (type == 'weather_radar_update' || type == 'telemetry/weather') {
+        if (mounted) {
+          setState(() {
+            if (data.containsKey('temp')) _liveTemperature = (data['temp'] as num).toDouble();
+            if (data.containsKey('wind')) _liveWindSpeed = (data['wind'] as num).toDouble();
+            if (data.containsKey('code')) _liveWeatherCode = (data['code'] as num).toInt();
+            if (data.containsKey('cloud')) _liveCloudCoverage = (data['cloud'] as num).toDouble();
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('[CyanGossip] Error processing gossip frame: $e');
+    }
   }
 
   void _handleGlobeClick(Offset clickPos, Size size) {
@@ -963,11 +1082,27 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
       if (p.life <= 0) _projectiles.removeAt(i);
     }
 
-    for (int i = _explosions.length - 1; i >= 0; i--) {
-      final exp = _explosions[i];
-      exp.radius += (exp.maxRadius - exp.radius) * 0.26;
-      exp.life -= dt * 2.4;
-      if (exp.life <= 0) _explosions.removeAt(i);
+    // 7. Periodic Outbound Player Motion Broadcast to Cyan Gossip Relay (~10 Hz)
+    _broadcastTimer += dt;
+    if (_broadcastTimer >= 0.10) {
+      _broadcastTimer = 0.0;
+      final ws = widget.wsClient;
+      if (ws != null && ws.currentStatus == WsConnectionStatus.connected) {
+        final currentLon = worldToLon(_world.playerX) * 180.0 / math.pi;
+        final currentLat = worldToLat(_world.playerY) * 180.0 / math.pi;
+        ws.sendRaw(jsonEncode({
+          'type': 'player_presence',
+          'playerId': 'PLAYER-JULES-LOCAL',
+          'callsign': 'Julian Vance [Lead]',
+          'x': _world.playerX,
+          'y': _world.playerY,
+          'lat': currentLat,
+          'lon': currentLon,
+          'elementalHouse': 'Radiance',
+          'paladinRank': 'Ascendant',
+          'level': 65,
+        }));
+      }
     }
 
     setState(() {});
@@ -975,6 +1110,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   @override
   void dispose() {
+    _wsSub?.cancel();
     _ticker.dispose();
     _focusNode.dispose();
     _combat.dispose();
@@ -1274,7 +1410,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                   // Direct 1-finger planetary globe manipulation:
                   // Dragging rotates the Earth sphere smoothly across latitude and longitude
                   final globeSens = 0.0055 * (_cameraDistance / 180.0).clamp(0.4, 2.5);
-                  _targetYaw -= delta.dx * globeSens;
+                  _targetYaw += delta.dx * globeSens;
                   _targetPitch = (_targetPitch + delta.dy * globeSens).clamp(-math.pi * 0.485, math.pi * 0.485);
                   _globeYaw = _targetYaw;
                   _globePitch = _targetPitch;
@@ -1292,7 +1428,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                     // If camera distance is in orbital or regional overview (> 35.0), allow one-finger globe rotation as well
                     if (_cameraDistance >= 35.0) {
                       final globeSens = 0.0055 * (_cameraDistance / 180.0).clamp(0.4, 2.5);
-                      _targetYaw -= delta.dx * globeSens;
+                      _targetYaw += delta.dx * globeSens;
                       _targetPitch = (_targetPitch + delta.dy * globeSens).clamp(-math.pi * 0.485, math.pi * 0.485);
                       _globeYaw = _targetYaw;
                       _globePitch = _targetPitch;
@@ -1535,16 +1671,22 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.warning, color: Colors.redAccent, size: 16),
-                            const SizedBox(width: 6),
-                            Text(
-                              boss.name,
-                              style: const TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.1),
-                            ),
-                          ],
+                        Expanded(
+                          child: Row(
+                            children: [
+                              const Icon(Icons.warning, color: Colors.redAccent, size: 16),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  boss.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.1),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           "${boss.hp} / ${boss.maxHp} HP",
                           style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),

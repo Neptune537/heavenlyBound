@@ -381,4 +381,42 @@ class TeamWorldManager {
     }
     return mult;
   }
+
+  /// Upserts a live online player into the team roster.
+  /// As long as teams are still forming, everyone joins the unified planetary vanguard team.
+  TeamMember upsertOnlinePlayer({
+    required String playerId,
+    required String callsign,
+    required double x,
+    required double y,
+    String elementalHouse = 'Radiance',
+    String paladinRank = 'Knight',
+    int level = 1,
+  }) {
+    for (final tm in teammates) {
+      if (tm.id == playerId) {
+        tm.targetX = x;
+        tm.targetY = y;
+        return tm;
+      }
+    }
+
+    final newTeammate = TeamMember(
+      id: playerId,
+      callsign: callsign,
+      elementalHouse: elementalHouse,
+      paladinRank: paladinRank,
+      x: x,
+      y: y,
+      level: level,
+      currentTask: TeammateTask.patrolling,
+      contributionYield: 1.20,
+    );
+    teammates.add(newTeammate);
+    return newTeammate;
+  }
+
+  void removeOnlinePlayer(String playerId) {
+    teammates.removeWhere((tm) => tm.id == playerId);
+  }
 }
