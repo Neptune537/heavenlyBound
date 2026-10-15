@@ -8,6 +8,9 @@ enum EntityType {
   hostileMob, // Roaming enemy units
   miningVein, // Darksteel / Tiberium crystal deposits
   defenseStructure, // Base defense rail turrets, walls
+  environmentalTree, // C&C Foliage / mutated redwood groves
+  waterTileDecal, // C&C Shoreline water pools & tidal basins
+  forwardCrawler, // C&C Massive Mobile Construction Crawler
 }
 
 class WorldEntity {
@@ -405,6 +408,69 @@ class MmoWorldState {
         maxHp: 900,
         damage: 40,
         isHostile: true,
+      ),
+    );
+
+    // 5. C&C Environmental Foliage & Conifer/Redwood Clusters
+    final treeCoords = [
+      [-75.0, -85.0], [-90.0, -95.0], [-60.0, -100.0],
+      [80.0, 75.0], [95.0, 85.0], [110.0, 65.0],
+      [-135.0, 30.0], [-150.0, 45.0], [-125.0, 55.0],
+      [45.0, -140.0], [60.0, -155.0], [35.0, -165.0],
+    ];
+    for (int t = 0; t < treeCoords.length; t++) {
+      entities.add(
+        WorldEntity(
+          id: "TREE-CNC-$t",
+          name: "Tiberian Conifer Grove #${t + 1}",
+          entityType: EntityType.environmentalTree,
+          role: "ENVIRONMENT_TREE",
+          x: treeCoords[t][0],
+          y: treeCoords[t][1],
+          hp: 800,
+          maxHp: 800,
+          isHostile: false,
+        ),
+      );
+    }
+
+    // 6. C&C Water Pools & Tidal Shallows
+    final waterCoords = [
+      [-110.0, 130.0, "Tidal Estuary Basin Alpha"],
+      [150.0, -60.0, "Sub-terrene Aquifer Well Beta"],
+      [-40.0, -130.0, "Glacial Meltwater Pond Delta"],
+    ];
+    for (int w = 0; w < waterCoords.length; w++) {
+      entities.add(
+        WorldEntity(
+          id: "WATER-TILE-$w",
+          name: waterCoords[w][2] as String,
+          entityType: EntityType.waterTileDecal,
+          role: "WATER_TILE",
+          x: waterCoords[w][0] as double,
+          y: waterCoords[w][1] as double,
+          hp: 99999,
+          maxHp: 99999,
+          isHostile: false,
+        ),
+      );
+    }
+
+    // 7. C&C Mobile Construction Crawler
+    entities.add(
+      WorldEntity(
+        id: "CRAWLER-COMMAND-01",
+        name: "GDI Mobile Defense Crawler [Rig 01]",
+        entityType: EntityType.forwardCrawler,
+        role: "FORWARD_CRAWLER",
+        x: -95.0,
+        y: 40.0,
+        hp: 8500,
+        maxHp: 8500,
+        damage: 120,
+        attackRange: 160,
+        speed: 25,
+        isHostile: false,
       ),
     );
   }

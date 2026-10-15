@@ -18,6 +18,7 @@ import '../game/map_tile_manager.dart';
 import '../game/vector_3d_mesh.dart';
 import '../game/glb_mesh_parser.dart';
 import 'continuous_building_deck.dart';
+import 'tactical_tablet_deck.dart';
 import 'fluoridian_vector_globe.dart';
 
 /// The three views over ONE shared, persistent world state.
@@ -121,7 +122,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   Mesh3D? _pylonMesh;
   Mesh3D? _sentinelMesh;
   bool _assetsLoaded = false;
-  bool _enable3dModels = true;
+  bool _enable3dModels = false;
 
   // Unified View Spectrum & Zoom Distance (Space to Real Street Scale)
   static const double globeTransitionDistance = 32.0;
@@ -131,6 +132,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   bool _showCncSidebar = false;
   bool _showBuildingDeck = false;
   bool _showTacticalHud = false;
+  bool _showTabletDeck = false;
   bool _autoOrbitGlobe = false;
   final CyanNativeBindings _cyanBindings = CyanNativeBindings();
 
@@ -186,6 +188,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   void toggleCncSidebar() => setState(() => _showCncSidebar = !_showCncSidebar);
   void toggleBuildingDeck() => setState(() => _showBuildingDeck = !_showBuildingDeck);
   void toggleTacticalHud() => setState(() => _showTacticalHud = !_showTacticalHud);
+  void toggleTabletDeck() => setState(() => _showTabletDeck = !_showTabletDeck);
   void toggle3dModels() => setState(() => _enable3dModels = !_enable3dModels);
   void recenterOnPlayer() => setState(() => _centerCameraOnPlayer());
 
@@ -1070,6 +1073,8 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         _rallyToHomeBase();
       } else if (event.logicalKey == LogicalKeyboardKey.keyB) {
         setState(() => _showBuildingDeck = !_showBuildingDeck);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyT) {
+        setState(() => _showTabletDeck = !_showTabletDeck);
       } else if (event.logicalKey == LogicalKeyboardKey.tab) {
         setState(() => _showCncSidebar = !_showCncSidebar);
       } else if (event.logicalKey == LogicalKeyboardKey.keyV) {
@@ -1235,9 +1240,13 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             }
             _isDragging = true;
             _baseDistanceOnScaleStart = _cameraDistance;
-            if (spectrum == ViewSpectrum.commandRts && details.pointerCount == 1) {
+            // Two fingers for box selecting units in Command RTS mode
+            if (spectrum == ViewSpectrum.commandRts && details.pointerCount >= 2) {
               _selectionStart = details.localFocalPoint;
               _selectionCurrent = details.localFocalPoint;
+            } else {
+              _selectionStart = null;
+              _selectionCurrent = null;
             }
           },
           onScaleUpdate: (details) {
@@ -1245,25 +1254,57 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             final delta = details.focalPointDelta;
 
             setState(() {
-              // Responsive pinch zoom
-              if (details.scale != 1.0 && details.pointerCount >= 2) {
+              // In Command RTS mode with two fingers, perform two-finger box selection
+              if (spectrum == ViewSpectrum.commandRts && details.pointerCount >= 2) {
+                _selectionStart ??= details.localFocalPoint;
+                _selectionCurrent = details.localFocalPoint;
+                // If fingers move significantly, selection box stretches across points
+              } else if (details.scale != 1.0 && details.pointerCount >= 2) {
+                // Responsive pinch zoom when not selecting or in other modes
                 _cameraDistance = _clampZoom(_baseDistanceOnScaleStart / details.scale);
               }
 
-              // 2. Pan / Drag
+              // 2. Pan / Drag (Supports seamless one-finger globe rotation and navigation)
               if (delta != Offset.zero) {
                 if (spectrum == ViewSpectrum.firstPersonFps) {
                   // Dragging right = turn right (+), dragging left = turn left (-)
                   _world.playerFacing += delta.dx * 0.0045;
                   _fpsPitch = (_fpsPitch - delta.dy * 0.0045).clamp(-0.65, 0.65);
+                } else if (spectrum == ViewSpectrum.globeRadar) {
+                  // Direct 1-finger planetary globe manipulation:
+                  // Dragging rotates the Earth sphere smoothly across latitude and longitude
+                  final globeSens = 0.0055 * (_cameraDistance / 180.0).clamp(0.4, 2.5);
+                  _targetYaw -= delta.dx * globeSens;
+                  _targetPitch = (_targetPitch + delta.dy * globeSens).clamp(-math.pi * 0.485, math.pi * 0.485);
+                  _globeYaw = _targetYaw;
+                  _globePitch = _targetPitch;
+
+                  // Keep player position anchored to current view center on the globe
+                  _world.playerX = (_targetYaw - _baseLon) / coordScale;
+                  _world.playerY = (_targetPitch - _baseLat) / coordScale;
                 } else {
-                  if (_selectionStart != null && details.pointerCount == 1) {
+                  // Command RTS view:
+                  // When two fingers are down, we are in two-finger box selection mode
+                  if (_selectionStart != null && details.pointerCount >= 2) {
                     _selectionCurrent = details.localFocalPoint;
-                  } else {
-                    final zoom = (260.0 / _cameraDistance.clamp(1.8, 1500.0)) * 1.6;
-                    _world.playerX -= delta.dx / zoom;
-                    _world.playerY += delta.dy / zoom;
-                    _centerCameraOnPlayer();
+                  } else if (details.pointerCount == 1) {
+                    // One finger in Command RTS:
+                    // If camera distance is in orbital or regional overview (> 35.0), allow one-finger globe rotation as well
+                    if (_cameraDistance >= 35.0) {
+                      final globeSens = 0.0055 * (_cameraDistance / 180.0).clamp(0.4, 2.5);
+                      _targetYaw -= delta.dx * globeSens;
+                      _targetPitch = (_targetPitch + delta.dy * globeSens).clamp(-math.pi * 0.485, math.pi * 0.485);
+                      _globeYaw = _targetYaw;
+                      _globePitch = _targetPitch;
+                      _world.playerX = (_targetYaw - _baseLon) / coordScale;
+                      _world.playerY = (_targetPitch - _baseLat) / coordScale;
+                    } else {
+                      // Street/tactical ground scale RTS pan
+                      final zoom = (260.0 / _cameraDistance.clamp(1.8, 1500.0)) * 1.6;
+                      _world.playerX -= delta.dx / zoom;
+                      _world.playerY += delta.dy / zoom;
+                      _centerCameraOnPlayer();
+                    }
                   }
                 }
               }
@@ -1275,19 +1316,26 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             final current = _selectionCurrent;
             if (start != null && current != null) {
               final size = MediaQuery.of(context).size;
-              final selectRect = Rect.fromPoints(start, current);
-              setState(() {
-                _world.selectedUnitIds.clear();
-                for (final u in _world.entities) {
-                  if (u.entityType == EntityType.armyUnit) {
-                    final uPos = _screenPosForWorld(u.x, u.y, size);
-                    final inside = selectRect.contains(uPos);
-                    u.isSelected = inside;
-                    if (inside) {
-                      _world.selectedUnitIds.add(u.id);
+              // Check if box has meaningful size (at least 8px drag)
+              final dx = (current.dx - start.dx).abs();
+              final dy = (current.dy - start.dy).abs();
+              if (dx > 8 || dy > 8) {
+                final selectRect = Rect.fromPoints(start, current);
+                setState(() {
+                  _world.selectedUnitIds.clear();
+                  for (final u in _world.entities) {
+                    if (u.entityType == EntityType.armyUnit) {
+                      final uPos = _screenPosForWorld(u.x, u.y, size);
+                      final inside = selectRect.contains(uPos);
+                      u.isSelected = inside;
+                      if (inside) {
+                        _world.selectedUnitIds.add(u.id);
+                      }
                     }
                   }
-                }
+                });
+              }
+              setState(() {
                 _selectionStart = null;
                 _selectionCurrent = null;
               });
@@ -1392,10 +1440,12 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
         // 0. Fluoridian High-Resolution Vector Tile Globe (Directly integrated into main viewport)
         if (spectrum != ViewSpectrum.firstPersonFps)
           Positioned.fill(
-            child: FluoridianVectorGlobe(
-              initialLat: _baseLat * 180.0 / math.pi,
-              initialLon: _baseLon * 180.0 / math.pi,
-              initialZoom: (_cameraDistance > 220) ? 2.5 : 8.0,
+            child: IgnorePointer(
+              child: FluoridianVectorGlobe(
+                initialLat: _baseLat * 180.0 / math.pi,
+                initialLon: _baseLon * 180.0 / math.pi,
+                initialZoom: (_cameraDistance > 220) ? 2.5 : 8.0,
+              ),
             ),
           ),
 
@@ -1977,6 +2027,16 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                   label: Text("FLUORITE HUD [V]: ${_showTacticalHud ? 'ON' : 'OFF'}", style: TextStyle(color: _showTacticalHud ? AppConstants.cyanNeon : Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
                   onPressed: () => setState(() => _showTacticalHud = !_showTacticalHud),
                 ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.black.withValues(alpha: 0.8),
+                    side: BorderSide(color: _showTabletDeck ? AppConstants.cyanNeon : Colors.white30),
+                  ),
+                  icon: Icon(Icons.tablet_mac, color: _showTabletDeck ? AppConstants.cyanNeon : Colors.white54, size: 16),
+                  label: Text("TABLET [T]: ${_showTabletDeck ? 'ON' : 'OFF'}", style: TextStyle(color: _showTabletDeck ? AppConstants.cyanNeon : Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
+                  onPressed: () => setState(() => _showTabletDeck = !_showTabletDeck),
+                ),
               ],
             ),
           ),
@@ -2001,6 +2061,31 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                 });
               },
               onClose: () => setState(() => _showBuildingDeck = false),
+            ),
+          ),
+
+        // 12. Seraphim Tactical Tablet & Tabletop Deck Overlay
+        if (_showTabletDeck)
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: 12,
+            child: TacticalTabletDeck(
+              playerEnergy: _idleEngine.cyanEnergy.clamp(0, 100).toInt(),
+              onPlayCard: (card, roll, isCrit) {
+                // If boss present, apply card damage/effects
+                if (boss != null && !boss.isDead) {
+                  final damageMultiplier = isCrit ? 2.5 : (roll >= 12 ? 1.0 : 0.4);
+                  final netDamage = (card.damage * damageMultiplier).toInt();
+                  if (netDamage > 0) {
+                    setState(() {
+                      boss.hp = (boss.hp - netDamage).clamp(0, boss.maxHp);
+                      _combat.spawnDamageText(boss.x, boss.y - 30, netDamage, isCrit);
+                    });
+                  }
+                }
+              },
+              onClose: () => setState(() => _showTabletDeck = false),
             ),
           ),
       ],
@@ -3863,6 +3948,93 @@ class _SeraphimWorldPainter extends CustomPainter {
             canvas.drawCircle(Offset(ePt.x, ePt.y), 8, Paint()..color = AppConstants.magentaNeon);
           }
           _drawLabel(canvas, Offset(ePt.x, ePt.y - 18), e.name.split(' ').first, AppConstants.magentaNeon);
+        } else if (e.entityType == EntityType.environmentalTree) {
+          // --- C&C Mutated Conifer / Redwood Tree Cluster ---
+          final tScale = isTactical ? 1.0 : 0.6;
+          // Trunk shadow
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(ePt.x, ePt.y + 4 * tScale), width: 14 * tScale, height: 6 * tScale),
+            Paint()..color = Colors.black.withValues(alpha: 0.5),
+          );
+          // Dark trunk
+          canvas.drawRect(
+            Rect.fromCenter(center: Offset(ePt.x, ePt.y - 6 * tScale), width: 4 * tScale, height: 14 * tScale),
+            Paint()..color = const Color(0xFF1B130E),
+          );
+          // Foliage tiers with Tiberium bioluminescent green edge
+          for (int layer = 0; layer < 3; layer++) {
+            final layerY = ePt.y - (10.0 + layer * 9.0) * tScale;
+            final layerW = (18.0 - layer * 4.0) * tScale;
+            final crownPath = Path()
+              ..moveTo(ePt.x, layerY - 10 * tScale)
+              ..lineTo(ePt.x - layerW, layerY + 2 * tScale)
+              ..lineTo(ePt.x + layerW, layerY + 2 * tScale)
+              ..close();
+            canvas.drawPath(
+              crownPath,
+              Paint()..color = (layer == 2) ? const Color(0xFF1E5235) : const Color(0xFF123822),
+            );
+            canvas.drawPath(
+              crownPath,
+              Paint()
+                ..color = AppConstants.emeraldNeon.withValues(alpha: 0.3)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 0.8,
+            );
+          }
+        } else if (e.entityType == EntityType.waterTileDecal) {
+          // --- C&C Water Pool & Tidal Basin Tile ---
+          final wRadius = isTactical ? 32.0 : 18.0;
+          final waterPaint = Paint()
+            ..shader = RadialGradient(
+              colors: [
+                const Color(0xFF00C8FF).withValues(alpha: 0.55),
+                const Color(0xFF0A4E7A).withValues(alpha: 0.70),
+                const Color(0xFF031B2D).withValues(alpha: 0.85),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.45, 0.85, 1.0],
+            ).createShader(Rect.fromCircle(center: Offset(ePt.x, ePt.y), radius: wRadius));
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(ePt.x, ePt.y), width: wRadius * 2.2, height: wRadius * 1.3),
+            waterPaint,
+          );
+          // Subtle shoreline ripple
+          final rippleR = wRadius * (0.6 + (DateTime.now().millisecondsSinceEpoch % 1800) / 1800.0 * 0.4);
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(ePt.x, ePt.y), width: rippleR * 2.0, height: rippleR * 1.1),
+            Paint()
+              ..color = AppConstants.cyanNeon.withValues(alpha: 0.35)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.9,
+          );
+          _drawLabel(canvas, Offset(ePt.x, ePt.y - wRadius * 0.7 - 6), e.name.split(' ').first, AppConstants.cyanNeon.withValues(alpha: 0.6));
+        } else if (e.entityType == EntityType.forwardCrawler) {
+          // --- C&C Mobile Construction Crawler Rig ---
+          final cScale = isTactical ? 1.4 : 0.8;
+          final cw = 44.0 * cScale;
+          final ch = 26.0 * cScale;
+          // Heavy Crawler Tread Track Shadow
+          canvas.drawRect(
+            Rect.fromCenter(center: Offset(ePt.x, ePt.y + 2), width: cw + 8, height: ch + 12),
+            Paint()..color = Colors.black.withValues(alpha: 0.65)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+          );
+          // Tread tracks left and right
+          final treadPaint = Paint()..color = const Color(0xFF141A22);
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(ePt.x - cw / 2 - 4, ePt.y - ch / 2 - 4, 8, ch + 8), const Radius.circular(2)), treadPaint);
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(ePt.x + cw / 2 - 4, ePt.y - ch / 2 - 4, 8, ch + 8), const Radius.circular(2)), treadPaint);
+          // Armored hull
+          final hullPaint = Paint()..color = const Color(0xFF0F3042);
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(ePt.x, ePt.y), width: cw, height: ch), const Radius.circular(4)), hullPaint);
+          // GDI Gold command canopy & defense radar dish
+          canvas.drawCircle(Offset(ePt.x, ePt.y), 6 * cScale, Paint()..color = AppConstants.amberGold);
+          final dishAngle = (DateTime.now().millisecondsSinceEpoch / 700.0) % (2 * math.pi);
+          canvas.drawLine(
+            Offset(ePt.x, ePt.y),
+            Offset(ePt.x + math.cos(dishAngle) * (14 * cScale), ePt.y + math.sin(dishAngle) * (14 * cScale)),
+            Paint()..color = AppConstants.cyanNeon..strokeWidth = 2.0,
+          );
+          _drawLabel(canvas, Offset(ePt.x, ePt.y - ch / 2 - 12), "GDI CRAWLER RIG", AppConstants.amberGold);
         }
       }
     }
@@ -4169,23 +4341,89 @@ class _SeraphimWorldPainter extends CustomPainter {
         }
         _drawLabel(canvas, Offset(screenX, groundY - 48.0 * scale), item.name ?? "COMPANION", AppConstants.emeraldNeon);
       } else if (item.entity case final e?) {
-        final unitMesh = mecha1Mesh ?? mecha5Mesh ?? mecha0BossMesh;
-        if (unitMesh != null && unitMesh.polygons.isNotEmpty) {
-          _render3dModel(
-            canvas,
-            unitMesh,
-            screenX,
-            groundY - 20.0 * scale,
-            0.85 * scale,
-            rotY: pFacing + math.pi,
+        if (e.entityType == EntityType.environmentalTree) {
+          // --- 3D PERSPECTIVE C&C TIBERIAN CONIFER GROVE ---
+          final treeH = 55.0 * scale;
+          final treeW = 28.0 * scale;
+          // Tree Trunk
+          canvas.drawRect(
+            Rect.fromLTWH(screenX - 2.5 * scale, groundY - treeH * 0.35, 5 * scale, treeH * 0.35),
+            Paint()..color = const Color(0xFF1B130E),
           );
+          // Foliage Cone Layers
+          for (int layer = 0; layer < 3; layer++) {
+            final lBottom = groundY - treeH * (0.28 + layer * 0.22);
+            final lTop = lBottom - treeH * 0.32;
+            final lWidth = treeW * (1.0 - layer * 0.25);
+            final cPath = Path()
+              ..moveTo(screenX, lTop)
+              ..lineTo(screenX - lWidth * 0.5, lBottom)
+              ..lineTo(screenX + lWidth * 0.5, lBottom)
+              ..close();
+            canvas.drawPath(
+              cPath,
+              Paint()..color = (layer == 2) ? const Color(0xFF1E5235) : const Color(0xFF103620),
+            );
+            canvas.drawPath(
+              cPath,
+              Paint()
+                ..color = AppConstants.emeraldNeon.withValues(alpha: 0.35)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.0,
+            );
+          }
+        } else if (e.entityType == EntityType.waterTileDecal) {
+          // --- 3D PERSPECTIVE C&C TIDAL WATER BASIN ---
+          final poolW = 60.0 * scale;
+          final poolH = 18.0 * scale;
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(screenX, groundY), width: poolW, height: poolH),
+            Paint()
+              ..shader = RadialGradient(
+                colors: [
+                  const Color(0xFF00E5FF).withValues(alpha: 0.65),
+                  const Color(0xFF083354).withValues(alpha: 0.8),
+                  Colors.transparent,
+                ],
+              ).createShader(Rect.fromCenter(center: Offset(screenX, groundY), width: poolW, height: poolH)),
+          );
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(screenX, groundY), width: poolW, height: poolH),
+            Paint()..color = AppConstants.cyanNeon.withValues(alpha: 0.4)..style = PaintingStyle.stroke..strokeWidth = 1.2,
+          );
+        } else if (e.entityType == EntityType.forwardCrawler) {
+          // --- 3D PERSPECTIVE C&C GDI MOBILE CRAWLER RIG ---
+          final cw = 70.0 * scale;
+          final ch = 42.0 * scale;
+          final hullPaint = Paint()..color = const Color(0xFF0F3042);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(screenX, groundY - ch * 0.5), width: cw, height: ch), Radius.circular(6 * scale)),
+            hullPaint,
+          );
+          // Tread base
+          canvas.drawRect(Rect.fromLTWH(screenX - cw * 0.55, groundY - 8 * scale, cw * 1.1, 8 * scale), Paint()..color = const Color(0xFF12161E));
+          // Heavy Command Bridge
+          canvas.drawCircle(Offset(screenX, groundY - ch * 0.7), 9 * scale, Paint()..color = AppConstants.amberGold);
+          _drawLabel(canvas, Offset(screenX, groundY - ch - 16 * scale), "GDI CRAWLER RIG [${item.dist.toInt()}m]", AppConstants.amberGold);
         } else {
-          final uw = 24.0 * scale;
-          final uh = 14.0 * scale;
-          final uColor = e.isSelected ? AppConstants.cyanNeon : const Color(0xFF1A3848);
-          canvas.drawRect(Rect.fromCenter(center: Offset(screenX, groundY - uh / 2), width: uw, height: uh), Paint()..color = uColor);
+          final unitMesh = mecha1Mesh ?? mecha5Mesh ?? mecha0BossMesh;
+          if (unitMesh != null && unitMesh.polygons.isNotEmpty) {
+            _render3dModel(
+              canvas,
+              unitMesh,
+              screenX,
+              groundY - 20.0 * scale,
+              0.85 * scale,
+              rotY: pFacing + math.pi,
+            );
+          } else {
+            final uw = 24.0 * scale;
+            final uh = 14.0 * scale;
+            final uColor = e.isSelected ? AppConstants.cyanNeon : const Color(0xFF1A3848);
+            canvas.drawRect(Rect.fromCenter(center: Offset(screenX, groundY - uh / 2), width: uw, height: uh), Paint()..color = uColor);
+          }
+          _drawLabel(canvas, Offset(screenX, groundY - 40.0 * scale), e.name.split(' ').first, e.isSelected ? AppConstants.cyanNeon : Colors.white70);
         }
-        _drawLabel(canvas, Offset(screenX, groundY - 40.0 * scale), e.name.split(' ').first, e.isSelected ? AppConstants.cyanNeon : Colors.white70);
       }
     }
   }

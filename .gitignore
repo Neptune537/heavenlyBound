@@ -11,6 +11,8 @@ Cargo.lock
 .flutter-plugins-dependencies
 .packages
 build/
+.cxx/
+.externalNativeBuild/
 
 # IDE & OS
 .idea/

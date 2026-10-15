@@ -174,6 +174,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       }),
                       const SizedBox(height: 10),
 
+                      _buildMenuButton(context, 'TACTICAL TABLET DECK', Icons.tablet_mac, () {
+                        _canvasKey.currentState?.toggleTabletDeck();
+                        _toggleMenu();
+                      }),
+                      const SizedBox(height: 10),
+
                       _buildMenuButton(context, 'TOGGLE 3D MODELS', Icons.view_in_ar, () {
                         _canvasKey.currentState?.toggle3dModels();
                         _toggleMenu();
