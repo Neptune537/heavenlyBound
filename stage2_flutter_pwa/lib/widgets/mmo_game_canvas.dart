@@ -499,7 +499,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             _liveWeatherCode = code;
             _liveCloudCoverage = cloudFrac;
           });
-          debugPrint('[Live Weather API] Temp: ${temp}°C, Wind: $wind km/h, Code: $code, Cloud: ${(cloudFrac * 100).toInt()}%');
+          debugPrint('[Live Weather API] Temp: $temp°C, Wind: $wind km/h, Code: $code, Cloud: ${(cloudFrac * 100).toInt()}%');
         }
       }
     } catch (e) {
