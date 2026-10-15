@@ -16,11 +16,12 @@ dependencies:
   flutter_riverpod: ^3.4.3
   
   # Local Encrypted Storage & Cryptography
-  sqflite: ^2.3.3+1
-  sqflite_common_ffi: ^2.3.3
+  sqflite: ^2.4.4+2
+  sqflite_common_ffi: ^2.4.4
   flutter_secure_storage: 11.2.0
   crypto: ^3.0.3
   encrypt: ^5.0.3
+  cryptography: ^2.7.0
   
   # Real-Time Network & Synchronization
   web_socket_channel: ^3.0.1
@@ -29,7 +30,7 @@ dependencies:
   # Firebase Authentication & Multi-Tenant Security
   firebase_core: ^4.15.0
   firebase_auth: ^6.7.0
-  google_sign_in: ^6.2.2
+  google_sign_in: ^6.3.0
   
   # 3D Math, Vector Transformations & Matrix Pipeline
   vector_math: ^2.1.4
@@ -72,7 +73,7 @@ dependency_overrides:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
