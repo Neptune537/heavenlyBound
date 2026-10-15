@@ -106,6 +106,9 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   late ContinuousIdleEngine _idleEngine;
   final OrbitalSatelliteManager _orbitalSatellites = OrbitalSatelliteManager();
   final MapTileManager _tileManager = MapTileManager();
+  final KnightWorld _knightWorld = KnightWorld();
+  final NaturalEarthTerrainProbe _terrainProbe = NaturalEarthTerrainProbe();
+  Movement? _activeKnightMovement;
 
   // 3D Asset Models from assets folder
   Mesh3D? _mecha0BossMesh;
@@ -496,7 +499,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             _liveWeatherCode = code;
             _liveCloudCoverage = cloudFrac;
           });
-          debugPrint('[Live Weather API] Temp: ${temp}°C, Wind: ${wind}km/h, Code: $code, Cloud: ${(cloudFrac * 100).toInt()}%');
+          debugPrint('[Live Weather API] Temp: ${temp}°C, Wind: $wind km/h, Code: $code, Cloud: ${(cloudFrac * 100).toInt()}%');
         }
       }
     } catch (e) {
@@ -831,9 +834,21 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           _centerCameraOnPlayer(); // Keeps globe synchronized even during FPS
         }
       }
-    } else {
-      // Tactical RTS / Orbit movement:
-      // W: North (+Y), S: South (-Y), D: East (+X), A: West (-X)
+    } else if (currentSpectrum == ViewSpectrum.commandRts) {
+      // In Command RTS mode:
+      // If a knight movement transit is active, synchronize player coordinates deterministically from time
+      final activeMove = _activeKnightMovement;
+      if (activeMove != null) {
+        final now = DateTime.now().toUtc();
+        final currentPos = activeMove.positionAt(now);
+        _world.playerX = (currentPos.lon * math.pi / 180.0 - _baseLon) / coordScale;
+        _world.playerY = (currentPos.lat * math.pi / 180.0 - _baseLat) / coordScale;
+        if (activeMove.hasArrived(now)) {
+          _activeKnightMovement = null;
+        }
+      }
+
+      // WASD / Arrows pans the strategic tactical camera without teleporting the unit
       if (isDown(LogicalKeyboardKey.keyW) || isDown(LogicalKeyboardKey.arrowUp)) inputY += 1;
       if (isDown(LogicalKeyboardKey.keyS) || isDown(LogicalKeyboardKey.arrowDown)) inputY -= 1;
       if (isDown(LogicalKeyboardKey.keyA) || isDown(LogicalKeyboardKey.arrowLeft)) inputX -= 1;
@@ -841,9 +856,16 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
       if (inputX != 0 || inputY != 0) {
         final len = math.sqrt(inputX * inputX + inputY * inputY);
-        _world.movePlayer(inputX / len, inputY / len, speed * dt);
-        _centerCameraOnPlayer();
+        final panSpeed = speed * dt * 1.5;
+        _targetYaw += (inputX / len) * panSpeed * coordScale;
+        _targetPitch = (_targetPitch + (inputY / len) * panSpeed * coordScale).clamp(-math.pi * 0.485, math.pi * 0.485);
       }
+    } else {
+      // Globe Radar Mode: Arrow keys / WASD smoothly rotate the planetary globe
+      if (isDown(LogicalKeyboardKey.keyA) || isDown(LogicalKeyboardKey.arrowLeft)) _targetYaw -= dt * 0.8;
+      if (isDown(LogicalKeyboardKey.keyD) || isDown(LogicalKeyboardKey.arrowRight)) _targetYaw += dt * 0.8;
+      if (isDown(LogicalKeyboardKey.keyW) || isDown(LogicalKeyboardKey.arrowUp)) _targetPitch = (_targetPitch + dt * 0.8).clamp(-math.pi * 0.485, math.pi * 0.485);
+      if (isDown(LogicalKeyboardKey.keyS) || isDown(LogicalKeyboardKey.arrowDown)) _targetPitch = (_targetPitch - dt * 0.8).clamp(-math.pi * 0.485, math.pi * 0.485);
     }
 
     // 2. Earth Globe Rotation Interpolation
@@ -1250,11 +1272,56 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             }
           },
           onSecondaryTapDown: (details) {
-            // Right Click / Tap: Issue Move / Attack order to selected C&C army units
+            // Right Click / Tap: Issue Move / Attack order with real-time transit & terrain verification
             final clickTarget = _screenToWorld(details.localPosition, MediaQuery.of(context).size);
             if (clickTarget != null) {
+              final targetLonDeg = worldToLon(clickTarget.dx) * 180.0 / math.pi;
+              final targetLatDeg = worldToLat(clickTarget.dy) * 180.0 / math.pi;
+              final targetGeo = GeoPoint(targetLatDeg, targetLonDeg);
+
               setState(() {
-                _world.orderSelectedUnits(clickTarget.dx, clickTarget.dy);
+                if (_world.selectedUnitIds.isNotEmpty) {
+                  _world.orderSelectedUnits(clickTarget.dx, clickTarget.dy);
+                } else if (currentSpectrum == ViewSpectrum.commandRts) {
+                  // Direct command transit for Julian / Knight Commander
+                  final currentLonDeg = worldToLon(_world.playerX) * 180.0 / math.pi;
+                  final currentLatDeg = worldToLat(_world.playerY) * 180.0 / math.pi;
+                  final currentGeo = GeoPoint(currentLatDeg, currentLonDeg);
+
+                  final move = Movement(
+                    unitId: 'commander_jules',
+                    origin: currentGeo,
+                    destination: targetGeo,
+                    departUtc: DateTime.now().toUtc(),
+                    mode: TravelMode.walker,
+                  );
+
+                  if (move.isRouteValid(_terrainProbe)) {
+                    _activeKnightMovement = move;
+                    _knightWorld.movements['commander_jules'] = move;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: const Color(0xFF06152B),
+                        duration: const Duration(seconds: 2),
+                        content: Text(
+                          "★ MARCH ORDER CONFIRMED: ${move.distanceKm.toStringAsFixed(1)} km | ETA: ${move.duration.inMinutes} min [${move.mode.name.toUpperCase()}]",
+                          style: const TextStyle(color: AppConstants.cyanNeon, fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        backgroundColor: Color(0xFF2B0A06),
+                        duration: Duration(seconds: 3),
+                        content: Text(
+                          "⚠ TERRAIN BLOCKED: Land walkers cannot traverse open ocean! Deploy a boat or sky-barge.",
+                          style: TextStyle(color: AppConstants.magentaNeon, fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    );
+                  }
+                }
               });
             }
           },
@@ -1262,11 +1329,6 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             color: const Color(0xFF030712), // Deep cosmic void
             child: _showTacticalHud
                 ? CyanTacticalHud(
-                    activeNodeName: "CYAN SANCTUARY HQ",
-                    latencyMs: 18,
-                    batteryLevel: 0.98,
-                    isXrActive: true,
-                    isAutoActive: true,
                     child: _buildViewportStack(context, spectrum, boss),
                   )
                 : _buildViewportStack(context, spectrum, boss),
