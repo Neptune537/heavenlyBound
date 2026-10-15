@@ -16,6 +16,13 @@ class CyanNode {
   final int latencyMs;
   final bool isOnline;
   final bool isHomebase;
+  final bool isTitan;
+  final String? titanElement; // 'Terra', 'Tide', 'Flame', 'Gale'
+  final String? popCultureName; // 'Lithos', 'Hydros', 'Pyros', 'Stratos'
+  final String? mythologicalTitle; // 'Gaia', 'Oceanus & Tethys', etc.
+  final String? habitatName; // Habitat guarding home
+  final String? defenseProtocol; // Defensive doctrine & shielding
+  final int titanThreatLevel; // 1-10
 
   const CyanNode({
     required this.id,
@@ -25,6 +32,13 @@ class CyanNode {
     required this.latencyMs,
     this.isOnline = true,
     this.isHomebase = false,
+    this.isTitan = false,
+    this.titanElement,
+    this.popCultureName,
+    this.mythologicalTitle,
+    this.habitatName,
+    this.defenseProtocol,
+    this.titanThreatLevel = 0,
   });
 
   /// Fluonder Geodetic coordinates representation.
@@ -55,7 +69,7 @@ class CyanGlobeOverview extends StatefulWidget {
 
   const CyanGlobeOverview({
     super.key,
-    this.nodes = defaultNodes,
+    this.nodes = allNodesWithTitans,
     this.flights = const [],
     this.selectedNodeId,
     this.onNodeSelected,
@@ -95,6 +109,76 @@ class CyanGlobeOverview extends StatefulWidget {
         latitude: -23.5,
         longitude: -46.6,
         latencyMs: 65),
+  ];
+
+  /// Canonical Primordial Titan Encounter Bosses guarding their habitats on the Fluonder Globe
+  static const List<CyanNode> defaultTitanBosses = [
+    CyanNode(
+      id: 'titan-terra-gaia',
+      name: 'GAIA // LITHOS [EARTH TITAN]',
+      latitude: 38.0,
+      longitude: 22.5,
+      latencyMs: 9,
+      isOnline: true,
+      isTitan: true,
+      titanElement: 'Terra',
+      popCultureName: 'Lithos, the Rock Titan',
+      mythologicalTitle: 'Gaia (Gaea) — Primordial Earth Mother',
+      habitatName: 'Olympus Tectonic Crag & Crystalline Fault',
+      defenseProtocol: 'Seismic Mantle Shockwave // Subterranean Ore Shielding',
+      titanThreatLevel: 10,
+    ),
+    CyanNode(
+      id: 'titan-tide-oceanus',
+      name: 'OCEANUS & TETHYS // HYDROS [WATER TITAN]',
+      latitude: 11.35,
+      longitude: 142.2,
+      latencyMs: 14,
+      isOnline: true,
+      isTitan: true,
+      titanElement: 'Tide',
+      popCultureName: 'Hydros, the Water Titan',
+      mythologicalTitle: 'Oceanus & Tethys — Circumterrestrial World River & Freshwaters',
+      habitatName: 'Mariana Abyssal Trench & Pelagic Core',
+      defenseProtocol: 'Hydrostatic Cryo-Aegis // Triton Diplomatic Sanctuary',
+      titanThreatLevel: 10,
+    ),
+    CyanNode(
+      id: 'titan-flame-prometheus',
+      name: 'PROMETHEUS // PYROS [FIRE TITAN]',
+      latitude: 37.75,
+      longitude: 15.0,
+      latencyMs: 7,
+      isOnline: true,
+      isTitan: true,
+      titanElement: 'Flame',
+      popCultureName: 'Pyros, the Fire Titan',
+      mythologicalTitle: 'Prometheus & Hephaestus — Stealer of Celestial Flame & Volcanic Forge',
+      habitatName: 'Mount Etna Caldera Forge & Sub-crustal Smelters',
+      defenseProtocol: 'Thermal Overdrive Eruption // Plasma Lance Field Denial',
+      titanThreatLevel: 10,
+    ),
+    CyanNode(
+      id: 'titan-gale-astraeus',
+      name: 'ASTRAEUS & AEOLUS // STRATOS [WIND TITAN]',
+      latitude: 38.5,
+      longitude: 14.9,
+      latencyMs: 5,
+      isOnline: true,
+      isTitan: true,
+      titanElement: 'Gale',
+      popCultureName: 'Stratos, the Wind Titan',
+      mythologicalTitle: 'Astraeus & Aeolus with The Anemoi (Boreas, Zephyrus, Notus, Eurus)',
+      habitatName: 'Aeolian Stratospheric Apex & Jetstream Vault',
+      defenseProtocol: 'Hypersonic Vortex Wall // Atmospheric Ionospheric Railgun',
+      titanThreatLevel: 10,
+    ),
+  ];
+
+  /// Combined network nodes and registered Titan Boss encounter beacons
+  static const List<CyanNode> allNodesWithTitans = [
+    ...defaultNodes,
+    ...defaultTitanBosses,
   ];
 
   @override
@@ -469,12 +553,38 @@ class _CyanGlobeOverviewState extends State<CyanGlobeOverview>
     if (z < -0.2) return [];
 
     final isSelected = widget.selectedNodeId == node.id;
-    final scale = (z + 1.2) / 2.2;
+    final scale = node.isTitan ? ((z + 1.2) / 2.2) * 1.85 : (z + 1.2) / 2.2;
     final alpha = (z + 0.2).clamp(0.0, 1.0);
 
-    final radius = (sphereSize / 2) * 0.75;
+    final radius = (sphereSize / 2) * (node.isTitan ? 0.77 : 0.75);
     final posX = (sphereSize / 2) + (x * radius);
     final posY = (sphereSize / 2) + (y * radius);
+
+    Color titanColor = Colors.deepPurple;
+    IconData titanIcon = Icons.warning_amber_rounded;
+    if (node.isTitan) {
+      if (node.titanElement == 'Flame') {
+        titanColor = Colors.deepOrangeAccent;
+        titanIcon = Icons.local_fire_department;
+      } else if (node.titanElement == 'Tide') {
+        titanColor = Colors.lightBlueAccent;
+        titanIcon = Icons.water_drop;
+      } else if (node.titanElement == 'Terra') {
+        titanColor = Colors.amberAccent;
+        titanIcon = Icons.landscape;
+      } else if (node.titanElement == 'Gale') {
+        titanColor = Colors.yellowAccent;
+        titanIcon = Icons.air;
+      }
+    }
+
+    final tooltipMsg = node.isTitan
+        ? '⚠ PRIMORDIAL TITAN BOSS [THREAT ${node.titanThreatLevel}/10] ⚠\n'
+          '${node.mythologicalTitle ?? node.name}\n'
+          'Archetype: ${node.popCultureName ?? "Colossus"}\n'
+          'Guarding Habitat: ${node.habitatName ?? "Ancestral Lair"}\n'
+          'Protocol: ${node.defenseProtocol ?? "Total Incursion Denial"}'
+        : '${node.isHomebase ? "★ HOMEBASE ★ " : ""}${node.name} (${node.latencyMs}ms)';
 
     return [
       Positioned(
@@ -490,46 +600,57 @@ class _CyanGlobeOverviewState extends State<CyanGlobeOverview>
                 widget.onNodeSelected?.call(node);
               },
               child: Tooltip(
-                message:
-                    '${node.isHomebase ? "★ HOMEBASE ★ " : ""}${node.name} (${node.latencyMs}ms)',
+                message: tooltipMsg,
                 child: Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: EdgeInsets.all(node.isTitan ? 5 : 4),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: node.isHomebase
-                        ? Colors.amberAccent
-                        : isSelected
-                            ? Colors.cyanAccent
-                            : Colors.blue.shade800,
+                    color: node.isTitan
+                        ? titanColor.withValues(alpha: 0.9)
+                        : (node.isHomebase
+                            ? Colors.amberAccent
+                            : isSelected
+                                ? Colors.cyanAccent
+                                : Colors.blue.shade800),
                     border: Border.all(
-                      color: Colors.white,
-                      width: isSelected || node.isHomebase ? 2.0 : 1.0,
+                      color: node.isTitan
+                          ? Colors.redAccent
+                          : Colors.white,
+                      width: isSelected || node.isHomebase || node.isTitan ? 2.0 : 1.0,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: (node.isHomebase
-                                ? Colors.amber
-                                : isSelected
-                                    ? Colors.cyanAccent
-                                    : Colors.cyan)
-                            .withValues(alpha: 0.6),
-                        blurRadius: 8 + 4 * pulse,
-                        spreadRadius: 2,
+                        color: (node.isTitan
+                                ? titanColor
+                                : (node.isHomebase
+                                    ? Colors.amber
+                                    : isSelected
+                                        ? Colors.cyanAccent
+                                        : Colors.cyan))
+                            .withValues(alpha: node.isTitan ? 0.85 : 0.6),
+                        blurRadius: (node.isTitan ? 12 : 8) + (node.isTitan ? 6 : 4) * pulse,
+                        spreadRadius: node.isTitan ? 3 : 2,
                       ),
                     ],
                   ),
                   child: Icon(
-                    node.isHomebase ? Icons.star : Icons.circle,
-                    size: node.isHomebase
-                        ? 14
-                        : isSelected
-                            ? 12
-                            : 8,
-                    color: node.isHomebase
-                        ? Colors.black87
-                        : node.isOnline
-                            ? Colors.white
-                            : Colors.redAccent,
+                    node.isTitan
+                        ? titanIcon
+                        : (node.isHomebase ? Icons.star : Icons.circle),
+                    size: node.isTitan
+                        ? 16
+                        : (node.isHomebase
+                            ? 14
+                            : isSelected
+                                ? 12
+                                : 8),
+                    color: node.isTitan
+                        ? Colors.white
+                        : (node.isHomebase
+                            ? Colors.black87
+                            : node.isOnline
+                                ? Colors.white
+                                : Colors.redAccent),
                   ),
                 ),
               ),

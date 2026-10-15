@@ -47,7 +47,7 @@ class CyanTacticalHud extends ConsumerWidget {
 
     return Stack(
       children: [
-        if (child != null) Positioned.fill(child: child!),
+        if (child case final c?) Positioned.fill(child: c),
 
         // Visor border frame (corner brackets)
         Positioned.fill(

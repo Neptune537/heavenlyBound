@@ -71,9 +71,10 @@ class NarrativeProvider extends ChangeNotifier {
       }
 
       if (_chapters.isNotEmpty) {
-        _selectedChapter = _chapters.first;
-        if (_selectedChapter!.dialogueTree.isNotEmpty) {
-          _activeDialogueNode = _selectedChapter!.dialogueTree.first;
+        final firstChapter = _chapters.first;
+        _selectedChapter = firstChapter;
+        if (firstChapter.dialogueTree.isNotEmpty) {
+          _activeDialogueNode = firstChapter.dialogueTree.first;
         }
       }
     } catch (e) {
@@ -95,9 +96,10 @@ class NarrativeProvider extends ChangeNotifier {
   }
 
   void chooseDialogueOption(DialogueChoice choice) {
-    if (_selectedChapter == null) return;
+    final chapter = _selectedChapter;
+    if (chapter == null) return;
     try {
-      final nextNode = _selectedChapter!.dialogueTree.firstWhere(
+      final nextNode = chapter.dialogueTree.firstWhere(
         (node) => node.nodeId == choice.nextNodeId,
       );
       _activeDialogueNode = nextNode;

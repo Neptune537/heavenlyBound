@@ -9,6 +9,8 @@ pub mod destruction;
 pub mod sync;
 pub mod vehicle;
 pub mod world;
+pub mod fps_controller;
+pub mod mesh_collider;
 
 pub use aerohydro::{FluidMedium, Hydrodynamics};
 pub use biomechanics::{BalanceState, BiomechanicalController, MuscleJointActuator};
@@ -19,6 +21,8 @@ pub use sync::{
 };
 pub use vehicle::{PacejkaCoefficients, VehicleDynamics, WheelSuspension};
 pub use world::{PhysicsWorld, StepStats};
+pub use fps_controller::{FpsControllerConfig, FpsInput, FpsMovementState, FpsPlayerController, HitscanResult};
+pub use mesh_collider::MeshColliderGenerator;
 
 // Re-export nalgebra via Rapier
 pub use rapier3d::na as nalgebra;

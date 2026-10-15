@@ -63,7 +63,7 @@ class _CrtPhosphorScanlinesState extends State<CrtPhosphorScanlines>
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        if (widget.child != null) Positioned.fill(child: widget.child!),
+        if (widget.child case final c?) Positioned.fill(child: c),
         Positioned.fill(
           child: IgnorePointer(
             child: AnimatedBuilder(

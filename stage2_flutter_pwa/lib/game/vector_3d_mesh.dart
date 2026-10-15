@@ -91,7 +91,8 @@ class Mesh3D {
 
   double? _maxDim;
   double get maxDimension {
-    if (_maxDim != null) return _maxDim!;
+    final cached = _maxDim;
+    if (cached != null) return cached;
     if (polygons.isEmpty) return 1.0;
     double maxDistSq = 0.0;
     for (final p in polygons) {
@@ -100,9 +101,10 @@ class Mesh3D {
         if (dSq > maxDistSq) maxDistSq = dSq;
       }
     }
-    _maxDim = math.sqrt(maxDistSq) * 2.0;
-    if (_maxDim! <= 0.001) _maxDim = 1.0;
-    return _maxDim!;
+    double dim = math.sqrt(maxDistSq) * 2.0;
+    if (dim <= 0.001) dim = 1.0;
+    _maxDim = dim;
+    return dim;
   }
 }
 
@@ -1266,8 +1268,9 @@ class Rasterizer3D {
         final finalFactor = (ambient + diffuse).clamp(0.0, 1.0);
 
         Color shadedColor;
-        if (poly.emissiveColor != null) {
-          shadedColor = poly.emissiveColor!;
+        final emissive = poly.emissiveColor;
+        if (emissive != null) {
+          shadedColor = emissive;
         } else {
           final r = ((poly.baseColor.r * finalFactor + spec) * 255).clamp(0, 255).toInt();
           final g = ((poly.baseColor.g * finalFactor + spec) * 255).clamp(0, 255).toInt();

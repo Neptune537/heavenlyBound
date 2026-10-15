@@ -31,7 +31,8 @@ class CyanControllerState {
 class CyanNativeBindings {
   static CyanNativeBindings? _instance;
 
-  factory CyanNativeBindings({dynamic dylib, bool mockFallback = true}) {
+  factory CyanNativeBindings(
+      {dynamic dylib, bool mockFallback = true, bool? fallbackOnly}) {
     _instance ??= CyanNativeBindings._internal();
     return _instance!;
   }

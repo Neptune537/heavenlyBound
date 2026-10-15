@@ -13,6 +13,9 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.4.3
   ffi: ^2.2.0
+  cryptography: ^2.7.0
+  http: ^1.2.2
+  web_socket_channel: ^3.0.3
 
   # fluorescent dependencies
   fluorescent_core:
@@ -53,10 +56,19 @@ dependencies:
 
 dependency_overrides:
   fluorescent_core:
-    git:
-      url: https://github.com/tritonSama/Fluorescent.git
-      path: fluorescent/packages/fluorescent_core
-      ref: main
+    path: ../fluorescent/packages/fluorescent_core
+  fluorescent_ecs:
+    path: ../fluorescent/packages/fluorescent_ecs
+  fluorescent_flame:
+    path: ../fluorescent/packages/fluorescent_flame
+  fluorescent_vulkan:
+    path: ../fluorescent/packages/fluorescent_vulkan
+  fluorescent_webgpu:
+    path: ../fluorescent/packages/fluorescent_webgpu
+  fluorescent_fluorite:
+    path: ../fluorescent/packages/fluorescent_fluorite
+  fluorescent_metal:
+    path: ../fluorescent/packages/fluorescent_metal
 
 dev_dependencies:
   flutter_test:

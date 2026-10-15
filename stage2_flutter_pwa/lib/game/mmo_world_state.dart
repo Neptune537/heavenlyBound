@@ -29,6 +29,10 @@ class WorldEntity {
   int damage;
   double speed;
   String? currentTargetId;
+  final String? elementalHouse;
+  final String? titanTitle;
+  final String? habitat;
+  final String? specialAttackName;
 
   WorldEntity({
     required this.id,
@@ -49,6 +53,10 @@ class WorldEntity {
     this.damage = 25,
     this.speed = 45.0,
     this.currentTargetId,
+    this.elementalHouse,
+    this.titanTitle,
+    this.habitat,
+    this.specialAttackName,
   })  : targetX = targetX ?? x,
         targetY = targetY ?? y;
 
@@ -129,8 +137,19 @@ class MmoWorldState {
   double playerY = 0;
   double playerFacing = 0; // Radians
 
-  // 12-Foot Boss Robot Colossus reference
+  // 12-Foot Boss Robot Colossus reference & Primordial Elemental Titans
   WorldEntity? bossRobot;
+  WorldEntity? bossGaia;
+  WorldEntity? bossOceanus;
+  WorldEntity? bossPrometheus;
+  WorldEntity? bossAstraeus;
+
+  List<WorldEntity> get elementalTitans => [
+        if (bossGaia != null) bossGaia!,
+        if (bossOceanus != null) bossOceanus!,
+        if (bossPrometheus != null) bossPrometheus!,
+        if (bossAstraeus != null) bossAstraeus!,
+      ];
 
   // Selected C&C Army Units
   final Set<String> selectedUnitIds = {};
@@ -143,22 +162,95 @@ class MmoWorldState {
   }
 
   void _initWorldEntities() {
-    // 1. The 12-Foot Giant Robot Colossus (Titan War Machine)
-    bossRobot = WorldEntity(
-      id: "BOSS-MECHA-0",
-      name: "TITAN MECHA-0 // 12-FOOT WAR MACHINE",
+    // 1. The Four Primordial Elemental Titans guarding their ancestral habitats
+    // A. Earth Titan: Gaia / Lithos (House of Terra)
+    final earthTitan = WorldEntity(
+      id: "BOSS-TITAN-GAIA",
+      name: "GAIA // LITHOS [EARTH TITAN]",
       entityType: EntityType.robotBoss,
       role: "ROBOT_BOSS",
-      x: 140,
-      y: -120,
-      hp: 12500,
-      maxHp: 12500,
-      damage: 85,
-      attackRange: 180,
+      elementalHouse: "House of Terra",
+      titanTitle: "Gaia (Gaea) — Primordial Earth Mother",
+      habitat: "Olympus Tectonic Crag & Crystalline Fault",
+      specialAttackName: "Seismic Mantle Rupture",
+      x: 180,
+      y: 160,
+      hp: 18000,
+      maxHp: 18000,
+      damage: 95,
+      attackRange: 190,
+      speed: 28,
+      isHostile: true,
+    );
+    bossGaia = earthTitan;
+    entities.add(earthTitan);
+
+    // B. Water Titan: Oceanus & Tethys / Hydros (House of Tide)
+    final waterTitan = WorldEntity(
+      id: "BOSS-TITAN-OCEANUS",
+      name: "OCEANUS & TETHYS // HYDROS [WATER TITAN]",
+      entityType: EntityType.robotBoss,
+      role: "ROBOT_BOSS",
+      elementalHouse: "House of Tide",
+      titanTitle: "Oceanus & Tethys — Circumterrestrial World River & Freshwaters",
+      habitat: "Mariana Abyssal Trench & Pelagic Core",
+      specialAttackName: "Hydrostatic Cryo-Aegis Surge",
+      x: -220,
+      y: 140,
+      hp: 15500,
+      maxHp: 15500,
+      damage: 80,
+      attackRange: 210,
       speed: 32,
       isHostile: true,
     );
-    entities.add(bossRobot!);
+    bossOceanus = waterTitan;
+    entities.add(waterTitan);
+
+    // C. Fire Titan: Prometheus & Hephaestus / Pyros (House of Flame)
+    final fireTitan = WorldEntity(
+      id: "BOSS-TITAN-PROMETHEUS",
+      name: "PROMETHEUS // PYROS [FIRE TITAN]",
+      entityType: EntityType.robotBoss,
+      role: "ROBOT_BOSS",
+      elementalHouse: "House of Flame",
+      titanTitle: "Prometheus & Hephaestus — Stealer of Celestial Flame & Forge",
+      habitat: "Mount Etna Caldera Forge & Sub-crustal Smelters",
+      specialAttackName: "Promethean Solar Lance Blast",
+      x: 140,
+      y: -120,
+      hp: 14000,
+      maxHp: 14000,
+      damage: 115,
+      attackRange: 220,
+      speed: 36,
+      isHostile: true,
+    );
+    bossPrometheus = fireTitan;
+    bossRobot = fireTitan; // Active primary world boss target
+    entities.add(fireTitan);
+
+    // D. Wind Titan: Astraeus & Aeolus / Stratos (House of Gale)
+    final windTitan = WorldEntity(
+      id: "BOSS-TITAN-ASTRAEUS",
+      name: "ASTRAEUS & AEOLUS // STRATOS [WIND TITAN]",
+      entityType: EntityType.robotBoss,
+      role: "ROBOT_BOSS",
+      elementalHouse: "House of Gale",
+      titanTitle: "Astraeus & Aeolus with The Anemoi (Boreas, Zephyrus, Notus, Eurus)",
+      habitat: "Aeolian Stratospheric Apex & Jetstream Vault",
+      specialAttackName: "Anemoi Hypersonic Vortex",
+      x: -170,
+      y: -180,
+      hp: 12500,
+      maxHp: 12500,
+      damage: 105,
+      attackRange: 240,
+      speed: 46,
+      isHostile: true,
+    );
+    bossAstraeus = windTitan;
+    entities.add(windTitan);
 
     // 2. Cyber Companions (Fighting alongside Jules)
     entities.add(

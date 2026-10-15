@@ -41,6 +41,7 @@ pub struct ParticleEmitter {
 }
 
 pub struct GpuParticleSystem {
+    #[allow(dead_code)]
     device: Arc<wgpu::Device>,
     queue: Arc<wgpu::Queue>,
     config: ParticleConfig,

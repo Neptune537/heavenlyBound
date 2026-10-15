@@ -107,8 +107,8 @@ class _FluoderpodViewState extends ConsumerState<FluoderpodView>
           },
           onTapUp: (details) async {
             final id = await bridge.raycast(details.localPosition.dx, details.localPosition.dy);
-            if (id != null && widget.onEntityTapped != null) {
-              widget.onEntityTapped!(id);
+            if (id != null) {
+              widget.onEntityTapped?.call(id);
             }
           },
           child: Stack(
@@ -169,7 +169,7 @@ class _FluoderpodViewState extends ConsumerState<FluoderpodView>
               ),
 
               // Optional child UI overlay
-              if (widget.overlay != null) widget.overlay!,
+              if (widget.overlay case final overlay?) overlay,
             ],
           ),
         );

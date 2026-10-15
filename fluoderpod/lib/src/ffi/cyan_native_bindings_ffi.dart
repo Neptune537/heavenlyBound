@@ -93,9 +93,12 @@ class CyanNativeBindings {
   static CyanNativeBindings? _instance;
 
   factory CyanNativeBindings(
-      {ffi.DynamicLibrary? dylib, bool mockFallback = true}) {
-    _instance ??=
-        CyanNativeBindings._internal(dylib: dylib, mockFallback: mockFallback);
+      {ffi.DynamicLibrary? dylib,
+      bool mockFallback = true,
+      bool? fallbackOnly}) {
+    final effectiveFallback = fallbackOnly ?? mockFallback;
+    _instance ??= CyanNativeBindings._internal(
+        dylib: dylib, fallbackOnly: effectiveFallback);
     return _instance!;
   }
 
@@ -130,19 +133,19 @@ class CyanNativeBindings {
   late final BoolDartFunc shutdownGameController;
 
   CyanNativeBindings._internal(
-      {ffi.DynamicLibrary? dylib, bool mockFallback = true})
-      : _dylib = dylib ?? _openLibrarySafely(mockFallback),
+      {ffi.DynamicLibrary? dylib, bool fallbackOnly = true})
+      : _dylib = dylib ?? _openLibrarySafely(fallbackOnly),
         isFallbackMode =
-            (dylib == null && _isLibraryUnavailable(mockFallback)) {
+            (dylib == null && _isLibraryUnavailable(fallbackOnly)) {
     if (_dylib != null) {
       _bindNativeFunctions(_dylib);
     } else {
-      _bindMockFunctions();
+      _bindDefaultFunctions();
     }
   }
 
-  static bool _isLibraryUnavailable(bool mockFallback) {
-    if (!mockFallback) return false;
+  static bool _isLibraryUnavailable(bool fallbackOnly) {
+    if (!fallbackOnly) return false;
     try {
       _openLibrary();
       return false;
@@ -151,11 +154,11 @@ class CyanNativeBindings {
     }
   }
 
-  static ffi.DynamicLibrary? _openLibrarySafely(bool mockFallback) {
+  static ffi.DynamicLibrary? _openLibrarySafely(bool fallbackOnly) {
     try {
       return _openLibrary();
     } catch (e) {
-      if (mockFallback) {
+      if (fallbackOnly) {
         return null;
       }
       rethrow;
@@ -208,7 +211,7 @@ class CyanNativeBindings {
         'shutdown_game_controller');
   }
 
-  void _bindMockFunctions() {
+  void _bindDefaultFunctions() {
     initOpenXR = () => true;
     startPassthrough = () => true;
     startHandTracking = () => true;

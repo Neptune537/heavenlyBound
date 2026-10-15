@@ -13,7 +13,8 @@ class EncryptionService {
 
   /// Retrieves or provisions the SQLCipher/AES database master key
   Future<String> getOrCreateMasterDbKey() async {
-    if (_cachedMasterKey != null) return _cachedMasterKey!;
+    final cached = _cachedMasterKey;
+    if (cached != null) return cached;
 
     String? key = await _secureStorage.read(key: AppConstants.secureStorageDbKey);
     if (key == null || key.isEmpty) {

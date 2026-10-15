@@ -38,8 +38,12 @@ class WebSocketClient {
         _localDb = localDb,
         _wsUrl = wsUrl ?? AppConstants.defaultWsEndpoint;
 
+  int _reconnectAttempts = 0;
+  bool _isConnecting = false;
+
   void connect() async {
-    if (_isDisposed) return;
+    if (_isDisposed || _isConnecting) return;
+    _isConnecting = true;
 
     _updateStatus(WsConnectionStatus.connecting);
     _heartbeatTimer?.cancel();
@@ -47,7 +51,16 @@ class WebSocketClient {
 
     try {
       final token = await _authService.getBearerToken();
-      final uri = Uri.parse(_wsUrl).replace(queryParameters: {
+      var targetUri = Uri.parse(_wsUrl);
+      if (kIsWeb) {
+        // Over HTTPS on web, insecure ws:// connections are blocked as Mixed Content.
+        // Auto-upgrade ws:// to wss:// when running over HTTPS or targeting port 443.
+        if (targetUri.scheme == 'ws' && (Uri.base.scheme == 'https' || targetUri.port == 443)) {
+          targetUri = targetUri.replace(scheme: 'wss');
+        }
+      }
+
+      final uri = targetUri.replace(queryParameters: {
         if (token != null) 'token': token,
         'client': 'flutter-pwa-v2',
       });
@@ -55,16 +68,19 @@ class WebSocketClient {
       // Internal infrastructure domain (.internal) is unroutable on public web clients.
       // Gracefully switch to offline fallback without logging repeated browser socket errors.
       if (uri.host.endsWith('.internal')) {
+        _isConnecting = false;
         _updateStatus(WsConnectionStatus.offlineFallback);
         debugPrint('[WebSocket] Local offline mesh active (internal domain: ${uri.host}).');
         return;
       }
 
-      _channel = WebSocketChannel.connect(uri);
+      final channel = WebSocketChannel.connect(uri);
+      _channel = channel;
 
       // Handle ready future to prevent unhandled promise rejections on web
-      _channel!.ready.then((_) {
+      channel.ready.then((_) {
         _reconnectAttempts = 0;
+        _isConnecting = false;
         _updateStatus(WsConnectionStatus.connected);
         _startHeartbeat();
         _flushOfflineMutationQueue();
@@ -74,7 +90,7 @@ class WebSocketClient {
       });
 
       // Listen for incoming server frames
-      _channel!.stream.listen(
+      channel.stream.listen(
         (dynamic message) {
           _handleIncomingMessage(message);
         },
@@ -120,9 +136,10 @@ class WebSocketClient {
 
   /// Sends a tactical action to the server or falls back to local encrypted SQLite
   Future<void> dispatchAction(SeraphimPayload payload) async {
-    if (_currentStatus == WsConnectionStatus.connected && _channel != null) {
+    final channel = _channel;
+    if (_currentStatus == WsConnectionStatus.connected && channel != null) {
       try {
-        _channel!.sink.add(payload.toRawJson());
+        channel.sink.add(payload.toRawJson());
         return;
       } catch (e) {
         debugPrint('[WebSocket] Sink add failed, switching to local cache: $e');
@@ -142,18 +159,20 @@ class WebSocketClient {
     } catch (_) {}
   }
 
-  int _reconnectAttempts = 0;
-
   void _handleDisconnect() {
+    _isConnecting = false;
     _heartbeatTimer?.cancel();
     _updateStatus(WsConnectionStatus.offlineFallback);
 
     if (!_isDisposed) {
+      // Avoid queueing multiple simultaneous reconnect timers
+      if (_reconnectTimer?.isActive ?? false) return;
+
       _reconnectAttempts++;
-      // Back off exponentially up to 60s to prevent spamming
-      final backoff = _reconnectAttempts > 1
+      // Back off progressively (3s, 15s, 60s) to prevent spamming
+      final backoff = _reconnectAttempts > 3
           ? const Duration(seconds: 60)
-          : AppConstants.wsReconnectBackoff;
+          : (_reconnectAttempts > 1 ? const Duration(seconds: 15) : AppConstants.wsReconnectBackoff);
 
       _reconnectTimer?.cancel();
       _reconnectTimer = Timer(backoff, () {
@@ -191,6 +210,7 @@ class WebSocketClient {
     _heartbeatTimer?.cancel();
     _reconnectTimer?.cancel();
     _channel?.sink.close();
+    _channel = null;
     _updateStatus(WsConnectionStatus.disconnected);
   }
 }

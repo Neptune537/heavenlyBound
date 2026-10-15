@@ -96,7 +96,8 @@ class GlbMeshParser {
       }
     }
 
-    if (jsonStr == null || binData == null) return null;
+    final bin = binData;
+    if (jsonStr == null || bin == null) return null;
 
     final Map<String, dynamic> gltf = json.decode(jsonStr) as Map<String, dynamic>;
     final List<dynamic>? meshes = gltf['meshes'] as List<dynamic>?;
@@ -106,7 +107,7 @@ class GlbMeshParser {
 
     if (meshes == null || accessors == null || bufferViews == null) return null;
 
-    final ByteData binBd = ByteData.sublistView(binData);
+    final ByteData binBd = ByteData.sublistView(bin);
     final polygons = <Polygon3D>[];
 
     // Helper to read accessor data
@@ -130,7 +131,7 @@ class GlbMeshParser {
 
       for (int i = 0; i < totalFloats; i++) {
         final pos = start + i * 4;
-        if (pos + 4 <= binData!.lengthInBytes) {
+        if (pos + 4 <= bin.lengthInBytes) {
           list.add(binBd.getFloat32(pos, Endian.little));
         } else {
           list.add(0.0);
@@ -154,18 +155,18 @@ class GlbMeshParser {
       for (int i = 0; i < count; i++) {
         if (compType == 5123) {
           final pos = start + i * 2;
-          if (pos + 2 <= binData!.lengthInBytes) {
+          if (pos + 2 <= bin.lengthInBytes) {
             list.add(binBd.getUint16(pos, Endian.little));
           }
         } else if (compType == 5125) {
           final pos = start + i * 4;
-          if (pos + 4 <= binData!.lengthInBytes) {
+          if (pos + 4 <= bin.lengthInBytes) {
             list.add(binBd.getUint32(pos, Endian.little));
           }
         } else if (compType == 5121) {
           final pos = start + i;
-          if (pos < binData!.lengthInBytes) {
-            list.add(binData[pos]);
+          if (pos < bin.lengthInBytes) {
+            list.add(bin[pos]);
           }
         }
       }

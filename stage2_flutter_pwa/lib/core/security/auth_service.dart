@@ -28,7 +28,7 @@ class AuthService {
       _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance;
       _initAuthListener();
     } catch (e) {
-      // Firebase not initialized in local/offline environment - fallback to mock auth
+      // Firebase not initialized or network unavailable
     }
   }
 
@@ -51,9 +51,10 @@ class AuthService {
 
   /// Email and Password Sign In
   Future<UserCredential?> signInWithEmailPassword(String email, String password) async {
-    if (_firebaseAuth == null) return null;
+    final auth = _firebaseAuth;
+    if (auth == null) return null;
     try {
-      final UserCredential userCredential = await _firebaseAuth!.signInWithEmailAndPassword(
+      final UserCredential userCredential = await auth.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -67,9 +68,10 @@ class AuthService {
 
   /// Email and Password Registration
   Future<UserCredential?> registerWithEmailPassword(String email, String password) async {
-    if (_firebaseAuth == null) return null;
+    final auth = _firebaseAuth;
+    if (auth == null) return null;
     try {
-      final UserCredential userCredential = await _firebaseAuth!.createUserWithEmailAndPassword(
+      final UserCredential userCredential = await auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -96,8 +98,9 @@ class AuthService {
         idToken: googleAuth.idToken,
       );
 
-      if (_firebaseAuth == null) return null;
-      final UserCredential userCredential = await _firebaseAuth!.signInWithCredential(credential);
+      final auth = _firebaseAuth;
+      if (auth == null) return null;
+      final UserCredential userCredential = await auth.signInWithCredential(credential);
       final token = await userCredential.user?.getIdToken(true);
       _cachedJwt = token;
       return userCredential;
@@ -109,8 +112,9 @@ class AuthService {
 
   /// Refreshes and returns the short-lived JWT token for API headers
   Future<String?> getBearerToken({bool forceRefresh = false}) async {
-    if (_currentUser != null) {
-      _cachedJwt = await _currentUser!.getIdToken(forceRefresh);
+    final user = _currentUser;
+    if (user != null) {
+      _cachedJwt = await user.getIdToken(forceRefresh);
       return _cachedJwt;
     }
     // Fallback: Check secure storage
@@ -120,7 +124,8 @@ class AuthService {
 
   /// Retrieves operative UUID for multi-tenant isolation
   Future<String> getOperativeUuid() async {
-    if (_currentUser != null) return _currentUser!.uid;
+    final user = _currentUser;
+    if (user != null) return user.uid;
     final storedUuid = await _secureStorage.read(key: AppConstants.secureStorageUuidKey);
     return storedUuid ?? "OPERATIVE_ANON_LOCAL";
   }

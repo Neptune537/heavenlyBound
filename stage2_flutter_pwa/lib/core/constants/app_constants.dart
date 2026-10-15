@@ -8,7 +8,7 @@ class AppConstants {
 
   // Networking Endpoints
   static const String defaultHttpBaseUrl = "https://api.seraphim.heavenlybound.internal";
-  static const String defaultWsEndpoint = "ws://relay.fluoridian.nexus:443/gossip";
+  static const String defaultWsEndpoint = "wss://relay.fluoridian.nexus:443/gossip";
   
   // Storage Keys
   static const String secureStorageJwtKey = "seraphim_operative_jwt";

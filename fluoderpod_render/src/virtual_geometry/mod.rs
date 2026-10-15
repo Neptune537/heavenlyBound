@@ -1,6 +1,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+pub mod mesh_loader;
+pub mod w3d_parser;
+
+pub use mesh_loader::GltfMeshLoader;
+pub use w3d_parser::{W3dMeshParser, W3dParsedMesh};
+
 /// Virtual Geometry (Nanite-style) cluster evaluation.
 
 #[repr(C)]

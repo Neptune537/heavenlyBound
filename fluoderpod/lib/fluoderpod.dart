@@ -15,6 +15,11 @@ export 'src/metal_stub.dart'
 
 // State management & Riverpod providers
 export 'src/state/cyan_state.dart';
+export 'src/network/cyan_identity.dart';
+export 'src/network/cyan_transport.dart';
+export 'src/network/cyan_node_client.dart';
+export 'src/network/cyan_p2p_link.dart';
+export 'src/world/knight_world.dart';
 
 // Export XR and Auto APIs
 export 'src/xr/xr_manager.dart';

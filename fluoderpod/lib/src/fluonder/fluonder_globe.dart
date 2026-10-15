@@ -118,7 +118,7 @@ class _FluonderGlobeState extends State<FluonderGlobe>
                   vectorRenderer: _vectorRenderer,
                 ),
               ),
-              if (widget.overlayChild != null) widget.overlayChild!,
+              if (widget.overlayChild case final overlay?) overlay,
             ],
           );
         },

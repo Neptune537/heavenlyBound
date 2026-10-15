@@ -50,9 +50,16 @@
 * **Wings & Celestial Ascension**:
   - Evolving wing tiers: *Dormant Feathers* $\rightarrow$ *Radiant Crystalline* $\rightarrow$ *6-Wing Archon Seraph*.
   - Trigger **Celestial Ascension Overdrive** (Press `[R]`) for 2.2x flight velocity and devastating particle attacks.
+* **The Primordial Elemental Titans**:
+  - Detailed in [`docs/lore/ELEMENTAL_TITANS_LORE.md`](file:///c:/Users/blue-/projects/heavenlyBound/docs/lore/ELEMENTAL_TITANS_LORE.md).
+  - Four planetary encounter bosses stationed at their ancestral habitats on the Fluonder globe:
+    1. 🛡️ **Gaia / Lithos (Earth Titan)** — *Olympus Tectonic Crag & Crystalline Fault* (`38.0° N, 22.5° E`).
+    2. 🌊 **Oceanus & Tethys / Hydros (Water Titan)** — *Mariana Abyssal Trench & Pelagic Core* (`11.35° N, 142.2° E`).
+    3. 🔥 **Prometheus & Hephaestus / Pyros (Fire Titan)** — *Mount Etna Caldera Forge* (`37.75° N, 15.0° E`).
+    4. 💨 **Astraeus & Aeolus / Stratos (Wind Titan)** — *Aeolian Stratospheric Apex* (`38.5° N, 14.9° E`).
 * **Stage 1 Tabletop Core**:
   - **D20 Innie Ascent Dice Roller** (Press `[T]`): Roll $d20$ for skill checks with Critical Triumphs, House Advantages, and Glitch Fumbles.
-  - **Tactical Combat Hand Cards**: Play *Archon Radiant Aegis*, *Plasma Lance Strike*, *Tempest Overclock*, or *Zero-Point Singularity Rift*.
+  - **Tactical Combat Hand Cards**: Play *Archon Radiant Aegis*, *Plasma Lance Strike*, *Tempest Overclock*, or *Zero-Point Singularity Rift*, plus Titan boss invocation cards (*Gaia Tectonic Ward*, *Hydros Abyssal Maelstrom*, *Promethean Overclock*, *Stratos Railgun Vortex*).
 
 ---
 

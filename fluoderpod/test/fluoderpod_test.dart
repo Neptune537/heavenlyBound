@@ -48,9 +48,10 @@ void main() {
       addTearDown(container.dispose);
 
       final initialState = container.read(cyanNetworkProvider);
-      expect(initialState.isConnected, isTrue);
-      expect(initialState.selectedNodeId, equals('node-eu-central'));
-      expect(initialState.averageLatencyMs, equals(24));
+      expect(initialState.isConnected, isFalse);
+      expect(initialState.selectedNodeId, isEmpty);
+      expect(initialState.averageLatencyMs, equals(0));
+      expect(initialState.activeNodes, isEmpty);
       expect(initialState.isSyncing, isFalse);
 
       final notifier = container.read(cyanNetworkProvider.notifier);
@@ -547,17 +548,34 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      expect(container.read(cyanConnectionStatusProvider), isTrue);
-      expect(container.read(cyanSelectedNodeProvider), equals('node-eu-central'));
-      expect(container.read(cyanLatencyProvider), equals(24));
+      expect(container.read(cyanConnectionStatusProvider), isFalse);
+      expect(container.read(cyanSelectedNodeProvider), isEmpty);
+      expect(container.read(cyanLatencyProvider), equals(0));
       expect(container.read(cyanFlightCountProvider), equals(0));
 
       final netNotifier = container.read(cyanNetworkProvider.notifier);
       netNotifier.updateLatency(15);
       expect(container.read(cyanLatencyProvider), equals(15));
 
-      netNotifier.handleGossipEvent({'type': 'ping', 'latencyMs': 42});
-      expect(container.read(cyanLatencyProvider), equals(42));
+      netNotifier.handleGossipEvent({
+        'type': 'event',
+        'topic': CyanTopics.mesh,
+        'event': {
+          'id': 'evt_1',
+          'did': 'did:nexus:abc',
+          'eventType': 'MESH_HEARTBEAT',
+          'payload': {
+            'nodeId': 'pi-node-1',
+            'lat': 30.27,
+            'lon': -97.74,
+            'capabilities': {'stun': true, 'turn': true, 'heliumMesh': true},
+          },
+          'signature': '',
+          'createdAt': 0,
+        },
+      });
+      expect(container.read(cyanActiveNodesProvider), equals(['pi-node-1']));
+      expect(container.read(cyanNetworkProvider).peers['did:nexus:abc']!.capabilities.heliumMesh, isTrue);
 
       final telNotifier = container.read(cyanTelemetryProvider.notifier);
       telNotifier.ingestFlight(

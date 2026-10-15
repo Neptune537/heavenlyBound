@@ -3,10 +3,6 @@ members = [
     "fluorite_core",
     "fluoderpod_render",
     "cyan_native_bindings",
-    "third_party/tithX/rust_core",
-    "third_party/tithX/nexus-core/poh-daemon",
-    "third_party/tithX/nexus-core/execution-rail",
-    "third_party/tithX/nexus-core/mobile-vault-sdk",
-    "third_party/tithX/nexus-core/rust-db",
 ]
 resolver = "2"
+

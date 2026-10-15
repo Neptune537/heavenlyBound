@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -219,9 +219,10 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   double worldToLat(double wy) => (_baseLat + wy * coordScale).clamp(-math.pi * 0.485, math.pi * 0.485);
 
   Future<void> _fetchRealGpsLocation() async {
+    // Only use secure HTTPS endpoints to prevent Mixed Content blocking on PWA web clients
     final endpoints = [
-      'http://ip-api.com/json',
       'https://ipapi.co/json/',
+      'https://freeipapi.com/api/json',
       'https://ipinfo.io/json',
     ];
 
@@ -243,8 +244,8 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           } else if (data.containsKey('latitude') && data.containsKey('longitude')) {
             lat = (data['latitude'] as num?)?.toDouble();
             lon = (data['longitude'] as num?)?.toDouble();
-            city = data['city'] ?? city;
-            country = data['country_name'] ?? country;
+            city = data['cityName'] ?? data['city'] ?? city;
+            country = data['countryName'] ?? data['country_name'] ?? country;
           } else if (data.containsKey('loc')) {
             final parts = (data['loc'] as String).split(',');
             if (parts.length == 2) {
@@ -408,17 +409,56 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   List<WorldEntity> _liveFlights = [];
 
+  void _populateSectorFlights(double playerLat, double playerLon) {
+    if (_liveFlights.isNotEmpty) return;
+    final rng = math.Random(playerLat.toInt() ^ (playerLon.toInt() * 31));
+    final simulated = <WorldEntity>[];
+    final callsigns = ['AAL304', 'DLH452', 'AFR006', 'BAW117', 'UAE201', 'KLM642', 'SIA321', 'QFA012', 'ANA808', 'IBE625'];
+    for (int i = 0; i < callsigns.length; i++) {
+      final cs = callsigns[i];
+      final dLat = (rng.nextDouble() - 0.5) * 16.0;
+      final dLon = (rng.nextDouble() - 0.5) * 22.0;
+      final fLat = (playerLat + dLat).clamp(-85.0, 85.0);
+      final fLon = (playerLon + dLon).clamp(-179.0, 179.0);
+      final wx = (fLon * math.pi / 180.0 - _baseLon) / coordScale;
+      final wy = (fLat * math.pi / 180.0 - _baseLat) / coordScale;
+
+      simulated.add(WorldEntity(
+        id: 'FLIGHT-$cs',
+        name: '✈ $cs',
+        entityType: EntityType.cyberCompanion,
+        role: 'COMMERCIAL_FLIGHT',
+        x: wx,
+        y: wy,
+        hp: 100,
+        maxHp: 100,
+        damage: 0,
+        attackRange: 0,
+        speed: 250,
+      ));
+    }
+    if (mounted) {
+      setState(() {
+        _liveFlights = simulated;
+      });
+      debugPrint('[Flight Radar] Sector air traffic telemetry online: ${simulated.length} aircraft locked');
+    }
+  }
+
   Future<void> _fetchLiveFlights() async {
+    final playerLat = _baseLat * 180.0 / math.pi;
+    final playerLon = _baseLon * 180.0 / math.pi;
+
+    final minLat = (playerLat - 15.0).clamp(-89.0, 89.0);
+    final maxLat = (playerLat + 15.0).clamp(-89.0, 89.0);
+    final minLon = (playerLon - 20.0).clamp(-179.0, 179.0);
+    final maxLon = (playerLon + 20.0).clamp(-179.0, 179.0);
+
+    final rawUrl = 'https://opensky-network.org/api/states/all?lamin=$minLat&lamax=$maxLat&lomin=$minLon&lomax=$maxLon';
+
     try {
-      final playerLat = _baseLat * 180.0 / math.pi;
-      final playerLon = _baseLon * 180.0 / math.pi;
-
-      final minLat = (playerLat - 15.0).clamp(-89.0, 89.0);
-      final maxLat = (playerLat + 15.0).clamp(-89.0, 89.0);
-      final minLon = (playerLon - 20.0).clamp(-179.0, 179.0);
-      final maxLon = (playerLon + 20.0).clamp(-179.0, 179.0);
-
-      final url = 'https://opensky-network.org/api/states/all?lamin=$minLat&lamax=$maxLat&lomin=$minLon&lomax=$maxLon';
+      // In web browsers, OpenSky lacks CORS headers; proxy or fall back gracefully
+      final url = kIsWeb ? 'https://api.allorigins.win/raw?url=${Uri.encodeComponent(rawUrl)}' : rawUrl;
       final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 4));
 
       if (response.statusCode == 200) {
@@ -454,17 +494,21 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             }
           }
 
-          if (mounted) {
+          if (mounted && newFlights.isNotEmpty) {
             setState(() {
               _liveFlights = newFlights;
             });
             debugPrint('[Flight Radar] Loaded ${newFlights.length} active live commercial flights');
+            return;
           }
         }
       }
     } catch (e) {
       debugPrint('[Flight Radar] OpenSky API deferred: $e');
     }
+
+    // Always ensure sector has active tactical flight tracks if live API is blocked by CORS/offline
+    _populateSectorFlights(playerLat, playerLon);
   }
 
   double _liveCloudCoverage = 0.35;
@@ -1227,9 +1271,11 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
           },
           onScaleEnd: (_) {
             _isDragging = false;
-            if (_selectionStart != null && _selectionCurrent != null) {
+            final start = _selectionStart;
+            final current = _selectionCurrent;
+            if (start != null && current != null) {
               final size = MediaQuery.of(context).size;
-              final selectRect = Rect.fromPoints(_selectionStart!, _selectionCurrent!);
+              final selectRect = Rect.fromPoints(start, current);
               setState(() {
                 _world.selectedUnitIds.clear();
                 for (final u in _world.entities) {
@@ -1248,18 +1294,20 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
             }
           },
           onTapUp: (details) {
-            if (_pendingStructureType != null || _pendingUnitType != null) {
+            final pStructure = _pendingStructureType;
+            final pUnit = _pendingUnitType;
+            if (pStructure != null || pUnit != null) {
               final clickTarget = _screenToWorld(details.localPosition, MediaQuery.of(context).size);
               if (clickTarget != null) {
                 setState(() {
-                  if (_pendingStructureType != null) {
+                  if (pStructure != null) {
                     _idleEngine.cyanEnergy -= _pendingStructureCost;
-                    _idleEngine.purchaseStructure(_pendingStructureType!, _teamWorld, clickTarget.dx, clickTarget.dy);
+                    _idleEngine.purchaseStructure(pStructure, _teamWorld, clickTarget.dx, clickTarget.dy);
                     _pendingStructureType = null;
                     _pendingStructureName = null;
-                  } else if (_pendingUnitType != null) {
+                  } else if (pUnit != null) {
                     _idleEngine.cyanEnergy -= _pendingUnitCost;
-                    _world.spawnArmyUnitAt(_pendingUnitType!, clickTarget.dx, clickTarget.dy);
+                    _world.spawnArmyUnitAt(pUnit, clickTarget.dx, clickTarget.dy);
                     _pendingUnitType = null;
                     _pendingUnitName = null;
                   }
@@ -2422,8 +2470,10 @@ class _SeraphimWorldPainter extends CustomPainter {
   }
 
   void _paintSelectionBox(Canvas canvas) {
-    if (selectionStart == null || selectionCurrent == null) return;
-    final rect = Rect.fromPoints(selectionStart!, selectionCurrent!);
+    final start = selectionStart;
+    final current = selectionCurrent;
+    if (start == null || current == null) return;
+    final rect = Rect.fromPoints(start, current);
     final boxPaint = Paint()
       ..color = AppConstants.cyanNeon.withValues(alpha: 0.18)
       ..style = PaintingStyle.fill;
@@ -2625,23 +2675,62 @@ class _SeraphimWorldPainter extends CustomPainter {
       }
     }
 
-    // Cyan Global Mesh Network Nodes
-    for (final node in CyanGlobeOverview.defaultNodes) {
+    // Cyan Global Mesh Network Nodes & Primordial Titan Encounter Bosses
+    for (final node in CyanGlobeOverview.allNodesWithTitans) {
       final radLat = node.latitude * math.pi / 180.0;
       final radLon = node.longitude * math.pi / 180.0;
       final pt = _projectSpherical(radLat, radLon, center, R);
       if (pt.z >= 0) {
-        final nodeColor = node.isHomebase ? AppConstants.cyanNeon : AppConstants.emeraldNeon;
-        canvas.drawCircle(Offset(pt.x, pt.y), 3.5, Paint()..color = nodeColor);
-        canvas.drawCircle(
-          Offset(pt.x, pt.y),
-          6.5,
-          Paint()
-            ..color = nodeColor.withValues(alpha: 0.35)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.0,
-        );
-        _drawLabel(canvas, Offset(pt.x, pt.y - 11), "${node.name} (${node.latencyMs}ms)", nodeColor);
+        if (node.isTitan) {
+          // Primordial Elemental Titan Hazard Beacon guarding ancestral habitat
+          Color titanColor = Colors.deepPurple;
+          if (node.titanElement == 'Flame') {
+            titanColor = const Color(0xFFFF5722);
+          } else if (node.titanElement == 'Tide') {
+            titanColor = const Color(0xFF00E5FF);
+          } else if (node.titanElement == 'Terra') {
+            titanColor = const Color(0xFFFFC107);
+          } else if (node.titanElement == 'Gale') {
+            titanColor = const Color(0xFFFFEE58);
+          }
+
+          // Pulsing danger rings around Titan habitat
+          canvas.drawCircle(Offset(pt.x, pt.y), 5.5, Paint()..color = titanColor);
+          canvas.drawCircle(
+            Offset(pt.x, pt.y),
+            11.0,
+            Paint()
+              ..color = titanColor.withValues(alpha: 0.45)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5,
+          );
+          canvas.drawCircle(
+            Offset(pt.x, pt.y),
+            16.0,
+            Paint()
+              ..color = Colors.redAccent.withValues(alpha: 0.25)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0,
+          );
+          _drawLabel(
+            canvas,
+            Offset(pt.x, pt.y - 14),
+            "⚠ ${node.popCultureName ?? node.name} [HABITAT: ${node.habitatName?.split('&').first.trim() ?? 'LAIR'}]",
+            titanColor,
+          );
+        } else {
+          final nodeColor = node.isHomebase ? AppConstants.cyanNeon : AppConstants.emeraldNeon;
+          canvas.drawCircle(Offset(pt.x, pt.y), 3.5, Paint()..color = nodeColor);
+          canvas.drawCircle(
+            Offset(pt.x, pt.y),
+            6.5,
+            Paint()
+              ..color = nodeColor.withValues(alpha: 0.35)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0,
+          );
+          _drawLabel(canvas, Offset(pt.x, pt.y - 11), "${node.name} (${node.latencyMs}ms)", nodeColor);
+        }
       }
     }
   }
@@ -3324,10 +3413,11 @@ class _SeraphimWorldPainter extends CustomPainter {
       );
 
       // Render 3D Hovercar model
-      if (hovercarMesh != null && hovercarMesh!.polygons.isNotEmpty) {
+      final hMesh = hovercarMesh;
+      if (hMesh != null && hMesh.polygons.isNotEmpty) {
         _render3dModelWithSize(
           canvas,
-          hovercarMesh!,
+          hMesh,
           carScreen.x,
           carScreen.y,
           (32.0 * zoom).clamp(18.0, 52.0),
@@ -3487,10 +3577,11 @@ class _SeraphimWorldPainter extends CustomPainter {
     );
 
     // 2. Render Real 3D City Architecture Spires from assets folder!
-    if (cityMesh != null && cityMesh!.polygons.isNotEmpty) {
+    final cMesh = cityMesh;
+    if (cMesh != null && cMesh.polygons.isNotEmpty) {
       _render3dModelWithSize(
         canvas,
-        cityMesh!,
+        cMesh,
         hPt.x,
         hPt.y,
         (120.0 * zoom).clamp(70.0, 240.0),
@@ -3566,12 +3657,14 @@ class _SeraphimWorldPainter extends CustomPainter {
           Paint()..color = Colors.black.withValues(alpha: 0.55)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
         );
 
-        if (isPylon && pylonMesh != null && pylonMesh!.polygons.isNotEmpty) {
+        final pMesh = pylonMesh;
+        final tMesh = turretMesh;
+        if (isPylon && pMesh != null && pMesh.polygons.isNotEmpty) {
           // 3D Quantum Energy Pylon
           final pylonSize = isTactical ? 42.0 : 24.0;
           _render3dModelWithSize(
             canvas,
-            pylonMesh!,
+            pMesh,
             sPt.x,
             sPt.y - 6,
             pylonSize,
@@ -3585,13 +3678,13 @@ class _SeraphimWorldPainter extends CustomPainter {
             Paint()..color = AppConstants.cyanNeon.withValues(alpha: 0.75)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
           );
           canvas.drawCircle(Offset(sPt.x, sPt.y - 6), 4.5, Paint()..color = Colors.white);
-        } else if (isTurret && turretMesh != null && turretMesh!.polygons.isNotEmpty) {
+        } else if (isTurret && tMesh != null && tMesh.polygons.isNotEmpty) {
           // 3D Defense Turret with targeting laser
           final turretSize = isTactical ? 40.0 : 22.0;
           final turretAngle = (now * 0.35 + s.hashCode) % (2 * math.pi);
           _render3dModelWithSize(
             canvas,
-            turretMesh!,
+            tMesh,
             sPt.x,
             sPt.y - 6,
             turretSize,
@@ -3692,10 +3785,11 @@ class _SeraphimWorldPainter extends CustomPainter {
           );
 
           // Real 3D Titan Mecha Boss from assets/models/monsters/mecha0.glb!
-          if (mecha0BossMesh != null && mecha0BossMesh!.polygons.isNotEmpty) {
+          final bMesh = mecha0BossMesh;
+          if (bMesh != null && bMesh.polygons.isNotEmpty) {
             _render3dModelWithSize(
               canvas,
-              mecha0BossMesh!,
+              bMesh,
               ePt.x,
               ePt.y - 6 * bScale,
               68.0 * bScale,
@@ -4006,10 +4100,11 @@ class _SeraphimWorldPainter extends CustomPainter {
         );
 
         // If real 3D model from assets/models/monsters/mecha0.glb is loaded, render its genuine 3D geometry!
-        if (mecha0BossMesh != null && mecha0BossMesh!.polygons.isNotEmpty) {
+        final bossMesh = mecha0BossMesh;
+        if (bossMesh != null && bossMesh.polygons.isNotEmpty) {
           _render3dModel(
             canvas,
-            mecha0BossMesh!,
+            bossMesh,
             screenX,
             groundY - bh * 0.45,
             1.65 * scale,
@@ -4073,8 +4168,7 @@ class _SeraphimWorldPainter extends CustomPainter {
           canvas.drawCircle(Offset(screenX, groundY - ch - 4 * scale), 4 * scale, Paint()..color = Colors.white);
         }
         _drawLabel(canvas, Offset(screenX, groundY - 48.0 * scale), item.name ?? "COMPANION", AppConstants.emeraldNeon);
-      } else if (item.entity != null) {
-        final e = item.entity!;
+      } else if (item.entity case final e?) {
         final unitMesh = mecha1Mesh ?? mecha5Mesh ?? mecha0BossMesh;
         if (unitMesh != null && unitMesh.polygons.isNotEmpty) {
           _render3dModel(
@@ -4147,10 +4241,11 @@ class _SeraphimWorldPainter extends CustomPainter {
     final katanaBaseY = size.height * 0.88 + bobY;
     final slashOffset = slashAnim * 55.0;
 
-    if (katanaMesh != null && katanaMesh!.polygons.isNotEmpty) {
+    final kMesh = katanaMesh;
+    if (kMesh != null && kMesh.polygons.isNotEmpty) {
       _render3dModel(
         canvas,
-        katanaMesh!,
+        kMesh,
         katanaBaseX - slashOffset * 0.4,
         katanaBaseY - slashOffset * 0.25,
         2.2,

@@ -2,6 +2,9 @@
 /target
 Cargo.lock
 
+# Firebase
+.firebase/
+
 # Flutter & Dart
 .dart_tool/
 .flutter-plugins

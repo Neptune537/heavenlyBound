@@ -376,8 +376,9 @@ class ViewportQuadTree {
       return false;
     }
 
-    if (_children != null) {
-      for (final child in _children!) {
+    final children = _children;
+    if (children != null) {
+      for (final child in children) {
         if (child.insert(entity)) return true;
       }
       return false;
@@ -396,7 +397,7 @@ class ViewportQuadTree {
     final midLon = (bounds.minLon + bounds.maxLon) * 0.5;
     final midLat = (bounds.minLat + bounds.maxLat) * 0.5;
 
-    _children = [
+    final newChildren = [
       ViewportQuadTree(
         GeodeticBoundingBox(
           minLon: bounds.minLon,
@@ -434,9 +435,10 @@ class ViewportQuadTree {
         depth + 1,
       ),
     ];
+    _children = newChildren;
 
     for (final e in _elements) {
-      for (final child in _children!) {
+      for (final child in newChildren) {
         if (child.insert(e)) break;
       }
     }
@@ -459,8 +461,9 @@ class ViewportQuadTree {
       }
     }
 
-    if (_children != null) {
-      for (final child in _children!) {
+    final children = _children;
+    if (children != null) {
+      for (final child in children) {
         child._queryRecursive(viewport, out);
       }
     }

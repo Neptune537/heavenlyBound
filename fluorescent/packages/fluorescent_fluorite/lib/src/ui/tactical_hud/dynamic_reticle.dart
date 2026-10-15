@@ -134,7 +134,7 @@ class _ReticlePainter extends CustomPainter {
     // 4. Weapon Heat Arc
     if (weaponHeat > 0.05) {
       final heatPaint = Paint()
-        ..color = Color.lerp(const Color(0xFF00E5FF), const Color(0xFFFF1744), weaponHeat)!
+        ..color = Color.lerp(const Color(0xFF00E5FF), const Color(0xFFFF1744), weaponHeat) ?? const Color(0xFF00E5FF)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3.0;
 
