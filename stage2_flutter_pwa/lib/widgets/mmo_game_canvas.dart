@@ -144,7 +144,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
 
   // Movable Floating Tab & HUD Position Offsets (Touch & Hold to Move)
   Offset _topRibbonOffset = const Offset(12, 14);
-  Offset _orbitBarOffset = const Offset(14, 14);
+  Offset _orbitBarOffset = const Offset(14, 64);
   Offset _zoomBarOffset = const Offset(16, 100);
   Offset _dpadOffset = const Offset(24, 24);
   Offset _fireButtonOffset = const Offset(28, 28);
@@ -197,6 +197,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
   void toggleTabletDeck() => setState(() => _showTabletDeck = !_showTabletDeck);
   void toggle3dModels() => setState(() => _enable3dModels = !_enable3dModels);
   void recenterOnPlayer() => setState(() => _centerCameraOnPlayer());
+  void cycleMapTiles() => setState(() => _tileManager.cycleTileSource());
 
   void _movePlayer(double dx, double dy) {
     setState(() {
@@ -1408,16 +1409,13 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                   _fpsPitch = (_fpsPitch - delta.dy * 0.0045).clamp(-0.65, 0.65);
                 } else if (spectrum == ViewSpectrum.globeRadar) {
                   // Direct 1-finger planetary globe manipulation:
-                  // Dragging rotates the Earth sphere smoothly across latitude and longitude
+                  // Dragging right pulls the globe surface rightward (-targetYaw)
+                  // Dragging down pulls the northern surface downward (+targetPitch)
                   final globeSens = 0.0055 * (_cameraDistance / 180.0).clamp(0.4, 2.5);
-                  _targetYaw += delta.dx * globeSens;
+                  _targetYaw -= delta.dx * globeSens;
                   _targetPitch = (_targetPitch + delta.dy * globeSens).clamp(-math.pi * 0.485, math.pi * 0.485);
                   _globeYaw = _targetYaw;
                   _globePitch = _targetPitch;
-
-                  // Keep player position anchored to current view center on the globe
-                  _world.playerX = (_targetYaw - _baseLon) / coordScale;
-                  _world.playerY = (_targetPitch - _baseLat) / coordScale;
                 } else {
                   // Command RTS view:
                   // When two fingers are down, we are in two-finger box selection mode
@@ -1428,12 +1426,10 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                     // If camera distance is in orbital or regional overview (> 35.0), allow one-finger globe rotation as well
                     if (_cameraDistance >= 35.0) {
                       final globeSens = 0.0055 * (_cameraDistance / 180.0).clamp(0.4, 2.5);
-                      _targetYaw += delta.dx * globeSens;
+                      _targetYaw -= delta.dx * globeSens;
                       _targetPitch = (_targetPitch + delta.dy * globeSens).clamp(-math.pi * 0.485, math.pi * 0.485);
                       _globeYaw = _targetYaw;
                       _globePitch = _targetPitch;
-                      _world.playerX = (_targetYaw - _baseLon) / coordScale;
-                      _world.playerY = (_targetPitch - _baseLat) / coordScale;
                     } else {
                       // Street/tactical ground scale RTS pan
                       final zoom = (260.0 / _cameraDistance.clamp(1.8, 1500.0)) * 1.6;
@@ -1761,38 +1757,46 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                     ),
                   ],
                   const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () => setState(() => _tileManager.cycleTileSource()),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: _tileManager.tileStreamingEnabled
-                            ? AppConstants.cyanNeon.withValues(alpha: 0.18)
-                            : Colors.white10,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white24,
-                          width: 0.8,
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(4),
+                      onTap: () {
+                        setState(() {
+                          _tileManager.cycleTileSource();
+                        });
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _tileManager.tileStreamingEnabled
+                              ? AppConstants.cyanNeon.withValues(alpha: 0.28)
+                              : Colors.white10,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white24,
+                            width: 1.0,
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.map,
-                            color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white38,
-                            size: 11,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            "TILES: ${_tileManager.activeSource.name.toUpperCase()} [${_tileManager.cachedTileCount}]",
-                            style: TextStyle(
-                              color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white70,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w900,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.map,
+                              color: _tileManager.tileStreamingEnabled ? AppConstants.cyanNeon : Colors.white38,
+                              size: 13,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 5),
+                            Text(
+                              "TILES: ${_tileManager.activeSource.name.toUpperCase()} [${_tileManager.cachedTileCount}]",
+                              style: TextStyle(
+                                color: _tileManager.tileStreamingEnabled ? Colors.white : Colors.white70,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1845,6 +1849,7 @@ class MmoGameCanvasState extends State<MmoGameCanvas> with SingleTickerProviderS
                   children: [
                     _buildGlobeToolBtn(Icons.add_location_alt, "SET GPS", _showLocationPickerDialog),
                     _buildGlobeToolBtn(Icons.my_location, "RESET TO BASE", _centerCameraOnPlayer),
+                    _buildGlobeToolBtn(Icons.map, "TILES: ${_tileManager.activeSource.name.toUpperCase()}", () => setState(() => _tileManager.cycleTileSource())),
                     _buildGlobeToolBtn(Icons.rotate_left, "WEST", () => setState(() => _targetYaw -= 0.6)),
                     _buildGlobeToolBtn(Icons.rotate_right, "EAST", () => setState(() => _targetYaw += 0.6)),
                     _buildGlobeToolBtn(Icons.arrow_upward, "NORTH", () => setState(() => _targetPitch = (_targetPitch + 0.4).clamp(-math.pi * 0.485, math.pi * 0.485))),
@@ -2786,7 +2791,7 @@ class _SeraphimWorldPainter extends CustomPainter {
       radius: R,
       engine: FluonderEngine(
         initialCamera: FluonderCameraState(
-          yawAngle: yaw,
+          yawAngle: -yaw,
           pitchAngle: pitch,
         ),
       ),

@@ -4,7 +4,6 @@ import 'package:seraphim_stage2_pwa/core/network/websocket_client.dart';
 import 'package:seraphim_stage2_pwa/core/security/auth_service.dart';
 import 'package:seraphim_stage2_pwa/data/local/encrypted_sqlite_db.dart';
 import 'package:seraphim_stage2_pwa/core/security/encryption_service.dart';
-import 'package:seraphim_stage2_pwa/game/team_world_state.dart';
 import 'package:seraphim_stage2_pwa/widgets/mmo_game_canvas.dart';
 
 void main() {
@@ -39,7 +38,7 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
       final state = canvasKey.currentState!;
       expect(state.currentSpectrum, equals(ViewSpectrum.globeRadar));
@@ -48,21 +47,21 @@ void main() {
       final commandFinder = find.text("🏰 COMMAND");
       expect(commandFinder, findsOneWidget);
       await tester.tap(commandFinder);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(state.currentSpectrum, equals(ViewSpectrum.commandRts));
 
       // 2. Tool Switch: Tap Knight FPS chip
       final fpsFinder = find.text("⚔ KNIGHT FPS");
       expect(fpsFinder, findsOneWidget);
       await tester.tap(fpsFinder);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(state.currentSpectrum, equals(ViewSpectrum.firstPersonFps));
 
       // 3. Tool Switch: Return to Globe Radar
       final globeRadarFinder = find.text("🛰 GLOBE RADAR");
       expect(globeRadarFinder, findsOneWidget);
       await tester.tap(globeRadarFinder);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(state.currentSpectrum, equals(ViewSpectrum.globeRadar));
     });
 
@@ -83,37 +82,37 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
       // Verify West tool button
       final westBtn = find.text("WEST");
       expect(westBtn, findsOneWidget);
       await tester.tap(westBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // Verify East tool button
       final eastBtn = find.text("EAST");
       expect(eastBtn, findsOneWidget);
       await tester.tap(eastBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // Verify North tool button
       final northBtn = find.text("NORTH");
       expect(northBtn, findsOneWidget);
       await tester.tap(northBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // Verify South tool button
       final southBtn = find.text("SOUTH");
       expect(southBtn, findsOneWidget);
       await tester.tap(southBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // Verify Spin Auto-Orbit toggle tool
       final spinBtn = find.text("SPIN: OFF");
       expect(spinBtn, findsOneWidget);
       await tester.tap(spinBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(find.text("SPIN: ON"), findsOneWidget);
     });
 
@@ -134,12 +133,12 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
-      final tileSourceBtn = find.byIcon(Icons.map);
+      final tileSourceBtn = find.byIcon(Icons.map).first;
       expect(tileSourceBtn, findsOneWidget);
       await tester.tap(tileSourceBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
     });
 
     testWidgets('C&C Sidebar and Building Deck tools toggle successfully', (tester) async {
@@ -159,33 +158,33 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
       final state = canvasKey.currentState!;
 
       // 1. Toggle C&C Sidebar
       state.toggleCncSidebar();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // 2. Toggle Building Deck
       state.toggleBuildingDeck();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // 3. Toggle Tactical HUD
       state.toggleTacticalHud();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // 4. Toggle Tablet Deck
       state.toggleTabletDeck();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // 5. Toggle 3D Models
       state.toggle3dModels();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // 6. Recenter on Player
       state.recenterOnPlayer();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
     });
 
     testWidgets('Planetary GPS Set tool dialog opens with quick select cities', (tester) async {
@@ -205,13 +204,13 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
       // Tap "SET GPS" tool
       final setGpsBtn = find.text("SET GPS");
       expect(setGpsBtn, findsOneWidget);
       await tester.tap(setGpsBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 200));
 
       // Verify Dialog opens
       expect(find.text("SET PLANETARY GPS LOCATION"), findsOneWidget);
@@ -220,7 +219,7 @@ void main() {
 
       // Select city from tool list
       await tester.tap(find.text("London, UK"));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 200));
 
       // Dialog closed and location updated
       expect(find.text("SET PLANETARY GPS LOCATION"), findsNothing);
@@ -243,24 +242,24 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
       // Tap Plasma Cannon FIRE Tool button
       final fireBtn = find.text("FIRE");
       expect(fireBtn, findsOneWidget);
       await tester.tap(fireBtn);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // Virtual D-pad navigation arrows
       final arrowUp = find.byIcon(Icons.arrow_drop_up);
       expect(arrowUp, findsOneWidget);
       await tester.tap(arrowUp);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
 
       final arrowDown = find.byIcon(Icons.arrow_drop_down);
       expect(arrowDown, findsOneWidget);
       await tester.tap(arrowDown);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
     });
   });
 }

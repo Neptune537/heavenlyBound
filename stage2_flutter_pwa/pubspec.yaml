@@ -29,8 +29,8 @@ dependencies:
   http: ^1.6.0
   
   # Firebase Authentication & Multi-Tenant Security
-  firebase_core: ^5.0.0
-  firebase_auth: ^7.0.0
+  firebase_core: ^4.15.0
+  firebase_auth: ^6.7.0
   google_sign_in: ^6.3.0
   
   # 3D Math, Vector Transformations & Matrix Pipeline
@@ -51,7 +51,7 @@ dependencies:
     path: ../fluorescent/packages/fluorescent_fluorite
   fluoderpod:
     path: ../fluoderpod
-  cloud_firestore: ^7.0.0
+  cloud_firestore: ^6.10.0
 
 dependency_overrides:
   fluorescent_core:

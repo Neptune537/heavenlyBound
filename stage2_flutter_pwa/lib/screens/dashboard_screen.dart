@@ -188,6 +188,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       }),
                       const SizedBox(height: 10),
 
+                      _buildMenuButton(context, 'CYCLE MAP TILES', Icons.map, () {
+                        _canvasKey.currentState?.cycleMapTiles();
+                        _toggleMenu();
+                      }),
+                      const SizedBox(height: 10),
+
                       _buildMenuButton(context, '3D ARMOR INSPECTOR', Icons.shield, () {
                         setState(() {
                           _showFluoriteInspector = true;
