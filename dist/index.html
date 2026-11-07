@@ -671,7 +671,7 @@
     <span class="globe-view-title">NAUTILUS</span>
     <button id="globe-focus-toggle" type="button" aria-pressed="false" onclick="toggleGlobeFocus()">Tactical HUD</button>
     <button id="globe-home" type="button" onclick="openVenuePreview('home')">Home</button>
-    <button id="home-flight" type="button" onclick="startHomeFlight()">Preview flight home</button>
+    <button id="home-flight" type="button" aria-pressed="false" onclick="startHomeFlight()">Preview orbital round trip</button>
     <button id="enter-atlantis" type="button" onclick="enterAtlantis()" hidden>Land at Atlantis</button>
     <output id="home-flight-status" aria-live="polite"></output>
     <button id="enter-warehouse-training" type="button" hidden onclick="enterWarehouseTraining()">Enter warehouse training sector</button>
@@ -1483,16 +1483,51 @@
     let atlantisSurface;
     let atlantisGround = false;
 
+    // Interpolate around Earth, never along a chord through it (including antipodes).
+    function blendGlobeCamera(from, to, progress) {
+      if (progress <= 0) return { ...from };
+      if (progress >= 1) return { ...to };
+      const r0 = Math.hypot(from.x, from.y, from.z);
+      const r1 = Math.hypot(to.x, to.y, to.z);
+      const a = [from.x / r0, from.y / r0, from.z / r0];
+      const b = [to.x / r1, to.y / r1, to.z / r1];
+      const dot = Math.max(-1, Math.min(1, a.reduce((sum, v, i) => sum + v * b[i], 0)));
+      let tangent = b.map((v, i) => v - dot * a[i]);
+      let length = Math.hypot(...tangent);
+      if (length < 1e-10) {
+        const axis = Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        const projection = axis.reduce((sum, v, i) => sum + v * a[i], 0);
+        tangent = axis.map((v, i) => v - projection * a[i]);
+        length = Math.hypot(...tangent);
+      }
+      const angle = Math.acos(dot) * progress;
+      const radius = r0 + (r1 - r0) * progress;
+      const point = a.map((v, i) => radius * (v * Math.cos(angle) + tangent[i] / length * Math.sin(angle)));
+      return { x: point[0], y: point[1], z: point[2] };
+    }
+
+    function stopHomeFlight(message = 'Flight preview stopped.') {
+      if (!homeFlight) return;
+      homeFlight = undefined;
+      // Preserve the last view on cancellation instead of snapping to an old arcball.
+      globeDistance = Math.hypot(camPos.x, camPos.y, camPos.z);
+      globeTheta = Math.atan2(camPos.x, camPos.z);
+      globePhi = Math.acos(camPos.y / globeDistance);
+      const button = document.getElementById('home-flight');
+      button.textContent = 'Preview orbital round trip';
+      button.setAttribute('aria-pressed', 'false');
+      document.getElementById('home-flight-status').textContent = message;
+    }
+
     function startHomeFlight() {
       const status = document.getElementById('home-flight-status');
       if (warehouseApproach) return;
       if (homeFlight) {
-        homeFlight = undefined;
+        stopHomeFlight();
         setCameraRegime('globe');
-        status.textContent = 'Flight preview stopped.';
         return;
       }
-      if (!homeFlightAnchor || !wasmExports?.lemuria_wasm_home_flight_altitude) {
+      if (!homeFlightAnchor || !wasmExports?.lemuria_wasm_home_flight_altitude || !wasmExports?.lemuria_wasm_globe_coordinate) {
         status.textContent = 'Set your Home Node location first.';
         return;
       }
@@ -1500,9 +1535,13 @@
         status.textContent = 'Exit VR before starting this screen preview.';
         return;
       }
-      homeFlight = { anchor: homeFlightAnchor, start: performance.now() };
+      // Local ground coordinates cannot be interpolated as planetary coordinates.
+      if (cameraRegime !== 'globe') updateGlobeCamera();
+      homeFlight = { anchor: { ...homeFlightAnchor }, start: performance.now(), from: { ...camPos } };
       setCameraRegime('globe');
-      status.textContent = 'Home Node flight preview in progress.';
+      document.getElementById('home-flight').textContent = 'Stop preview';
+      document.getElementById('home-flight').setAttribute('aria-pressed', 'true');
+      status.textContent = 'Orbital round trip · true Earth scale · camera preview';
     }
     // Planetary Orbital Arcball Coordinates centered strictly on the Earth Globe (0, 0, 0)
     let globeDistance = 420.0; // Distance from globe center (GLOBE_R = 180)
@@ -1512,6 +1551,7 @@
     let camLook = { x: 0, y: 0, z: 0 };
 
     function openVenuePreview(venueId) {
+      stopHomeFlight();
       const status = document.getElementById('home-flight-status');
       const entry = document.getElementById('enter-warehouse-training');
       entry.hidden = true;
@@ -1861,6 +1901,7 @@
     }
 
     function setCameraRegime(mode) {
+      if (mode !== 'globe') stopHomeFlight();
       if (mode !== 'avatar') atlantisGround = false;
       if (mode !== 'globe') setGlobeFocus(false);
       cameraRegime = mode;
@@ -3105,6 +3146,59 @@
       return createMeshVao(v);
     }
 
+    // 13-Bone Articulated Humanoid & Assault Mech Sub-Mesh Rig (Kimodo Dual-Quaternion Skinning)
+    function buildArticulatedHumanoidRig(r, g, b, visorR = 1.0, visorG = 0.85, visorB = 0.20) {
+      function makePart(fn) {
+        const v = [];
+        fn(v);
+        return createMeshVao(v);
+      }
+      return {
+        pelvis: makePart(v => {
+          pushBox(v, 0, 0, 0, 0.46, 0.22, 0.28, r * 0.65, g * 0.65, b * 0.65, 0.99);
+        }),
+        torso: makePart(v => {
+          // Lower abdomen + armored chest + glowing Seraphic reactor core + shoulder pauldrons + wing fins
+          pushBox(v, 0, 0.20, 0, 0.40, 0.26, 0.26, 0.16, 0.20, 0.26, 0.99);
+          pushBox(v, 0, 0.48, 0.02, 0.54, 0.36, 0.32, r, g, b, 0.99);
+          pushBox(v, 0, 0.48, 0.19, 0.16, 0.16, 0.06, visorR, visorG, visorB, 0.99);
+          pushBox(v, -0.34, 0.60, 0, 0.20, 0.16, 0.28, r * 0.9, g * 0.9, b * 0.9, 0.99);
+          pushBox(v,  0.34, 0.60, 0, 0.20, 0.16, 0.28, r * 0.9, g * 0.9, b * 0.9, 0.99);
+          pushBox(v, -0.26, 0.56, -0.22, 0.08, 0.42, 0.32, visorR, visorG, visorB, 0.95);
+          pushBox(v,  0.26, 0.56, -0.22, 0.08, 0.42, 0.32, visorR, visorG, visorB, 0.95);
+        }),
+        head: makePart(v => {
+          // Pivot at neck base
+          pushBox(v, 0, 0.16, 0, 0.26, 0.28, 0.28, 0.88, 0.92, 0.98, 0.99);
+          pushBox(v, 0, 0.17, 0.15, 0.22, 0.09, 0.05, visorR, visorG, visorB, 0.99);
+          pushBox(v, 0, 0.33, -0.02, 0.06, 0.12, 0.26, r, g, b, 0.99);
+        }),
+        upperArm: makePart(v => {
+          // Pivot at shoulder (0,0,0), extends down to -0.34
+          pushBox(v, 0, -0.17, 0, 0.15, 0.34, 0.15, r * 0.85, g * 0.85, b * 0.85, 0.99);
+        }),
+        forearm: makePart(v => {
+          // Pivot at elbow (0,0,0), extends down to -0.32 + hand gauntlet
+          pushBox(v, 0, -0.15, 0, 0.13, 0.30, 0.13, 0.22, 0.26, 0.32, 0.99);
+          pushBox(v, 0, -0.32, 0.02, 0.11, 0.10, 0.12, visorR, visorG, visorB, 0.99);
+        }),
+        thigh: makePart(v => {
+          // Pivot at hip (0,0,0), extends down to -0.46
+          pushBox(v, 0, -0.23, 0, 0.19, 0.46, 0.20, r * 0.78, g * 0.78, b * 0.78, 0.99);
+        }),
+        shin: makePart(v => {
+          // Pivot at knee (0,0,0), extends down to -0.46 + armored boot
+          pushBox(v, 0, -0.22, 0, 0.16, 0.44, 0.17, 0.18, 0.22, 0.28, 0.99);
+          pushBox(v, 0, -0.44, 0.06, 0.18, 0.10, 0.28, r, g, b, 0.99);
+        }),
+        weaponBlade: makePart(v => {
+          // Held in right hand socket: hilt + glowing plasma katana / pulse lance
+          pushBox(v, 0, 0, 0.10, 0.05, 0.05, 0.28, 0.20, 0.22, 0.25, 0.99);
+          pushBox(v, 0, 0, 0.72, 0.03, 0.08, 1.05, visorR, visorG, visorB, 0.99);
+        })
+      };
+    }
+
     function buildHarvesterMesh(r, g, b) {
       const v = [];
       pushBox(v, 0, 2.6, 0, 7.2, 4.8, 11.0, 0.92, 0.68, 0.12);
@@ -3691,7 +3785,10 @@
       daySkydome: buildSkydomeMesh(2400.0),
       riverWater: buildRiverWaterMesh(),
       beamBox: createMeshVao((() => { const v = []; pushBox(v, 0, 0.5, 0, 1, 1, 1, 0.2, 0.95, 1.0, 0.99); return v; })()),
-      splineNode: createMeshVao((() => { const v = []; pushBox(v, 0, 1.2, 0, 2.2, 0.8, 6.5, 0.0, 1.0, 0.62, 0.99); return v; })())
+      splineNode: createMeshVao((() => { const v = []; pushBox(v, 0, 1.2, 0, 2.2, 0.8, 6.5, 0.0, 1.0, 0.62, 0.99); return v; })()),
+      rigSeraphStorm: buildArticulatedHumanoidRig(0.05, 0.88, 1.00, 1.00, 0.85, 0.20),
+      rigSeraphFlame: buildArticulatedHumanoidRig(1.00, 0.28, 0.10, 0.00, 0.95, 1.00),
+      rigSeraphCoop:  buildArticulatedHumanoidRig(0.15, 0.98, 0.68, 1.00, 0.92, 0.25)
     };
 
     // =========================================================================
@@ -4019,26 +4116,138 @@
       ]);
     }
 
+    // Renders an articulated 13-bone humanoid/mech character with live Kimodo Dual-Quaternion gait swing & combat arcs
+    function drawArticulatedCharacter(rig, worldX, groundY, worldZ, headingYaw, speedMps, timeMs, scale = 1.6, isAttacking = false) {
+      if (!rig || !rig.pelvis) return;
+      const tSec = timeMs * 0.001;
+      const isMoving = speedMps > 0.25;
+      const isSprinting = speedMps > 11.0;
+      const isRunning = speedMps > 4.2;
+
+      // Frequency & limb swing amplitudes matched to nautilus_world::character_animation::CharacterAnimationController
+      const freqHz = isAttacking ? 2.80 : (isSprinting ? 3.25 : (isRunning ? 2.45 : (isMoving ? 1.55 : 0.45)));
+      const legAmp = isMoving ? (isSprinting ? 1.15 : (isRunning ? 0.88 : 0.52)) : 0.0;
+      const armAmp = isMoving ? (isSprinting ? 1.05 : (isRunning ? 0.78 : 0.42)) : 0.05;
+      const torsoLean = isMoving ? (isSprinting ? 0.24 : (isRunning ? 0.15 : 0.06)) : 0.02;
+      const bobAmp = isMoving ? (isSprinting ? 0.13 : (isRunning ? 0.09 : 0.045)) : 0.015;
+
+      const phase = tSec * freqHz * Math.PI * 2.0;
+      const sinP = Math.sin(phase);
+      const cosP = Math.cos(phase);
+
+      // Sample Kimodo Dual-Quaternion spine track if loaded for subtle motion-diffusion secondary motion
+      let kimodoPitchMod = 0.0, kimodoRollMod = 0.0;
+      if (typeof seraphDualQuatClips !== 'undefined' && seraphDualQuatClips && seraphDualQuatClips[activeDualQuatClipName]) {
+        const clip = seraphDualQuatClips[activeDualQuatClipName];
+        const spineTrack = clip.bones ? (clip.bones['spine'] || clip.bones['pelvis.L']) : null;
+        if (spineTrack && spineTrack.length > 0) {
+          const fIdx = Math.floor((timeMs * 0.03) % spineTrack.length);
+          const dq = spineTrack[fIdx]?.dq;
+          if (dq && dq.real) {
+            kimodoPitchMod = dq.real[0] * 0.08;
+            kimodoRollMod = dq.real[2] * 0.08;
+          }
+        }
+      }
+
+      const pelvisBob = isMoving ? Math.abs(sinP) * bobAmp : sinP * bobAmp;
+      const torsoTwist = -sinP * (armAmp * 0.26);
+
+      // Root character transform at feet on groundY
+      const rootMat = mat4ModelArticulated(worldX, groundY, worldZ, headingYaw, 0, 0, scale, scale, scale);
+
+      // 1. Pelvis (at y = 0.92 + pelvisBob)
+      const pelvisY = 0.92 + pelvisBob;
+      const pelvisLocal = mat4ModelArticulated(0, pelvisY, 0, -torsoTwist * 0.5, torsoLean * 0.4 + kimodoPitchMod, kimodoRollMod);
+      const pelvisWorld = mat4Multiply(rootMat, pelvisLocal);
+      drawMesh(rig.pelvis, pelvisWorld);
+
+      // 2. Torso & Chest (pivots from pelvis)
+      const torsoLocal = mat4ModelArticulated(0, 0.04, 0, torsoTwist, torsoLean * 0.6, 0);
+      const torsoWorld = mat4Multiply(pelvisWorld, torsoLocal);
+      drawMesh(rig.torso, torsoWorld);
+
+      // 3. Neck & Head (pivots from top of chest y = 0.68, counter-rotates to keep eyes level forward)
+      const headLocal = mat4ModelArticulated(0, 0.68, 0.02, -torsoTwist * 0.65, -torsoLean * 0.5, 0);
+      const headWorld = mat4Multiply(torsoWorld, headLocal);
+      drawMesh(rig.head, headWorld);
+
+      // 4. Left & Right Arms (swing opposite to legs; right arm executes slash/recoil when attacking)
+      let lShoulderPitch = -sinP * armAmp;
+      let rShoulderPitch = sinP * armAmp;
+      let lElbowPitch = -0.28 - Math.max(0, sinP) * armAmp * 0.55;
+      let rElbowPitch = -0.28 - Math.max(0, -sinP) * armAmp * 0.55;
+      let weaponPitch = 0.20;
+
+      if (isAttacking) {
+        const slashWave = Math.sin(tSec * 14.0);
+        rShoulderPitch = -1.05 + slashWave * 1.15;
+        rElbowPitch = -0.35 + slashWave * 0.40;
+        weaponPitch = 0.35 + slashWave * 0.75;
+      }
+
+      // Left Upper Arm + Forearm
+      const lUpperArmLocal = mat4ModelArticulated(-0.34, 0.58, 0, 0, lShoulderPitch, 0.06);
+      const lUpperArmWorld = mat4Multiply(torsoWorld, lUpperArmLocal);
+      drawMesh(rig.upperArm, lUpperArmWorld);
+
+      const lForearmLocal = mat4ModelArticulated(0, -0.34, 0, 0, lElbowPitch, 0);
+      const lForearmWorld = mat4Multiply(lUpperArmWorld, lForearmLocal);
+      drawMesh(rig.forearm, lForearmWorld);
+
+      // Right Upper Arm + Forearm + Weapon Mount
+      const rUpperArmLocal = mat4ModelArticulated(0.34, 0.58, 0, 0, rShoulderPitch, -0.06);
+      const rUpperArmWorld = mat4Multiply(torsoWorld, rUpperArmLocal);
+      drawMesh(rig.upperArm, rUpperArmWorld);
+
+      const rForearmLocal = mat4ModelArticulated(0, -0.34, 0, 0, rElbowPitch, 0);
+      const rForearmWorld = mat4Multiply(rUpperArmWorld, rForearmLocal);
+      drawMesh(rig.forearm, rForearmWorld);
+
+      if (rig.weaponBlade) {
+        const weaponLocal = mat4ModelArticulated(0, -0.32, 0.04, 0, weaponPitch, 0);
+        const weaponWorld = mat4Multiply(rForearmWorld, weaponLocal);
+        drawMesh(rig.weaponBlade, weaponWorld);
+      }
+
+      // 5. Left & Right Legs (Thigh + Shin with realistic backward knee flexion on stride lift)
+      const lHipPitch = sinP * legAmp;
+      const rHipPitch = -sinP * legAmp;
+      const lKneePitch = isMoving ? (Math.max(0, -cosP) * legAmp * 1.15 + 0.10) : 0.04;
+      const rKneePitch = isMoving ? (Math.max(0, cosP) * legAmp * 1.15 + 0.10) : 0.04;
+
+      // Left Thigh + Shin
+      const lThighLocal = mat4ModelArticulated(-0.15, -0.04, 0, 0, lHipPitch, 0);
+      const lThighWorld = mat4Multiply(pelvisWorld, lThighLocal);
+      drawMesh(rig.thigh, lThighWorld);
+
+      const lShinLocal = mat4ModelArticulated(0, -0.45, 0, 0, lKneePitch, 0);
+      const lShinWorld = mat4Multiply(lThighWorld, lShinLocal);
+      drawMesh(rig.shin, lShinWorld);
+
+      // Right Thigh + Shin
+      const rThighLocal = mat4ModelArticulated(0.15, -0.04, 0, 0, rHipPitch, 0);
+      const rThighWorld = mat4Multiply(pelvisWorld, rThighLocal);
+      drawMesh(rig.thigh, rThighWorld);
+
+      const rShinLocal = mat4ModelArticulated(0, -0.45, 0, 0, rKneePitch, 0);
+      const rShinWorld = mat4Multiply(rThighWorld, rShinLocal);
+      drawMesh(rig.shin, rShinWorld);
+    }
+
     // Projects any Cartesian/spherical entity directly onto the 3D Planetary Globe surface
     // Coordinates: lonDeg, latDeg, altitude above globe, headingYaw (rad), pitch (rad), roll (rad), scale
     function mat4SphericalSurface(lonDeg, latDeg, altitude = 0, headingYaw = 0, pitchRad = 0, rollRad = 0, sx = 1, sy = 1, sz = 1) {
-      const GLOBE_R = 180.0;
-      const r = GLOBE_R + altitude;
-      const phi = (90.0 - latDeg) * (Math.PI / 180.0);
-      const theta = (lonDeg + 180.0) * (Math.PI / 180.0);
-
-      // Radial surface position
-      const px = -r * Math.sin(phi) * Math.cos(theta);
-      const py =  r * Math.cos(phi);
-      const pz =  r * Math.sin(phi) * Math.sin(theta);
-
-      // Spherical Surface Normal (Up)
-      const up = [px / r, py / r, pz / r];
-
-      // Tangent North (towards north pole)
-      let north = [-Math.cos(phi) * Math.cos(theta), -Math.sin(phi), Math.cos(phi) * Math.sin(theta)];
-      const nLen = Math.hypot(north[0], north[1], north[2]) || 1;
-      north = [north[0]/nLen, north[1]/nLen, north[2]/nLen];
+      const lat = latDeg * Math.PI / 180;
+      const lon = lonDeg * Math.PI / 180;
+      const up = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)];
+      const surface = geoToSpherical(lonDeg, latDeg);
+      // Legacy callers supply altitude in globe units. Offset along the WGS84
+      // normal, not a sphere radius, so markers stay registered at the poles.
+      const px = surface[0] + up[0] * altitude;
+      const py = surface[1] + up[1] * altitude;
+      const pz = surface[2] + up[2] * altitude;
+      const north = [-Math.sin(lat) * Math.cos(lon), Math.cos(lat), Math.sin(lat) * Math.sin(lon)];
 
       // Tangent East = North x Up
       const east = [
@@ -4404,6 +4613,7 @@
           remoteSquadPeers.set(msg.sender, {
             x: msg.x, y: msg.y, z: msg.z,
             heading: msg.heading,
+            speed: msg.speed !== undefined ? msg.speed : 8.5,
             travelMode: msg.travelMode || 0,
             lastSeen: performance.now()
           });
@@ -4470,6 +4680,7 @@
           remoteSquadPeers.set(pkt.sender, {
             x: pkt.x, y: pkt.y, z: pkt.z,
             heading: pkt.heading,
+            speed: pkt.speed !== undefined ? pkt.speed : 8.5,
             travelMode: pkt.travelMode || 0,
             lastSeen: performance.now()
           });
@@ -4478,9 +4689,9 @@
       } catch {}
     }
 
-    function broadcastSquadMovement(x, y, z, heading) {
+    function broadcastSquadMovement(x, y, z, heading, speed = 0) {
       if (!isMeshConnected) return;
-      const pkt = { type: 'SQUAD_MOVE', sender: localPeerId, x, y, z, heading, travelMode: currentTravelMode };
+      const pkt = { type: 'SQUAD_MOVE', sender: localPeerId, x, y, z, heading, speed, travelMode: currentTravelMode };
       if (rtcUnreliableChannel && rtcUnreliableChannel.readyState === 'open') {
         rtcUnreliableChannel.send(JSON.stringify(pkt));
       } else if (meshSignalBus) {
@@ -4585,7 +4796,7 @@
           const fTy = terrainHeight(footmanPos.x, footmanPos.z);
           wasmExports.lemuria_wasm_update_simready_avatar(footmanPos.x, fTy, footmanPos.z, footmanHeading, curMoveSpeed, sealCode);
           if (frameCounter % 2 === 0) {
-            broadcastSquadMovement(footmanPos.x, fTy, footmanPos.z, footmanHeading);
+            broadcastSquadMovement(footmanPos.x, fTy, footmanPos.z, footmanHeading, curMoveSpeed);
           }
         }
 
@@ -4764,7 +4975,7 @@
         } else {
           // Cinematic subtle ambient orbital drift when user is not manually dragging
           if (!isDragging && !homeFlight && !warehouseApproach) {
-            globeTheta += 0.00075;
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) globeTheta += 0.045 * dt;
           }
           // Keep authentic planetary globe camera locked to spherical arcball coordinates
           updateGlobeCamera();
@@ -4772,21 +4983,22 @@
 
         if (homeFlight) {
           const progress = Math.min(1, (now - homeFlight.start) / 18000);
-          const { lat, lon, alt } = homeFlight.anchor;
+          const { lat, lon } = homeFlight.anchor;
           const height = wasmExports.lemuria_wasm_home_flight_altitude(progress);
-          // Exaggerate height on the overview globe so the ascent is visible at this scale.
-          const radius = 205 + Math.max(0, height - alt) * 0.002;
-          const [x, y, z] = geoToSpherical(lon, lat, radius);
-          camPos = { x, y, z };
+          // Observer standoff is separate from vehicle altitude; both use WGS84 metres.
+          const coordinate = wasmExports.lemuria_wasm_globe_coordinate;
+          const x = coordinate(lat, lon, height + 950000, 0);
+          const y = coordinate(lat, lon, height + 950000, 1);
+          const z = coordinate(lat, lon, height + 950000, 2);
+          const t = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, (now - homeFlight.start) / 1500);
+          const blend = t * t * (3 - 2 * t);
+          camPos = blendGlobeCamera(homeFlight.from, { x, y, z }, blend);
           camLook = { x: 0, y: 0, z: 0 };
           if (progress === 1) {
-            globeTheta = Math.atan2(x, z);
-            globePhi = Math.acos(y / Math.hypot(x, y, z));
-            globeDistance = radius;
             cameraRegime = 'globe';
-            document.getElementById('enter-atlantis').hidden = homeFlight.anchor !== atlantisGlobeAnchor;
-            homeFlight = undefined;
-            document.getElementById('home-flight-status').textContent = 'Returned to the Home Node on the globe.';
+            document.getElementById('enter-atlantis').hidden =
+              lat !== atlantisGlobeAnchor?.lat || lon !== atlantisGlobeAnchor?.lon;
+            stopHomeFlight('Round trip complete · orbital overview · landing is a separate action.');
           }
         }
         if (warehouseApproach) {
@@ -4840,10 +5052,17 @@
 
           if (isGroundRegime && atlantisGround) {
             drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
-            if (meshes.seraphAvatar) {
-              drawMesh(meshes.seraphAvatar, mat4Model(footmanPos.x,
-                terrainHeight(footmanPos.x, footmanPos.z), footmanPos.z, footmanHeading, 0.18, 0.18, 0.18));
-            }
+            drawArticulatedCharacter(
+              meshes.rigSeraphStorm,
+              footmanPos.x,
+              terrainHeight(footmanPos.x, footmanPos.z),
+              footmanPos.z,
+              footmanHeading,
+              curMoveSpeed,
+              now,
+              1.85,
+              Boolean(isFiringWeapon)
+            );
           } else if (isGroundRegime) {
             // =========================================================================
             // PLAYABLE GROUND SURFACE: 3D SECTOR TERRAIN + ROADWAYS + VEGETATION BIOME
@@ -4971,16 +5190,11 @@
               const isMoving = speed > 0.5;
 
               if (u.unit_type === 'JulianAssaultMech' || u.unit_type === 'SeraphAvatar' || u.unit_type === 'PlayerAvatar') {
-                m = (meshes.seraphAvatar || meshes.julianMech);
-                altitude = ty + 1.0;
-                if (isMoving) {
-                  const walkPhase = now * 0.0085 * (speed / 15.0);
-                  altitude += Math.abs(Math.sin(walkPhase)) * 0.8;
-                  roll = Math.sin(walkPhase) * 0.055;
-                  pitch = Math.cos(walkPhase) * 0.035;
-                } else {
-                  altitude += Math.sin(now * 0.002) * 0.18;
-                }
+                const unitRig = isStorm ? meshes.rigSeraphStorm : meshes.rigSeraphFlame;
+                const unitScale = u.unit_type === 'JulianAssaultMech' ? 2.4 : 1.75;
+                const isAttackingUnit = Boolean(u.lastShot && (now - u.lastShot) < 600);
+                drawArticulatedCharacter(unitRig, p[0], ty, p[2], heading, speed, now + (u.id || 0) * 137, unitScale, isAttackingUnit);
+                continue;
               } else if (u.unit_type === 'NautilusOrbitalDart') {
                 m = meshes.nautilusDart;
                 altitude = ty + 24.0 + Math.sin(now * 0.0035) * 2.2;
@@ -5023,7 +5237,7 @@
               drawMesh(m, unitMat);
             }
 
-            // 6b. Render Live Co-Op Squad Peers from WebRTC DataChannels / Gossipsub
+            // 6b. Render Live Co-Op Squad Peers from WebRTC DataChannels / Gossipsub with Articulated Limb Swing
             for (const [peerId, peer] of remoteSquadPeers.entries()) {
               if (now - peer.lastSeen > 15000) {
                 remoteSquadPeers.delete(peerId);
@@ -5031,11 +5245,8 @@
                 continue;
               }
               const peerTy = terrainHeight(peer.x, peer.z);
-              const peerMesh = meshes.seraphAvatar || meshes.julianMech;
-              if (peerMesh) {
-                const peerMat = mat4ModelArticulated(peer.x, peerTy + 1.0, peer.z, peer.heading || 0, 0, 0, 1.5, 1.5, 1.5);
-                drawMesh(peerMesh, peerMat);
-              }
+              const peerSpeed = peer.speed !== undefined ? peer.speed : 6.5;
+              drawArticulatedCharacter(meshes.rigSeraphCoop, peer.x, peerTy, peer.z, peer.heading || 0, peerSpeed, now, 1.85, false);
             }
 
             // 6c. Render Far-Field Horizon Landmark Impostors (1.5km - 50km Secondary Depth Pass)
@@ -5098,33 +5309,24 @@
             }
 
             // Render Player's SimReady Seraph Avatar on Ground (when not embarked inside the Hovercar Rover)
-            if (meshes.seraphAvatar && !isDrivingRover) {
+            if (!isDrivingRover && cameraRegime !== 'fps') {
               const fTy = terrainHeight(footmanPos.x, footmanPos.z);
-              let avatarPitch = 0, avatarRoll = 0, avatarAlt = fTy + 0.95;
-              if (seraphDualQuatClips && seraphDualQuatClips[activeDualQuatClipName]) {
-                const clip = seraphDualQuatClips[activeDualQuatClipName];
-                const spineTrack = clip.bones ? (clip.bones['spine'] || clip.bones['pelvis.L']) : null;
-                if (spineTrack && spineTrack.length > 0) {
-                  const fIdx = Math.floor((now * 0.03) % spineTrack.length);
-                  const dq = spineTrack[fIdx]?.dq;
-                  if (dq && dq.real) {
-                    avatarPitch += dq.real[0] * 0.12;
-                    avatarRoll += dq.real[2] * 0.12;
-                  }
-                }
-              }
-              if (isPlayerMoving) {
-                const runPhase = now * 0.012;
-                avatarAlt += Math.abs(Math.sin(runPhase)) * 0.35;
-                avatarRoll += Math.sin(runPhase) * 0.04;
-                avatarPitch += -0.06;
-              }
-              const avatarMat = mat4ModelArticulated(footmanPos.x, avatarAlt, footmanPos.z, footmanHeading, avatarPitch, avatarRoll, 1.25, 1.25, 1.25);
-              drawMesh(meshes.seraphAvatar, avatarMat);
+              drawArticulatedCharacter(
+                meshes.rigSeraphStorm,
+                footmanPos.x,
+                fTy,
+                footmanPos.z,
+                footmanHeading,
+                curMoveSpeed,
+                now,
+                1.85,
+                Boolean(isFiringWeapon)
+              );
               if (meshes.playerKatana) {
-                const katanaX = footmanPos.x + Math.cos(footmanHeading) * 1.1;
-                const katanaZ = footmanPos.z - Math.sin(footmanHeading) * 1.1;
-                const katanaMat = mat4ModelArticulated(katanaX, avatarAlt + 0.3, katanaZ, footmanHeading + 0.4, avatarPitch - 0.35, avatarRoll, 0.85, 0.85, 0.85);
+                const katanaX = footmanPos.x + Math.cos(footmanHeading) * 0.85;
+                const katanaZ = footmanPos.z - Math.sin(footmanHeading) * 0.85;
+                const slashAngle = isFiringWeapon ? Math.sin(now * 0.025) * 0.9 : 0.0;
+                const katanaMat = mat4ModelArticulated(katanaX, fTy + 1.35, katanaZ, footmanHeading + 0.4 + slashAngle, -0.35 + slashAngle, 0, 0.85, 0.85, 0.85);
                 drawMesh(meshes.playerKatana, katanaMat);
               }
             }
