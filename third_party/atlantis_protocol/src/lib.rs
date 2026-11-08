@@ -200,6 +200,26 @@ pub enum KuroshioEventPayload {
         opus_pcm_bytes: Vec<u8>,
         sample_rate_hz: u32,
     },
+    /// Peer-to-Peer WebRTC spatial telemetry frame for live avatar positions, heading, and combat actions.
+    PeerSpatialSync {
+        peer_did: String,
+        callsign: String,
+        faction: String,
+        position: [f32; 3],
+        heading_rad: f32,
+        speed_mps: f32,
+        active_seal: String,
+        animation_clip: String,
+        firing: bool,
+    },
+    /// Spatial Voice Chatter audio stream frame over WebRTC/WebTransport.
+    SpatialVoiceChatter {
+        speaker_did: String,
+        speaker_callsign: String,
+        position: [f32; 3],
+        opus_frame: Vec<u8>,
+        sample_rate: u32,
+    },
 }
 
 /// Signed canonical event envelope transmitted over the Kuroshio Gyre mesh.
@@ -805,6 +825,8 @@ pub mod topics {
     pub const SIREN_THEATER_OST: &str = "siren:frequency:guardians-creed";
     pub const SIREN_TACTICAL_COMMS: &str = "siren:frequency:tactical-command";
     pub const SIREN_DEEP_GYRE_SYNTH: &str = "siren:frequency:deep-gyre";
+    pub const MESH_SPATIAL: &str = "gyre:mesh:spatial";
+    pub const MESH_SPATIAL_PREFIX: &str = "gyre:mesh:";
 }
 
 /// WebTransport / WebSocket pub/sub wire frame for topic routing across Club Home Nodes.
@@ -854,10 +876,13 @@ impl PubSubTopicFrame {
                 | topics::JOBS_DELIVERY
                 | topics::JOBS_DJ
                 | topics::JOBS_AUTO_REPAIR
+                | topics::MESH_SPATIAL
         ) || (topic.starts_with(topics::SONAR_SECTOR_PREFIX)
             && topic.len() > topics::SONAR_SECTOR_PREFIX.len())
             || (topic.starts_with(topics::SIREN_FREQUENCY_PREFIX)
                 && topic.len() > topics::SIREN_FREQUENCY_PREFIX.len())
+            || (topic.starts_with(topics::MESH_SPATIAL_PREFIX)
+                && topic.len() > topics::MESH_SPATIAL_PREFIX.len())
     }
 
     /// Validates both the topic namespace and, if this is a `Publish` frame, the cryptographic signature of the envelope.
@@ -985,6 +1010,32 @@ mod tests {
         let mut spoofed_response = honest_response.clone();
         spoofed_response.result_digest_hex = "00".repeat(32);
         assert!(!challenge.verify_response(&spoofed_response));
+    }
+
+    #[test]
+    fn test_p2p_webrtc_spatial_mesh_packets() {
+        let peer_identity = PearlEnclaveIdentity::from_label("webrtc-peer-alpha-01");
+        let sync_payload = KuroshioEventPayload::PeerSpatialSync {
+            peer_did: peer_identity.did().to_string(),
+            callsign: "STORM-CMDR-01".to_string(),
+            faction: "HouseStorm".to_string(),
+            position: [-42.0, 1.8, -330.0],
+            heading_rad: 1.57,
+            speed_mps: 5.4,
+            active_seal: "Water".to_string(),
+            animation_clip: "Walk".to_string(),
+            firing: true,
+        };
+        let envelope = peer_identity
+            .sign_event("club-kuroshio-gyre", sync_payload, 1_700_000_123)
+            .unwrap();
+        assert!(envelope.verify_signature());
+
+        let frame = PubSubTopicFrame::Publish {
+            topic: topics::MESH_SPATIAL.to_string(),
+            envelope,
+        };
+        assert!(frame.validate());
     }
 
     #[test]
