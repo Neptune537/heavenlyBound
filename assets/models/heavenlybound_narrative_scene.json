@@ -1,0 +1,107 @@
+{
+  "version": "0.3.0",
+  "generator": "Ursula Node Manager 0.1.0 & Lemuria Arena",
+  "narrative_title": "HeavenlyBound: Karman Sector Siege & Sovereign Lodge Arena",
+  "primary_glb_world": "heavenlyBound/assets/models/cyberpunk_city.glb",
+  "environment_skybox": {
+    "mie_rayleigh_karman_altitude_m": 85000.0,
+    "karman_storm_radius_m": 2500.0,
+    "storm_center_xz": [0.0, 0.0]
+  },
+  "totems": [
+    {
+      "name": "JulianAssaultMech_Totem",
+      "mesh_asset": "heavenlyBound/assets/models/monsters/mecha0.glb",
+      "narrative_role": "Heavy frontline mechanized unit deployed by Jules Vance. Anchor for sector offensive.",
+      "unit_class": "HeavyAssaultMech",
+      "position": [0.0, 0.0, -15.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.5, 1.5, 1.5],
+      "trigger_radius_meters": 4.0,
+      "poh_requirement": 85.0,
+      "category": "EsportsCombatUnit"
+    },
+    {
+      "name": "CyberBike_CourierRover_Totem",
+      "mesh_asset": "heavenlyBound/assets/models/cyberbike.glb",
+      "narrative_role": "High-speed fuel harvester and reconnaissance drone courier traversing sector supply lines.",
+      "unit_class": "PacejkaReconBike",
+      "position": [-8.0, 0.0, -10.0],
+      "rotation": [0.0, 0.7071, 0.0, 0.7071],
+      "scale": [1.0, 1.0, 1.0],
+      "trigger_radius_meters": 2.5,
+      "poh_requirement": 60.0,
+      "category": "HarvesterRover"
+    },
+    {
+      "name": "Sovereign_Lodge_Hearth_Counter",
+      "mesh_asset": "heavenlyBound/assets/models/CYBER+AD.glb",
+      "narrative_role": "Central interactive guild counter for clan governance, merchandise inspection, and Siren streaming.",
+      "store_id": "lodge_hearth_citadel_01",
+      "store_title": "Seraphim Sovereign Lodge & Merch Emporium",
+      "position": [12.0, 0.0, -5.0],
+      "rotation": [0.0, -0.7071, 0.0, 0.7071],
+      "scale": [1.0, 1.0, 1.0],
+      "trigger_radius_meters": 3.0,
+      "staff_did": "did:atlantis:lodge_grandmaster",
+      "escrow_usdc": 500.0,
+      "category": "LodgeStorefront"
+    },
+    {
+      "name": "Siren_Katana_Trophy_Splat",
+      "mesh_asset": "heavenlyBound/assets/models/weapons/cyberpunk_katana.glb",
+      "narrative_role": "Commemorative tournament trophy forged with Coral State Channel cryptographic proof.",
+      "position": [12.0, 1.2, -5.0],
+      "rotation": [0.3826, 0.0, 0.0, 0.9238],
+      "scale": [0.8, 0.8, 0.8],
+      "trigger_radius_meters": 1.5,
+      "is_gaussian_splat_cloud": true,
+      "category": "TournamentTrophy"
+    }
+  ],
+  "acoustic_profiles": [
+    {
+      "name": "Citadel_Esports_Arena_Reverb",
+      "position": [0.0, 2.0, 0.0],
+      "volume_m3": 4500.0,
+      "surface_area_m2": 2100.0,
+      "average_absorption_alpha": 0.22,
+      "ref_distance_m": 5.0,
+      "rolloff_factor": 1.0,
+      "is_siren_emitter": true,
+      "siren_frequency_hz": 432.0,
+      "broadcaster_daughter": "Asterope"
+    },
+    {
+      "name": "Lodge_Hearth_Ambient_Lounge",
+      "position": [12.0, 1.5, -5.0],
+      "volume_m3": 850.0,
+      "surface_area_m2": 420.0,
+      "average_absorption_alpha": 0.35,
+      "ref_distance_m": 2.0,
+      "rolloff_factor": 1.2,
+      "is_siren_emitter": true,
+      "siren_frequency_hz": 528.0,
+      "broadcaster_daughter": "Alcyone"
+    }
+  ],
+  "colliders": [
+    {
+      "name": "City_Asphalt_Pacejka_Grid",
+      "type": "PACEJKA_SURFACE",
+      "position": [0.0, -0.05, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [150.0, 0.1, 150.0],
+      "friction_coefficient": 0.95,
+      "is_splat_cloud": false
+    },
+    {
+      "name": "Lodge_Sanctuary_Barrier",
+      "type": "STATIC_CONVEX_HULL",
+      "position": [12.0, 1.5, -5.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [6.0, 3.0, 6.0],
+      "is_splat_cloud": false
+    }
+  ]
+}

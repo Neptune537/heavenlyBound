@@ -1,0 +1,19 @@
+[package]
+name = "lemuria_leptos_client"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Full-stack Leptos frontend hosting the <canvas id='nautilus-viewport'>, use_kuroshio_websocket hook, Google Auth button, and 3D Virtual Storefront UI"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+atlantis_protocol.workspace = true
+lemuria_engine = { path = "../lemuria_engine" }
+nautilus_world = { path = "../nautilus_world" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+glam.workspace = true
+bytemuck.workspace = true

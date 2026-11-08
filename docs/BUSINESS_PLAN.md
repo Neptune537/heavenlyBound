@@ -276,7 +276,7 @@ Virtue themes (justice, wisdom, protection) are framed universally to broaden ap
 - Parent/guardian considerations (COPPA-ready design)
 
 **Phase 2 (Months 7–12)**
-- Mobile apps (React Native / Flutter)
+- Mobile & XR apps (Pure-Rust Lemuria V2 + Nautilus WebAssembly & Android APK)
 - Advanced narrative quests (47 Ronin, Paladin oath)
 - Mentor–mentee matching
 - Non-crypto marketplace

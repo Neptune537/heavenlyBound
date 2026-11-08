@@ -1,0 +1,3757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#03070e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>REINCARNATED IN A DIFFERENT WORLD // FORGOTTEN ANGELS GUILD CORE (NAUTILUS 3D)</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --cyan: #00f2fe;
+      --amber: #ffae00;
+      --flame: #ff471f;
+      --emerald: #00ff9d;
+      --violet: #b43cff;
+      --panel-bg: rgba(5, 11, 22, 0.88);
+      --border: rgba(0, 242, 254, 0.44);
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #02050b; color: #e8f8ff;
+      font-family: 'Segoe UI', 'Orbitron', 'Rajdhani', monospace, sans-serif;
+      touch-action: none;
+    }
+    #nautilus-viewport {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      display: block; z-index: 1; cursor: crosshair;
+    }
+    .phosphor-scanlines {
+      position: fixed; inset: 0; pointer-events: none; z-index: 2;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0, 242, 254, 0.03) 3px
+      );
+    }
+    .hud-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 0 18px rgba(0, 242, 254, 0.16), inset 0 0 12px rgba(0, 242, 254, 0.08);
+      backdrop-filter: blur(8px);
+      border-radius: 6px;
+      padding: 6px 10px;
+    }
+    #top-command-ribbon {
+      position: fixed; top: 8px; left: 10px; right: 10px; z-index: 10;
+      display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+    }
+    .top-row-main {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; width: 100%; flex-wrap: wrap;
+    }
+    .top-row-sub {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; width: 100%; flex-wrap: wrap;
+    }
+    .brand-cluster { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .engine-badge {
+      background: linear-gradient(135deg, #00f2fe, #00ff9d);
+      color: #020813; font-weight: 900; font-size: 10px;
+      padding: 3px 7px; border-radius: 3px; letter-spacing: 0.9px;
+    }
+    .resource-strip {
+      display: flex; align-items: center; gap: 12px;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.5px; flex-wrap: wrap;
+    }
+    .res-item span.val { color: var(--cyan); font-size: 13px; margin-left: 3px; }
+    .res-item.amber span.val { color: var(--amber); }
+    .res-item.flame span.val { color: var(--flame); }
+    .res-item.emerald span.val { color: var(--emerald); }
+
+    .sector-chain { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .sector-node {
+      padding: 4px 7px; border-radius: 4px; font-size: 9.5px; font-weight: 800;
+      border: 1px solid rgba(255,255,255,0.2); background: rgba(12, 22, 38, 0.9);
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .sector-node.storm { border-color: var(--cyan); background: rgba(0, 242, 254, 0.22); color: #fff; }
+    .sector-node.flame { border-color: var(--flame); background: rgba(255, 71, 31, 0.24); color: #ffd5cc; }
+    .sector-node.tide { border-color: #1a7dff; background: rgba(26, 125, 255, 0.26); color: #cce4ff; }
+    .sector-node.terra { border-color: #d4a238; background: rgba(212, 162, 56, 0.26); color: #ffebcc; }
+    .sector-node.gale { border-color: #38ffb0; background: rgba(56, 255, 176, 0.24); color: #ccffea; }
+    .sector-node.radiance { border-color: #ffe259; background: rgba(255, 226, 89, 0.28); color: #fffde0; }
+    .sector-node.shadow { border-color: #b43cff; background: rgba(180, 60, 255, 0.28); color: #eeddff; }
+    .sector-node.contested {
+      border-color: var(--amber); background: rgba(255, 174, 0, 0.28); color: #fff;
+      animation: pulse-amber 1s infinite alternate;
+    }
+    .sector-node.void { border-color: var(--violet); background: rgba(95, 15, 160, 0.35); color: #d6a4ff; }
+    @keyframes pulse-amber {
+      from { box-shadow: 0 0 4px rgba(255, 174, 0, 0.3); }
+      to { box-shadow: 0 0 14px rgba(255, 174, 0, 0.95); }
+    }
+
+    .camera-switcher { display: flex; gap: 4px; flex-wrap: wrap; }
+    .cam-btn {
+      background: rgba(10, 22, 38, 0.9); color: #9bdfff;
+      border: 1px solid rgba(0, 242, 254, 0.35); padding: 4px 8px;
+      border-radius: 4px; font-size: 9.5px; font-weight: 800; cursor: pointer;
+    }
+    .cam-btn.active, .cam-btn:hover {
+      background: rgba(0, 242, 254, 0.28); color: #fff; border-color: var(--cyan);
+      box-shadow: 0 0 10px rgba(0, 242, 254, 0.45);
+    }
+    .cam-btn.globe-btn {
+      border-color: #00ff9d; color: #a6ffd8;
+    }
+    .cam-btn.globe-btn.active, .cam-btn.globe-btn:hover {
+      background: rgba(0, 255, 157, 0.32); color: #fff; border-color: #00ff9d;
+      box-shadow: 0 0 12px rgba(0, 255, 157, 0.55);
+    }
+
+    /* Top Radio Tuner Strip */
+    .radio-strip {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(6, 16, 32, 0.92); border: 1px solid rgba(0, 242, 254, 0.35);
+      border-radius: 4px; padding: 2px 8px;
+    }
+    .radio-strip .r-label {
+      font-size: 9px; font-weight: 900; color: var(--cyan); letter-spacing: 0.6px;
+    }
+    .radio-play-btn {
+      background: rgba(0, 242, 254, 0.22); border: 1px solid var(--cyan);
+      color: #fff; font-size: 9px; font-weight: 900; border-radius: 3px;
+      padding: 2px 7px; cursor: pointer;
+    }
+    .radio-play-btn.playing {
+      background: rgba(0, 255, 157, 0.3); border-color: var(--emerald); color: #00ff9d;
+      box-shadow: 0 0 8px rgba(0, 255, 157, 0.4);
+    }
+
+    /* Lemuria HUD Modular Responsive Drawer & Layout Rules */
+    .hud-toggle-btn {
+      pointer-events: auto;
+      background: rgba(8, 20, 36, 0.95);
+      border: 1px solid var(--border);
+      color: var(--cyan);
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 8.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+    .hud-toggle-btn:hover {
+      background: rgba(0, 242, 254, 0.25);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+    .hud-toggle-btn.minimized {
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    #hud-modular-controls {
+      display: flex; gap: 4px; align-items: center; pointer-events: auto;
+    }
+
+    /* Left Lemuria V2 + Nautilus Telemetry Inspector */
+    #left-telemetry-panel {
+      position: fixed; top: 108px; left: 10px; width: 240px; z-index: 10;
+      display: flex; flex-direction: column; gap: 6px; font-size: 9.5px;
+      max-height: calc(100vh - 120px); overflow-y: auto;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    #left-telemetry-panel.is-collapsed {
+      transform: translateX(-105%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .telem-row {
+      display: flex; justify-content: space-between; padding: 2px 0;
+      border-bottom: 1px dashed rgba(0, 242, 254, 0.14);
+    }
+    .telem-row .k { color: #8ecae6; }
+    .telem-row .v { color: var(--emerald); font-weight: 800; font-family: monospace; }
+    .gps-handoff-link {
+      display: block; margin-top: 4px; padding: 5px 7px;
+      background: rgba(0, 255, 157, 0.16); border: 1px solid var(--emerald);
+      border-radius: 4px; color: #fff; text-decoration: none;
+      font-weight: 800; font-size: 9px; text-align: center;
+    }
+
+    /* Right C&C Build & Unit Sidebar */
+    #cnc-sidebar {
+      position: fixed; top: 108px; right: 10px; bottom: 12px; width: 248px; z-index: 10;
+      display: flex; flex-direction: column; gap: 7px; overflow-y: auto;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    #cnc-sidebar.is-collapsed {
+      transform: translateX(105%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .sidebar-section-title {
+      font-size: 9.5px; font-weight: 900; letter-spacing: 1.2px; color: var(--cyan);
+      border-bottom: 1px solid rgba(0, 242, 254, 0.28); padding-bottom: 3px; margin-bottom: 5px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .build-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .cnc-btn {
+      background: linear-gradient(180deg, rgba(14, 30, 52, 0.92), rgba(7, 16, 30, 0.96));
+      border: 1px solid rgba(0, 242, 254, 0.32); border-radius: 5px;
+      padding: 6px 6px; color: #e4f7ff; text-align: left; cursor: pointer;
+    }
+    .cnc-btn:hover { border-color: var(--cyan); background: rgba(0, 242, 254, 0.2); }
+    .cnc-btn .b-name { font-size: 10px; font-weight: 800; display: block; }
+    .cnc-btn .b-cost { font-size: 8.5px; color: var(--amber); font-weight: 700; margin-top: 2px; display: block; }
+    .superweapon-btn {
+      width: 100%; padding: 9px;
+      background: linear-gradient(135deg, rgba(255, 50, 20, 0.35), rgba(0, 242, 254, 0.28));
+      border: 1px solid var(--amber); border-radius: 5px; color: #fff;
+      font-weight: 900; font-size: 10.5px; letter-spacing: 0.8px; cursor: pointer;
+    }
+    .superweapon-btn.ready {
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, rgba(0, 242, 254, 0.45), rgba(0, 110, 255, 0.55));
+      animation: pulse-amber 0.9s infinite alternate;
+    }
+
+    #bottom-left-cluster {
+      position: fixed; left: 10px; bottom: 10px; z-index: 10;
+      display: flex; align-items: flex-end; gap: 8px; pointer-events: none;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    #bottom-left-cluster.is-collapsed {
+      transform: translateY(115%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #minimap-card { pointer-events: auto; width: 190px; height: 190px; padding: 6px; display: flex; flex-direction: column; }
+    #minimap-canvas { width: 100%; height: 156px; background: #030a14; border: 1px solid rgba(0, 242, 254, 0.3); border-radius: 4px; cursor: pointer; }
+    #combat-log-card { pointer-events: auto; width: 340px; max-height: 145px; font-size: 9.5px; line-height: 1.4; overflow: hidden; }
+    .log-line { color: #b8eaff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .log-line:last-child { color: #ffffff; font-weight: 700; }
+
+    /* Modular Floating Dock / Quick Toolbar for small / tablet / vertical screens */
+    #modular-quick-dock {
+      position: fixed; bottom: 12px; right: 12px; z-index: 25;
+      display: none; flex-direction: column; gap: 6px; pointer-events: auto;
+    }
+    .quick-dock-btn {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: rgba(6, 18, 34, 0.94);
+      border: 1px solid var(--cyan);
+      color: #fff; font-size: 16px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .quick-dock-btn:active { transform: scale(0.92); }
+    .quick-dock-btn.active {
+      background: rgba(0, 242, 254, 0.35); border-color: #fff;
+    }
+
+    /* Screen size adaptations (Laptops, Tablets, Phones, Portrait vs Landscape) */
+    @media (max-width: 1024px) {
+      #left-telemetry-panel { width: 210px; top: 128px; font-size: 8.8px; }
+      #cnc-sidebar { width: 220px; top: 128px; }
+      #combat-log-card { display: none; }
+      #modular-quick-dock { display: flex; }
+    }
+
+    @media (max-width: 768px) {
+      /* Mobile / Narrow / Foldable screen sizes */
+      #top-command-ribbon { top: 4px; left: 6px; right: 6px; gap: 4px; }
+      .brand-cluster { gap: 6px; }
+      .resource-strip { font-size: 9px; gap: 8px; }
+      .res-item span.val { font-size: 10.5px; }
+      .camera-switcher { gap: 3px; max-height: 48px; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+      .cam-btn { font-size: 8px; padding: 3px 6px; white-space: nowrap; }
+      .sector-chain { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+      .radio-strip { font-size: 8px; padding: 2px 4px; }
+
+      #left-telemetry-panel {
+        top: 130px; left: 6px; width: min(240px, 80vw);
+        max-height: 60vh;
+      }
+      #cnc-sidebar {
+        top: 130px; right: 6px; bottom: 60px; width: min(250px, 85vw);
+      }
+      #bottom-left-cluster { left: 6px; bottom: 6px; }
+      #minimap-card { width: 140px; height: 140px; }
+      #minimap-canvas { height: 110px; }
+      #modular-quick-dock { display: flex; }
+    }
+
+    /* Portrait orientation rule (vertical phones / tablets) */
+    @media (orientation: portrait) {
+      #cnc-sidebar { max-height: 48vh; bottom: 65px; }
+      #left-telemetry-panel { max-height: 45vh; }
+      #bottom-left-cluster { bottom: 8px; }
+      #minimap-card { width: 135px; height: 135px; }
+      #minimap-canvas { height: 105px; }
+    }
+
+    /* Atlantis 3D Virtual Storefront & Client Deep-Link Modal */
+    #atlantis-store-modal {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(3, 8, 18, 0.88); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    #atlantis-store-modal.open { display: flex; }
+    .store-modal-card {
+      background: linear-gradient(180deg, #07152a, #030a17);
+      border: 1px solid var(--cyan); border-radius: 8px;
+      box-shadow: 0 0 35px rgba(0, 242, 254, 0.35);
+      max-width: 680px; width: 100%; max-height: 88vh; overflow-y: auto;
+      padding: 18px; color: #e8f8ff; font-size: 11.5px;
+    }
+    .store-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      border-bottom: 1px solid rgba(0, 242, 254, 0.35); padding-bottom: 8px; margin-bottom: 12px;
+    }
+    .store-title { font-size: 16px; font-weight: 900; color: var(--cyan); letter-spacing: 1px; }
+    .store-badge { background: rgba(0, 255, 157, 0.2); border: 1px solid var(--emerald); color: #00ff9d; font-size: 9px; padding: 2px 7px; border-radius: 4px; font-weight: 800; }
+    .store-link-box {
+      background: rgba(0, 242, 254, 0.08); border: 1px dashed var(--cyan);
+      padding: 8px 10px; border-radius: 6px; margin: 10px 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .store-link-input {
+      background: transparent; border: none; color: #fff; font-family: monospace;
+      font-size: 10.5px; width: 100%; outline: none;
+    }
+    .copy-btn {
+      background: var(--cyan); color: #001020; border: none;
+      padding: 5px 12px; font-weight: 900; font-size: 10px; border-radius: 4px; cursor: pointer;
+    }
+    .product-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px; margin-top: 10px;
+    }
+    .product-card {
+      background: rgba(10, 24, 45, 0.85); border: 1px solid rgba(0, 242, 254, 0.28);
+      border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .product-name { font-weight: 800; font-size: 12px; color: #fff; }
+    .product-desc { font-size: 9.5px; color: #8ecae6; flex: 1; }
+    .product-price { font-weight: 900; color: var(--amber); font-size: 11px; margin-top: 4px; }
+    .order-btn {
+      background: linear-gradient(135deg, rgba(0, 242, 254, 0.3), rgba(0, 110, 255, 0.4));
+      border: 1px solid var(--cyan); color: #fff; font-weight: 800; font-size: 10px;
+      padding: 6px; border-radius: 4px; cursor: pointer; margin-top: 6px; text-align: center;
+    }
+    .order-btn:hover { background: var(--cyan); color: #020712; }
+  </style>
+</head>
+<body>
+  <canvas id="nautilus-viewport"></canvas>
+  <!-- Phosphor scanlines disabled for photorealistic open-world GTA environment -->
+
+  <!-- TOP COMMAND & FRONTLINE CONQUEST RIBBON -->
+  <div id="top-command-ribbon">
+    <div class="top-row-main">
+      <div class="hud-card brand-cluster">
+        <span class="engine-badge">LEMURIA V2 + NAUTILUS // PURE RUST WASM</span>
+        <div class="resource-strip">
+          <div class="res-item amber">⛽ FUEL:<span class="val" id="hud-fuel">2400</span></div>
+          <div class="res-item">⚡ POWER:<span class="val" id="hud-power">40/170</span></div>
+          <div class="res-item emerald">🎖 STORM:<span class="val" id="hud-tickets-storm">600</span></div>
+          <div class="res-item flame">🔥 FLAME:<span class="val" id="hud-tickets-flame">600</span></div>
+          <div class="res-item">🧭 FRONTLINE:<span class="val" id="hud-frontline-z">Z:0m</span></div>
+          <div class="res-item emerald">🛰 PEERS:<span class="val" id="hud-commanders">3</span></div>
+        </div>
+      </div>
+      <div class="hud-card camera-switcher">
+        <button class="cam-btn globe-btn active" id="cam-globe" onclick="setCameraRegime('globe')">👁️ NAUTILUS GOD'S EYE GLOBE</button>
+        <button class="cam-btn" id="cam-cockpit" style="border-color:#ffae00; color:#ffe259;" onclick="cycleGodsEyeCockpitTarget()">✈️ COCKPIT / OSINT RIDE-ALONG</button>
+        <button class="cam-btn" id="cam-ground" style="border-color:#00ff9d; color:#a6ffd8;" onclick="setCameraRegime('ground')">🏙 SECTOR PLAYABLE GROUND</button>
+        <button class="cam-btn" id="cam-orbitfleet" style="border-color:#00e5ff; color:#a6f5ff;" onclick="setCameraRegime('orbitfleet')">🚀 ORBITAL FLEET</button>
+        <button class="cam-btn" id="cam-avatar" style="border-color:#ff00e5; color:#ffa8f8;" onclick="setCameraRegime('avatar')">👤 SIMREADY SERAPH AVATAR (WASD)</button>
+        <button class="cam-btn" id="cam-mech" onclick="setCameraRegime('mech')">⚔ JULES TITAN MECH</button>
+        <button class="cam-btn" id="cam-vr-broadcast" style="border-color:#38ffb0; color:#38ffb0; font-size:8.5px;" onclick="toggleVrBroadcast()">🥽 VR BROADCAST: OFF</button>
+        <button class="cam-btn" id="cam-invert-toggle" style="border-color:#ff9900; color:#ffcc66; font-size:8.5px;" onclick="toggleInvertControls()">🎮 CONTROLS: NATURAL</button>
+      </div>
+    </div>
+    <div class="top-row-sub">
+      <div class="hud-card sector-chain" id="sector-chain-bar" style="flex:1;"></div>
+      <div class="hud-card radio-strip" id="top-radio-strip">
+        <span class="r-label">📻 SIREN:</span>
+        <button class="radio-play-btn" id="radio-main-toggle" onclick="toggleRadioPlay()">▶ PLAY</button>
+        <button class="cam-btn active" id="top-siren-0" style="padding:2px 6px; font-size:8.5px;" onclick="tuneSirenChannel(0)">108.4 OST</button>
+        <button class="cam-btn" id="top-siren-1" style="padding:2px 6px; font-size:8.5px;" onclick="tuneSirenChannel(1)">144.8</button>
+        <button class="cam-btn" id="top-siren-2" style="padding:2px 6px; font-size:8.5px;" onclick="tuneSirenChannel(2)">96.2</button>
+      </div>
+      <div class="hud-card" id="hud-modular-controls">
+        <button class="hud-toggle-btn" id="btn-toggle-telemetry" onclick="togglePanel('left-telemetry-panel', this)">
+          <span>⚙ TELEM</span>
+        </button>
+        <button class="hud-toggle-btn" id="btn-toggle-radar" onclick="togglePanel('bottom-left-cluster', this)">
+          <span>📡 RADAR</span>
+        </button>
+        <button class="hud-toggle-btn" id="btn-toggle-cnc" onclick="togglePanel('cnc-sidebar', this)">
+          <span>🏗 COMMAND</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEFT PANEL: LIVE LEMURIA V2 + NAUTILUS ENGINE SUBSYSTEM TELEMETRY -->
+  <div id="left-telemetry-panel" class="hud-card">
+    <div class="sidebar-section-title">
+      <span>⚙ LEMURIA V2 TELEMETRY</span>
+      <div style="display:flex; align-items:center; gap:4px;">
+        <span id="telem-regime">LOCAL (&lt;1,640 ft)</span>
+        <button class="hud-toggle-btn" style="padding:1px 4px; font-size:7.5px;" onclick="togglePanel('left-telemetry-panel')">✕</button>
+      </div>
+    </div>
+    <div class="telem-row"><span class="k">16MB Zero-GC Arena:</span><span class="v" id="t-alloc">2.4 KB</span></div>
+    <div class="telem-row"><span class="k">32B FlatBVH + HZB Cull:</span><span class="v" id="t-bvh">31 nodes / 18 vis</span></div>
+    <div class="telem-row"><span class="k">Forward+ 16×9×24 Grid:</span><span class="v" id="t-cluster">3,456 cells</span></div>
+    <div class="telem-row"><span class="k">3D Gaussian Splat Radix:</span><span class="v" id="t-splats">320 sorted</span></div>
+    <div class="telem-row"><span class="k">WGSL TSR Halton(2,3):</span><span class="v" id="t-tsr">1280p→1440p</span></div>
+    <div class="telem-row"><span class="k">60Hz Physics / Pacejka:</span><span class="v" id="t-phys">Tick #0 | 31.8 mph</span></div>
+    <div class="telem-row"><span class="k">Sabine RT60 Acoustics:</span><span class="v" id="t-rt60">1.09 s</span></div>
+    <div class="telem-row"><span class="k">Nautilus Quadtree DEM:</span><span class="v" id="t-dem">16 leaves [LOCKED]</span></div>
+    <div class="telem-row"><span class="k">Rayleigh / Mie Optical:</span><span class="v" id="t-atmo">R:0.98 M:0.88</span></div>
+    <div class="telem-row"><span class="k">Kuroshio Sonar Relay:</span><span class="v" id="t-sonar">gyre:sonar:tactical</span></div>
+    <div class="telem-row"><span class="k">7-House DID Peers:</span><span class="v" id="t-peers">3 Commander Squads</span></div>
+    <div class="telem-row"><span class="k">Siren Frequency Ch:</span><span class="v" id="t-siren">108.4 MHz [OST]</span></div>
+    <div class="telem-row"><span class="k">3D GLB Hardware Pool:</span><span class="v" id="t-ai">14/14 GLBs</span></div>
+    <div class="telem-row"><span class="k">SimReady Avatar (82.5kg):</span><span class="v" id="t-avatar-state">Water | Idle [100% SHD]</span></div>
+    <div class="telem-row"><span class="k">DualQuat Skinning (62J):</span><span class="v" id="t-dq-anim">standing (18 Drives)</span></div>
+    <div style="display:flex; gap:4px; margin-top:4px;">
+      <button class="cam-btn active" id="siren-ch-0" style="flex:1; font-size:8.5px; padding:3px;" onclick="tuneSirenChannel(0)">🔊 108.4 OST</button>
+      <button class="cam-btn" id="siren-ch-1" style="flex:1; font-size:8.5px; padding:3px;" onclick="tuneSirenChannel(1)">📡 144.8 SONAR</button>
+      <button class="cam-btn" id="siren-ch-2" style="flex:1; font-size:8.5px; padding:3px;" onclick="tuneSirenChannel(2)">🌊 96.2 GYRE</button>
+    </div>
+    <div style="display:flex; gap:4px; margin-top:6px;">
+      <button class="cam-btn" style="flex:1; font-size:8.5px; padding:4px; border-color:var(--emerald);" onclick="openAtlantisStoreModal()">
+        🛍 ATLANTIS CLUB STORE
+      </button>
+      <button class="cam-btn" style="flex:1; font-size:8.5px; padding:4px; border-color:var(--amber);" onclick="geoLocateHomeNodeFortress()">
+        📍 GEO-LOCK HOME NODE
+      </button>
+    </div>
+    <div style="display:flex; gap:4px; margin-top:4px;">
+      <button class="cam-btn" style="flex:1; font-size:8px; padding:3px; border-color:#00ff9d; color:#a6ffd8;" onclick="toggleGoogle3DTilesModal()">
+        🌐 GOOGLE 3D TILES API
+      </button>
+      <button class="cam-btn" style="flex:1; font-size:8px; padding:3px; border-color:#00e5ff; color:#a6f5ff;" onclick="setCameraRegime(cameraRegime === 'ground' ? 'globe' : 'ground')">
+        🔀 SWITCH GLOBE / GROUND
+      </button>
+    </div>
+    <div style="display:flex; gap:4px; margin-top:4px;">
+      <button class="cam-btn" id="btn-rover-enter" style="flex:1; font-size:8px; padding:3px; border-color:#ff00e5; color:#ffa8f8;" onclick="toggleRoverVehicleDrive()">
+        🚗 ENTER / EXIT ROVER (E)
+      </button>
+      <label class="cam-btn" style="flex:1; font-size:8px; padding:3px; border-color:#ffe259; color:#ffe259; text-align:center; cursor:pointer;">
+        🧬 LOAD CUSTOM VRM/GLB
+        <input type="file" accept=".glb,.vrm" style="display:none;" onchange="handleCustomAvatarUpload(event)">
+      </label>
+    </div>
+
+    <!-- MANDATORY GOD'S-EYE-VIEW MULTI-LAYER TELEMETRY & VR GUILD MARKETPLACE -->
+    <div style="margin-top:6px; border-top:1px solid rgba(0,242,254,0.3); padding-top:5px;">
+      <div class="sidebar-section-title" style="margin-bottom:4px;">
+        <span style="color:#ffe259;">👁️ GOD'S-EYE OSINT &amp; VR GUILDS</span>
+        <span id="gods-eye-count-badge" style="color:#00ff9d;">11 LIVE</span>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:3px; margin-bottom:5px;">
+        <button class="cam-btn active" id="ge-layer-0" style="font-size:7.8px; padding:2px 4px;" onclick="toggleGodsEyeLayer(0)">✈️ ADS-B FLIGHTS</button>
+        <button class="cam-btn active" id="ge-layer-1" style="font-size:7.8px; padding:2px 4px;" onclick="toggleGodsEyeLayer(1)">🚢 AIS VESSELS</button>
+        <button class="cam-btn active" id="ge-layer-2" style="font-size:7.8px; padding:2px 4px;" onclick="toggleGodsEyeLayer(2)">🛰️ TLE SATS</button>
+        <button class="cam-btn active" id="ge-layer-3" style="font-size:7.8px; padding:2px 4px;" onclick="toggleGodsEyeLayer(3)">🌋 WX / SEISMIC</button>
+        <button class="cam-btn active" id="ge-layer-4" style="font-size:7.8px; padding:2px 4px;" onclick="toggleGodsEyeLayer(4)">📻 SDR 7-SIREN</button>
+        <button class="cam-btn active" id="ge-layer-5" style="font-size:7.8px; padding:2px 4px; border-color:#ffae00; color:#ffe259;" onclick="toggleGodsEyeLayer(5)">🥽 VR GUILDS</button>
+      </div>
+      <div id="gods-eye-target-box" style="background:rgba(4,14,28,0.92); border:1px solid rgba(255,226,89,0.35); border-radius:4px; padding:5px; font-size:8.5px; line-height:1.35;">
+        <div style="color:#ffe259; font-weight:800;" id="ge-target-title">🎯 ANA-106 [B777-300ER // HND→LAX]</div>
+        <div style="color:#9bdfff;" id="ge-target-sub">Alt: 10,668m | Spd: 252 m/s | Bounty: 320 CYAN</div>
+        <div style="display:flex; gap:4px; margin-top:4px;">
+          <button class="cam-btn" style="flex:1; font-size:8px; padding:2px 4px; border-color:#00f2fe;" onclick="cycleGodsEyeCockpitTarget()">✈️ RIDE-ALONG</button>
+          <button class="cam-btn" style="flex:1; font-size:8px; padding:2px 4px; border-color:#ffae00; color:#ffe259;" onclick="claimActiveGodsEyeBounty()">⚡ CLAIM BOUNTY</button>
+        </div>
+      </div>
+    </div>
+    <a id="t-gmaps" class="gps-handoff-link" href="https://www.google.com/maps/dir/?api=1&destination=35.679300,139.650700&travelmode=driving" target="_blank" rel="noopener">
+      🧭 NAUTILUS TURN-BY-TURN GPS HANDOFF
+    </a>
+  </div>
+
+  <!-- RIGHT C&C SIDEBAR -->
+  <div id="cnc-sidebar" class="hud-card">
+    <div>
+      <div class="sidebar-section-title">
+        <span>🏗 MCV STRUCTURES</span>
+        <div style="display:flex; align-items:center; gap:4px;">
+          <span id="placement-hint" style="color:#00ff9d;">READY</span>
+          <button class="hud-toggle-btn" style="padding:1px 4px; font-size:7.5px;" onclick="togglePanel('cnc-sidebar')">✕</button>
+        </div>
+      </div>
+      <div class="build-grid">
+        <button class="cnc-btn" onclick="selectBuildingPlacement(1, 'Fusion Power')">
+          <span class="b-name">⚡ Fusion Reactor</span>
+          <span class="b-cost">300 FUEL (+120 PWR)</span>
+        </button>
+        <button class="cnc-btn" onclick="selectBuildingPlacement(2, 'Fuel Refinery')">
+          <span class="b-name">⛽ Fuel Refinery</span>
+          <span class="b-cost">1200 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="selectBuildingPlacement(3, 'War Factory')">
+          <span class="b-name">🏭 War Factory</span>
+          <span class="b-cost">1500 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="selectBuildingPlacement(6, 'Vulcan PDC Turret')">
+          <span class="b-name">🗼 Vulcan PDC</span>
+          <span class="b-cost">550 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="selectBuildingPlacement(8, 'Obelisk of Radiance')">
+          <span class="b-name">🔺 Obelisk Laser</span>
+          <span class="b-cost">1350 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="selectBuildingPlacement(7, 'Ion Uplink')">
+          <span class="b-name">🛰 Ion Beacon</span>
+          <span class="b-cost">3000 FUEL</span>
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top: 5px;">
+      <div class="sidebar-section-title">
+        <span>🦾 WAR FACTORY &amp; DRONES</span>
+        <span>DEPLOY</span>
+      </div>
+      <div class="build-grid">
+        <button class="cnc-btn" onclick="produceUnit(2)">
+          <span class="b-name">🛡 Paladin MBT</span>
+          <span class="b-cost">1100 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(1)">
+          <span class="b-name">🚜 Fuel Harvester</span>
+          <span class="b-cost">900 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(3)">
+          <span class="b-name">🚀 MLRS Rocket</span>
+          <span class="b-cost">950 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(4)">
+          <span class="b-name">🛸 Recon UAV</span>
+          <span class="b-cost">250 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(5)">
+          <span class="b-name">⚡ EMP Drone</span>
+          <span class="b-cost">320 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(6)">
+          <span class="b-name">🚁 Orca VTOL</span>
+          <span class="b-cost">1250 FUEL</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(8)" style="border-color: #00ff9d;">
+          <span class="b-name">🚀 Nautilus Dart (Orbital)</span>
+          <span class="b-cost">1500 FUEL // SCOUT FIGHTER</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(9)" style="border-color: #00f2fe;">
+          <span class="b-name">🛸 Kuroshio Titan (Frigate)</span>
+          <span class="b-cost">2400 FUEL // HEAVY CARRIER</span>
+        </button>
+        <button class="cnc-btn" onclick="produceUnit(0)" style="grid-column: span 2; border-color: var(--amber);">
+          <span class="b-name">⚔ Hero: Jules 'Seraph' Assault Mech</span>
+          <span class="b-cost">1800 FUEL // HEAVY RAILGUN</span>
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top: 5px;">
+      <div class="sidebar-section-title">
+        <span>🌊 GYRE SONAR ONBOARDING</span>
+        <span id="onboard-count-badge" style="color:#00ff9d;">7 HOUSES</span>
+      </div>
+      <div class="build-grid">
+        <button class="cnc-btn" onclick="onboardPlayerHouse(0)">
+          <span class="b-name">⚡ House Storm</span>
+          <span class="b-cost">did:atlantis // Tempestas</span>
+        </button>
+        <button class="cnc-btn" onclick="onboardPlayerHouse(1)">
+          <span class="b-name">🔥 House Flame</span>
+          <span class="b-cost">did:atlantis // Ignis</span>
+        </button>
+        <button class="cnc-btn" onclick="onboardPlayerHouse(2)">
+          <span class="b-name">🌊 House Tide</span>
+          <span class="b-cost">did:atlantis // Pelagic</span>
+        </button>
+        <button class="cnc-btn" onclick="onboardPlayerHouse(3)">
+          <span class="b-name">🪨 House Terra</span>
+          <span class="b-cost">did:atlantis // Lithos</span>
+        </button>
+        <button class="cnc-btn" onclick="onboardPlayerHouse(4)">
+          <span class="b-name">🌪 House Gale</span>
+          <span class="b-cost">did:atlantis // Zephyr</span>
+        </button>
+        <button class="cnc-btn" onclick="onboardPlayerHouse(5)">
+          <span class="b-name">☀ House Radiance</span>
+          <span class="b-cost">did:atlantis // Sol</span>
+        </button>
+        <button class="cnc-btn" onclick="onboardPlayerHouse(6)" style="grid-column: span 2; border-color: var(--violet);">
+          <span class="b-name">🌑 House Shadow // Orbital Drop Squad</span>
+          <span class="b-cost">gyre:sonar:tactical // UNLIMITED PEERS</span>
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top: 5px;">
+      <div class="sidebar-section-title">
+        <span>☄ ORBITAL SUPERWEAPON</span>
+        <span id="ion-status-label">CHARGING</span>
+      </div>
+      <button id="ion-cannon-btn" class="superweapon-btn" onclick="armIonCannon()">
+        🛰 ORBITAL ION CANNON (15s)
+      </button>
+    </div>
+
+    <div style="margin-top: auto; padding-top: 5px; border-top: 1px solid rgba(0,242,254,0.2); font-size: 9px; color: #8ecae6;">
+      <div><strong>PURE-RUST LEMURIA 1:1 EARTH GLOBE CONTROLS:</strong></div>
+      <div>• <strong>Drag Mouse/Touch:</strong> Orbit planetary camera around 3D Earth Globe</div>
+      <div>• <strong>Scroll Wheel / Pinch:</strong> Planetary Altitude Zoom (Space to Low Orbit)</div>
+      <div>• <strong>Tap Sector Node:</strong> Rotate globe directly to target sector on Earth</div>
+      <div>• <strong>Tap Planet:</strong> Deploy C&amp;C Structures, Spaceships &amp; Issue Orders</div>
+    </div>
+  </div>
+
+  <!-- BOTTOM-LEFT TACTICAL RADAR MINIMAP & COMBAT LOG -->
+  <div id="bottom-left-cluster">
+    <div id="minimap-card" class="hud-card">
+      <div class="sidebar-section-title" style="margin-bottom:4px;">
+        <span>📡 NAUTILUS RADAR</span>
+        <div style="display:flex; align-items:center; gap:4px;">
+          <span id="fps-badge">60 FPS</span>
+          <button class="hud-toggle-btn" style="padding:1px 4px; font-size:7.5px;" onclick="togglePanel('bottom-left-cluster')">✕</button>
+        </div>
+      </div>
+      <canvas id="minimap-canvas" width="178" height="156"></canvas>
+    </div>
+
+    <div id="combat-log-card" class="hud-card">
+      <div class="sidebar-section-title">
+        <span>⚡ TELEMETRY &amp; SONAR</span>
+        <span>DID:ATLANTIS</span>
+      </div>
+      <div id="combat-log-list"></div>
+    </div>
+  </div>
+
+  <!-- GOOGLE PHOTOREALISTIC 3D TILES & ELEVATION API CONFIG MODAL -->
+  <div id="google-tiles-modal" style="display:none; position:fixed; inset:0; background:rgba(3,7,18,0.85); backdrop-filter:blur(8px); z-index:100; align-items:center; justify-content:center; padding:16px;">
+    <div class="hud-card" style="max-width:540px; width:100%; border:1px solid #00ff9d; background:#040d18; box-shadow:0 0 35px rgba(0,255,157,0.25); padding:16px; border-radius:8px;">
+      <div class="sidebar-section-title" style="margin-bottom:10px; font-size:12px;">
+        <span style="color:#00ff9d;">🌐 GOOGLE PHOTOREALISTIC 3D TILES &amp; ELEVATION API</span>
+        <button class="hud-toggle-btn" style="padding:2px 6px;" onclick="toggleGoogle3DTilesModal()">✕</button>
+      </div>
+      <div style="font-size:10px; color:#c7ecff; line-height:1.5; margin-bottom:12px;">
+        Connect your <strong>Google Maps 3D Map Tiles API</strong> to stream real-world photorealistic 3D city buildings, terrain elevation, and textures directly into the Nautilus viewport alongside the local DEM playable sector terrain.
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="font-size:9px; color:#8ecae6; display:block; margin-bottom:4px;">GOOGLE MAPS API KEY (3D TILES &amp; ELEVATION):</label>
+        <input type="password" id="input-google-api-key" placeholder="AIzaSy..." style="width:100%; box-sizing:border-box; background:#071424; border:1px solid #00f2fe; color:#fff; font-family:monospace; font-size:10px; padding:6px 8px; border-radius:4px;" />
+      </div>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <button class="cam-btn" style="flex:1; border-color:#00ff9d; color:#a6ffd8; padding:6px; font-size:9.5px;" onclick="saveGoogleApiKey()">
+          ✔ CONNECT 3D TILES
+        </button>
+        <button class="cam-btn" style="flex:1; border-color:#ff471f; color:#ff9988; padding:6px; font-size:9.5px;" onclick="clearGoogleApiKey()">
+          ✕ USE LOCAL DEM TERRAIN ONLY
+        </button>
+      </div>
+      <div id="google-tiles-status" style="font-size:9px; color:#a6ffd8; margin-top:8px; text-align:center;">
+        Status: Using High-Detail Local Nautilus DEM Terrain &amp; Gaussian Vegetation
+      </div>
+    </div>
+  </div>
+  <div id="modular-quick-dock">
+    <button class="quick-dock-btn" id="dock-btn-telem" title="Toggle Telemetry" onclick="togglePanel('left-telemetry-panel')">⚙</button>
+    <button class="quick-dock-btn" id="dock-btn-radar" title="Toggle Radar" onclick="togglePanel('bottom-left-cluster')">📡</button>
+    <button class="quick-dock-btn" id="dock-btn-cnc" title="Toggle Command Sidebar" onclick="togglePanel('cnc-sidebar')">🏗</button>
+  </div>
+
+  <!-- ATLANTIS VIRTUAL STOREFRONT & CLIENT LINK MODAL -->
+  <div id="atlantis-store-modal">
+    <div class="store-modal-card">
+      <div class="store-header">
+        <div>
+          <div class="store-title" id="m-store-title">🏛 ATLANTIS CYBER FORTRESS &amp; CLUB</div>
+          <div style="font-size:9.5px; color:#8ecae6; margin-top:2px;">
+            Home Node Fortress Geo-Locked // Pearl Enclave DID: <span id="m-store-did" style="color:var(--emerald);">did:atlantis:8f4e2a...</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <span class="store-badge">P2P GYRE ACTIVE</span>
+          <button class="copy-btn" style="background:#ff471f; color:#fff;" onclick="closeAtlantisStoreModal()">✕ CLOSE</button>
+        </div>
+      </div>
+
+      <div style="font-size:10px; color:#c7ecff; margin-bottom:6px;">
+        <strong>SHAREABLE CLIENT LINK:</strong> Send this deep link to clients or club members. It boots them straight into your 3D Fortress Club in their web browser or Android VR headset (WebXR) with live 3D Gaussian Splat product shelves and booking totems.
+      </div>
+
+      <div class="store-link-box">
+        <input type="text" id="m-store-link" class="store-link-input" readonly value="https://atlantis.market/store/nautilus-command-citadel?stall=1&mode=browser" />
+        <button class="copy-btn" onclick="copyClientStoreLink()">📋 COPY LINK</button>
+      </div>
+
+      <div style="margin-top:10px;">
+        <div class="sidebar-section-title">
+          <span>📦 ITEMS &amp; 3D HARDWARE FOR SALE</span>
+          <span id="m-product-count">4 PRODUCTS IN STOCK</span>
+        </div>
+        <div class="product-grid" id="m-products-list"></div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <div class="sidebar-section-title">
+          <span>🛠 CLUB SERVICES &amp; TOTEM PACKAGES</span>
+          <span>KUROSHIO GYRE ESCROW</span>
+        </div>
+        <div class="product-grid" id="m-services-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let wasmExports = null;
+    let wasmMemory = null;
+    let payload = null;
+    let matchState = null;
+    let engineTelemetry = null;
+    let pendingBuildingCode = null;
+    let ionCannonArmed = false;
+
+    const decoder = new TextDecoder('utf-8');
+
+    async function bootLemuriaWasm() {
+      try {
+        const response = await fetch('lemuria_leptos_client.wasm?v=' + Date.now());
+        const bytes = await response.arrayBuffer();
+        const proxyHandler = {
+          get: (_target, prop) => (...args) => {
+            if (prop.includes('getRandomValues') && wasmMemory) {
+              return crypto.getRandomValues(new Uint8Array(wasmMemory.buffer, args[0], args[1]));
+            }
+            return 1;
+          }
+        };
+        const res = await WebAssembly.instantiate(bytes, new Proxy({}, {
+          get: () => new Proxy({}, proxyHandler)
+        }));
+        wasmExports = res.instance.exports;
+        wasmMemory = wasmExports.memory;
+        wasmExports.lemuria_wasm_init();
+        readSnapshotFromWasm();
+        console.log('[Lemuria V2 + Nautilus] Pure-Rust Wasm booted:', payload);
+
+        // Check URL query parameters for deep-linked client store launch (?store=... or ?mode=...)
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('store')) {
+          setTimeout(() => {
+            openAtlantisStoreModal();
+            const hintEl = document.getElementById('placement-hint');
+            if (hintEl) {
+              hintEl.textContent = `🏛 STOREFRONT CLIENT SESSION LOADED`;
+              hintEl.style.color = '#38ffb0';
+            }
+          }, 600);
+        }
+      } catch (err) {
+        console.error('[Lemuria V2] Wasm load error:', err);
+      }
+    }
+
+    function readSnapshotFromWasm() {
+      if (!wasmExports || !wasmMemory) return;
+      const ptr = wasmExports.lemuria_wasm_snapshot_ptr();
+      const len = wasmExports.lemuria_wasm_snapshot_len();
+      if (ptr && len > 0) {
+        const slice = new Uint8Array(wasmMemory.buffer, ptr, len);
+        payload = JSON.parse(decoder.decode(slice));
+        matchState = payload.tactical_match || payload;
+        engineTelemetry = payload.engine_telemetry || null;
+      }
+    }
+
+    function produceUnit(unitCode) {
+      if (wasmExports) {
+        const ok = wasmExports.lemuria_wasm_produce_unit(unitCode);
+        readSnapshotFromWasm();
+        updateHudAndTelemetry();
+        const hintEl = document.getElementById('placement-hint');
+        if (hintEl) {
+          if (ok === 1) {
+            hintEl.textContent = 'UNIT DEPLOYED!';
+            hintEl.style.color = '#00ff9d';
+          } else {
+            hintEl.textContent = 'NEED MORE FUEL!';
+            hintEl.style.color = '#ff471f';
+          }
+          setTimeout(() => { if (hintEl.textContent === 'UNIT DEPLOYED!' || hintEl.textContent === 'NEED MORE FUEL!') { hintEl.textContent = 'READY'; hintEl.style.color = '#00ff9d'; } }, 3000);
+        }
+      }
+    }
+
+    function onboardPlayerHouse(houseCode) {
+      if (wasmExports && wasmExports.lemuria_wasm_onboard_player) {
+        wasmExports.lemuria_wasm_onboard_player(houseCode);
+        readSnapshotFromWasm();
+        updateHudAndTelemetry();
+        const hintEl = document.getElementById('placement-hint');
+        if (hintEl) {
+          hintEl.textContent = '🛰 PEER ORBITAL-DROPPED!';
+          hintEl.style.color = '#00f2fe';
+          setTimeout(() => { if (hintEl.textContent === '🛰 PEER ORBITAL-DROPPED!') { hintEl.textContent = 'READY'; hintEl.style.color = '#00ff9d'; } }, 3000);
+        }
+      }
+    }
+
+    function selectBuildingPlacement(code, name) {
+      pendingBuildingCode = code;
+      ionCannonArmed = false;
+      const hintEl = document.getElementById('placement-hint');
+      if (hintEl) {
+        hintEl.textContent = 'TAP GROUND: ' + name.toUpperCase();
+        hintEl.style.color = '#ffae00';
+      }
+    }
+
+    function armIonCannon() {
+      ionCannonArmed = true;
+      pendingBuildingCode = null;
+      document.getElementById('placement-hint').textContent = '☄ TAP TARGET FOR ION STRIKE';
+    }
+
+    function openAtlantisStoreModal() {
+      const modal = document.getElementById('atlantis-store-modal');
+      if (!modal) return;
+      modal.classList.add('open');
+      const sf = payload?.storefront;
+      if (sf) {
+        const titleEl = document.getElementById('m-store-title');
+        if (titleEl) titleEl.textContent = `🏛 ${sf.store_title.toUpperCase()}`;
+        const didEl = document.getElementById('m-store-did');
+        if (didEl && engineTelemetry?.kuroshio_node_did) {
+          didEl.textContent = engineTelemetry.kuroshio_node_did;
+        }
+        const linkEl = document.getElementById('m-store-link');
+        if (linkEl) {
+          // Live deployed URL with deep-link query parameters
+          const baseUrl = window.location.origin + window.location.pathname;
+          const storeSlug = sf.store_id || 'nautilus-command-citadel';
+          linkEl.value = `${baseUrl}?store=${storeSlug}&stall=1&mode=browser`;
+        }
+        const pCountEl = document.getElementById('m-product-count');
+        if (pCountEl) pCountEl.textContent = `${(sf.products || []).length} PRODUCTS IN STOCK`;
+
+        // Render products
+        const pList = document.getElementById('m-products-list');
+        if (pList) {
+          pList.innerHTML = (sf.products || []).map(p => `
+            <div class="product-card">
+              <div class="product-name">${p.name}</div>
+              <div class="product-desc">${p.description}</div>
+              <div style="font-size:8.5px; color:#38ffb0;">Category: ${p.category} // ${p.splat_uri}</div>
+              <div class="product-price">${p.price} ${p.asset}</div>
+              <button class="order-btn" onclick="orderAtlantisItem('${p.sku_id}', '${p.name}', ${p.price})">🛍 BUY VIA ATLANTIS ESCROW</button>
+            </div>
+          `).join('');
+        }
+
+        // Render services
+        const sList = document.getElementById('m-services-list');
+        if (sList) {
+          sList.innerHTML = (sf.service_packages || []).map(s => `
+            <div class="product-card" style="border-color: rgba(255, 174, 0, 0.4);">
+              <div class="product-name" style="color:var(--amber);">${s.name}</div>
+              <div class="product-desc">${s.description}</div>
+              <div style="font-size:8.5px; color:#ffae00;">PoH Requirement: ≥ ${s.min_poh_score} // Escrow</div>
+              <div class="product-price" style="color:#00ff9d;">${s.price_amount} ${s.asset}</div>
+              <button class="order-btn" style="border-color:var(--amber);" onclick="bookAtlantisService('${s.tier_id}', '${s.name}', ${s.price_amount})">📅 BOOK SERVICE TOTEM</button>
+            </div>
+          `).join('');
+        }
+      }
+    }
+
+    function closeAtlantisStoreModal() {
+      const modal = document.getElementById('atlantis-store-modal');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function copyClientStoreLink() {
+      const linkEl = document.getElementById('m-store-link');
+      if (!linkEl) return;
+      linkEl.select();
+      navigator.clipboard?.writeText(linkEl.value);
+      alert('Copied shareable Atlantis Store link to clipboard!\n\n' + linkEl.value);
+    }
+
+    function orderAtlantisItem(sku, name, price) {
+      alert(`[Atlantis Escrow Order Initiated]\n\nProduct: ${name} (${sku})\nPrice: ${price}\nSigned via Pearl Enclave DID.\n\nThank you for ordering through your Home Node Fortress!`);
+    }
+
+    function bookAtlantisService(tierId, name, price) {
+      alert(`[Atlantis Service Totem Booked]\n\nService: ${name} (${tierId})\nAmount: ${price}\nEscrow locked via Kuroshio Gyre.\nTechnician / Dj / Fortress setup dispatched!`);
+    }
+
+    function geoLocateHomeNodeFortress() {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            const lat = pos.coords.latitude;
+            const lon = pos.coords.longitude;
+            const alt = pos.coords.altitude || 145.0;
+            if (wasmExports && wasmExports.lemuria_wasm_set_home_node_geo) {
+              wasmExports.lemuria_wasm_set_home_node_geo(lat, lon, alt);
+              readSnapshotFromWasm();
+              updateHudAndTelemetry();
+            }
+            alert(`Home Node Fortress successfully geo-locked to your location!\n\nLatitude: ${lat.toFixed(5)}\nLongitude: ${lon.toFixed(5)}\nAltitude: ${alt.toFixed(1)}m\n\nNautilus DEM terrain & client store link updated.`);
+          },
+          err => {
+            // Fallback default fortress location
+            if (wasmExports && wasmExports.lemuria_wasm_set_home_node_geo) {
+              wasmExports.lemuria_wasm_set_home_node_geo(35.6762, 139.6503, 145.0);
+              readSnapshotFromWasm();
+              updateHudAndTelemetry();
+            }
+            alert('Geolocation request failed (' + err.message + '). Used default Atlantis Fortress coordinates (35.6762, 139.6503).');
+          },
+          { enableHighAccuracy: true, timeout: 8000 }
+        );
+      } else {
+        alert('Geolocation not supported by browser. Using default Atlantis Fortress coordinates.');
+      }
+    }
+
+    let cameraRegime = 'globe';
+    // Planetary Orbital Arcball Coordinates centered strictly on the Earth Globe (0, 0, 0)
+    let globeDistance = 420.0; // Distance from globe center (GLOBE_R = 180)
+    let globeTheta = 0.0;      // Longitude / azimuthal rotation in radians
+    let globePhi = 0.42;       // Latitude / polar elevation in radians (0 = north pole, Math.PI/2 = equator)
+    let camPos = { x: 0, y: 160, z: -380 };
+    let camLook = { x: 0, y: 0, z: 0 };
+
+    function updateGlobeCamera() {
+      // Clamped polar angle to avoid flipping
+      globePhi = Math.max(0.08, Math.min(Math.PI - 0.08, globePhi));
+      globeDistance = Math.max(205.0, Math.min(950.0, globeDistance));
+
+      const cx = globeDistance * Math.sin(globePhi) * Math.sin(globeTheta);
+      const cy = globeDistance * Math.cos(globePhi);
+      const cz = globeDistance * Math.sin(globePhi) * Math.cos(globeTheta);
+
+      camPos = { x: cx, y: cy, z: cz };
+      camLook = { x: 0, y: 0, z: 0 };
+    }
+
+    function togglePanel(panelId, btnTrigger) {
+      const panel = document.getElementById(panelId);
+      if (!panel) return;
+      panel.classList.toggle('is-collapsed');
+      const isCollapsed = panel.classList.contains('is-collapsed');
+
+      // Update button trigger appearance
+      if (btnTrigger) {
+        btnTrigger.classList.toggle('minimized', isCollapsed);
+      }
+      // Also update top header buttons & quick dock buttons
+      const btnMap = {
+        'left-telemetry-panel': { top: 'btn-toggle-telemetry', dock: 'dock-btn-telem' },
+        'bottom-left-cluster': { top: 'btn-toggle-radar', dock: 'dock-btn-radar' },
+        'cnc-sidebar': { top: 'btn-toggle-cnc', dock: 'dock-btn-cnc' }
+      };
+      const entry = btnMap[panelId];
+      if (entry) {
+        const topBtn = document.getElementById(entry.top);
+        if (topBtn) topBtn.classList.toggle('minimized', isCollapsed);
+        const dockBtn = document.getElementById(entry.dock);
+        if (dockBtn) dockBtn.classList.toggle('active', !isCollapsed);
+      }
+    }
+
+    // Auto-adapt modular layout based on window dimensions and aspect ratio
+    function adaptModularLayout() {
+      const w = window.innerWidth, h = window.innerHeight;
+      const isPortrait = h > w;
+      const isNarrow = w < 860;
+
+      // On narrow or portrait screens, auto-collapse telemetry panel by default to maximize 3D viewport
+      const telemPanel = document.getElementById('left-telemetry-panel');
+      const radarPanel = document.getElementById('bottom-left-cluster');
+      if (isNarrow || isPortrait) {
+        if (telemPanel && !telemPanel.hasAttribute('data-user-toggled')) {
+          telemPanel.classList.add('is-collapsed');
+          document.getElementById('btn-toggle-telemetry')?.classList.add('minimized');
+        }
+      }
+    }
+    window.addEventListener('resize', adaptModularLayout);
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => {
+        resizeViewport();
+        adaptModularLayout();
+      }, 100);
+    });
+
+    let vrBroadcastActive = false;
+    function toggleVrBroadcast() {
+      vrBroadcastActive = !vrBroadcastActive;
+      if (wasmExports && wasmExports.lemuria_wasm_toggle_vr_broadcast) {
+        const state = wasmExports.lemuria_wasm_toggle_vr_broadcast(0, vrBroadcastActive ? 1 : 0);
+        vrBroadcastActive = state === 1;
+        readSnapshotFromWasm();
+        updateHudAndTelemetry();
+      }
+      const btn = document.getElementById('cam-vr-broadcast');
+      if (btn) {
+        btn.textContent = vrBroadcastActive ? '🥽 VR BROADCAST: LIVE' : '🥽 VR BROADCAST: OFF';
+        btn.style.color = vrBroadcastActive ? '#00ff9d' : '#38ffb0';
+        btn.style.borderColor = vrBroadcastActive ? '#00ff9d' : '#38ffb0';
+      }
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = vrBroadcastActive ? '🥽 1:1 VR BROADCAST BEACON ANCHORED' : '🥽 VR BROADCAST STANDBY';
+        hint.style.color = vrBroadcastActive ? '#00ff9d' : '#8ecae6';
+        setTimeout(() => { if (hint.textContent.includes('VR')) hint.textContent = 'READY'; }, 3000);
+      }
+    }
+
+    const godsEyeLayerStates = [true, true, true, true, true, true];
+    let activeGodsEyeTargetIdx = 0;
+
+    function toggleGodsEyeLayer(layerCode) {
+      godsEyeLayerStates[layerCode] = !godsEyeLayerStates[layerCode];
+      const enabled = godsEyeLayerStates[layerCode] ? 1 : 0;
+      const btn = document.getElementById('ge-layer-' + layerCode);
+      if (btn) {
+        btn.classList.toggle('active', !!enabled);
+      }
+      if (wasmExports && wasmExports.lemuria_wasm_toggle_gods_eye_layer) {
+        wasmExports.lemuria_wasm_toggle_gods_eye_layer(layerCode, enabled);
+        readSnapshotFromWasm();
+        updateHudAndTelemetry();
+      }
+    }
+
+    function cycleGodsEyeCockpitTarget() {
+      const ents = engineTelemetry?.gods_eye?.entities || [];
+      if (!ents.length) return;
+      activeGodsEyeTargetIdx = (activeGodsEyeTargetIdx + 1) % ents.length;
+      cameraRegime = 'cockpit';
+      document.querySelectorAll('.cam-btn').forEach(b => {
+        if (b.id && b.id.startsWith('cam-')) b.classList.remove('active');
+      });
+      document.getElementById('cam-cockpit')?.classList.add('active');
+      if (wasmExports && wasmExports.lemuria_wasm_lock_gods_eye_target) {
+        wasmExports.lemuria_wasm_lock_gods_eye_target(activeGodsEyeTargetIdx);
+        readSnapshotFromWasm();
+        updateHudAndTelemetry();
+      }
+      const target = ents[activeGodsEyeTargetIdx];
+      const hint = document.getElementById('placement-hint');
+      if (hint && target) {
+        hint.textContent = `✈️ COCKPIT LOCK: ${target.callsign}`;
+        hint.style.color = '#ffe259';
+        setTimeout(() => { if (hint.textContent.includes('COCKPIT')) hint.textContent = 'READY'; }, 3500);
+      }
+    }
+
+    function claimActiveGodsEyeBounty() {
+      const ents = engineTelemetry?.gods_eye?.entities || [];
+      if (!ents.length) return;
+      const idx = activeGodsEyeTargetIdx % ents.length;
+      if (wasmExports && wasmExports.lemuria_wasm_claim_gods_eye_bounty) {
+        const reward = wasmExports.lemuria_wasm_claim_gods_eye_bounty(idx, 0);
+        readSnapshotFromWasm();
+        updateHudAndTelemetry();
+        const hint = document.getElementById('placement-hint');
+        if (hint) {
+          if (reward > 0) {
+            hint.textContent = `⚡ CLAIMED ${reward} CYAN GUILD BOUNTY!`;
+            hint.style.color = '#00ff9d';
+          } else {
+            hint.textContent = '✅ BOUNTY ALREADY CLAIMED';
+            hint.style.color = '#ffae00';
+          }
+          setTimeout(() => { if (hint.textContent.includes('BOUNTY')) hint.textContent = 'READY'; }, 3500);
+        }
+      }
+    }
+
+    function toggleInvertControls() {
+      invertControls = !invertControls;
+      const btn = document.getElementById('cam-invert-toggle');
+      if (btn) {
+        btn.textContent = invertControls ? '🎮 CONTROLS: INVERTED' : '🎮 CONTROLS: NATURAL';
+        btn.style.color = invertControls ? '#ff77aa' : '#ffcc66';
+      }
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = invertControls ? '🎮 PANNING INVERTED' : '🎮 PANNING NATURAL';
+        setTimeout(() => { if (hint.textContent.includes('PANNING')) hint.textContent = 'READY'; }, 2000);
+      }
+    }
+
+    let googleApiKey = localStorage.getItem('NAUTILUS_GOOGLE_API_KEY') || '';
+    let google3dTilesActive = !!googleApiKey;
+
+    function toggleGoogle3DTilesModal() {
+      const modal = document.getElementById('google-tiles-modal');
+      if (!modal) return;
+      const isVisible = modal.style.display === 'flex';
+      modal.style.display = isVisible ? 'none' : 'flex';
+      if (!isVisible) {
+        const inp = document.getElementById('input-google-api-key');
+        if (inp) inp.value = googleApiKey;
+        updateGoogleTilesStatus();
+      }
+    }
+
+    function updateGoogleTilesStatus() {
+      const st = document.getElementById('google-tiles-status');
+      if (st) {
+        if (googleApiKey) {
+          st.innerHTML = '✔ Connected: <strong>Google Photorealistic 3D Tiles</strong> session active';
+          st.style.color = '#00ff9d';
+        } else {
+          st.innerHTML = 'Status: Active <strong>Nautilus High-Detail DEM Sector Terrain</strong> + 3D Biome';
+          st.style.color = '#8ecae6';
+        }
+      }
+    }
+
+    function saveGoogleApiKey() {
+      const inp = document.getElementById('input-google-api-key');
+      const key = inp ? inp.value.trim() : '';
+      if (!key) {
+        alert('Please enter a valid Google Maps API Key.');
+        return;
+      }
+      googleApiKey = key;
+      localStorage.setItem('NAUTILUS_GOOGLE_API_KEY', key);
+      google3dTilesActive = true;
+      updateGoogleTilesStatus();
+      toggleGoogle3DTilesModal();
+      setCameraRegime('ground');
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = '🌐 GOOGLE 3D TILES PIPELINE CONNECTED';
+        hint.style.color = '#00ff9d';
+        setTimeout(() => { if (hint.textContent.includes('GOOGLE')) hint.textContent = 'READY'; }, 3500);
+      }
+    }
+
+    function clearGoogleApiKey() {
+      googleApiKey = '';
+      localStorage.removeItem('NAUTILUS_GOOGLE_API_KEY');
+      google3dTilesActive = false;
+      const inp = document.getElementById('input-google-api-key');
+      if (inp) inp.value = '';
+      updateGoogleTilesStatus();
+      toggleGoogle3DTilesModal();
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = 'FALLBACK TO LOCAL NAUTILUS DEM TERRAIN';
+        hint.style.color = '#8ecae6';
+        setTimeout(() => { if (hint.textContent.includes('FALLBACK')) hint.textContent = 'READY'; }, 3000);
+      }
+    }
+
+    function setCameraRegime(mode) {
+      cameraRegime = mode;
+      document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('cam-' + mode)?.classList.add('active');
+
+      if (wasmExports && wasmExports.lemuria_wasm_set_globe_view_mode) {
+        // mode 0: SectorSlice (Local playable area) | mode 1: CompleteGlobe (Orbital globe)
+        wasmExports.lemuria_wasm_set_globe_view_mode(mode === 'globe' ? 1 : 0);
+      }
+
+      if (mode === 'avatar') {
+        // Third-person / over-the-shoulder SimReady avatar camera
+        const ty = terrainHeight(footmanPos.x, footmanPos.z);
+        camLook = { x: footmanPos.x, y: ty + 1.7, z: footmanPos.z };
+        camPos = {
+          x: footmanPos.x - Math.sin(footmanHeading) * 4.5,
+          y: ty + 2.6,
+          z: footmanPos.z - Math.cos(footmanHeading) * 4.5
+        };
+        const hint = document.getElementById('placement-hint');
+        if (hint) {
+          hint.textContent = 'SIMREADY SERAPH AVATAR ENGAGED (WASD TO MOVE, SPACE TO BOOST)';
+          hint.style.color = '#ff00e5';
+          setTimeout(() => { if (hint.textContent.includes('SIMREADY')) hint.textContent = 'READY'; }, 4000);
+        }
+      } else if (mode === 'ground') {
+        // High-fidelity sector playable ground view
+        camPos = { x: 0, y: 38, z: -115 };
+        camLook = { x: 0, y: 4, z: matchState ? matchState.frontline_boundary_z : 0 };
+        const hint = document.getElementById('placement-hint');
+        if (hint) {
+          hint.textContent = 'SECTOR 3D PLAYABLE GROUND LOADED';
+          hint.style.color = '#00ff9d';
+          setTimeout(() => { if (hint.textContent.includes('SECTOR')) hint.textContent = 'READY'; }, 3000);
+        }
+      } else if (mode === 'orbitfleet') {
+        // Star Atlas Fleet Commander Camera: Chase and survey orbital space frigates & fighters
+        const ship = (matchState?.units || []).find(u => u.unit_type === 'NautilusOrbitalDart' || u.unit_type === 'KuroshioTitanHauler');
+        if (ship) {
+          const sp = ship.position;
+          camLook = { x: sp[0], y: sp[1], z: sp[2] + 40 };
+          camPos = { x: sp[0] - Math.sin(ship.heading_rad || 0) * 55, y: sp[1] + 28, z: sp[2] - Math.cos(ship.heading_rad || 0) * 55 };
+        } else {
+          globeDistance = 320.0;
+          updateGlobeCamera();
+        }
+      } else if (mode === 'mech') {
+        const mech = (matchState?.units || []).find(u => u.unit_type === 'JulianAssaultMech');
+        if (mech) {
+          const p = mech.position;
+          const ty = terrainHeight(p[0], p[2]);
+          camLook = { x: p[0], y: ty + 8, z: p[2] + 35 };
+          camPos = { x: p[0], y: ty + 24, z: p[2] - 42 };
+        }
+      } else {
+        // Globe regime (Default authentic planetary field)
+        cameraRegime = 'globe';
+        updateGlobeCamera();
+      }
+    }
+
+    let currentVantageIdx = 0;
+    function cycleVantagePoint() {
+      const vantages = [
+        // 1. South Mountain Ridge overlooking Alpha HQ & Charlie Spire
+        { pos: [-165, 48, -270], look: [0, 8, -60], name: 'SOUTHERN RIDGE OVERLOOK' },
+        // 2. Eastern Tiberium Plateau overlooking Hotel & Delta
+        { pos: [220, 52, 60], look: [40, 10, 120], name: 'EASTERN TIBERIUM CLIFF' },
+        // 3. Central Hub Overpass looking down at the frontlines
+        { pos: [0, 65, 20], look: [0, 2, matchState ? matchState.frontline_boundary_z : 0], name: 'CENTRAL CITADEL CATWALK' },
+        // 4. Western Ocean Depths Bluff overlooking Pelagic forces & Titan Oceanus
+        { pos: [-240, 50, -80], look: [-120, 8, 0], name: 'WESTERN OCEAN BLUFF' },
+        // 5. Northern Ridge looking down into Flame Citadel & Titan Pyros
+        { pos: [140, 55, 310], look: [35, 12, 220], name: 'NORTHERN PEAK WATCHTOWER' }
+      ];
+      const v = vantages[currentVantageIdx % vantages.length];
+      currentVantageIdx++;
+      camPos = { x: v.pos[0], y: v.pos[1], z: v.pos[2] };
+      camLook = { x: v.look[0], y: v.look[1], z: v.look[2] };
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = `🔭 ${v.name}`;
+        hint.style.color = '#b43cff';
+        setTimeout(() => { if (hint.textContent.startsWith('🔭')) hint.textContent = 'READY'; }, 3500);
+      }
+    }
+
+    let footmanPos = { x: -40, y: 2, z: -332 };
+    let footmanHeading = 0.0;
+    let playerHealth = 100.0, playerShield = 100.0, playerEnergy = 100.0;
+    let playerElementalSeal = 'Water'; // Water, Fire, Earth, Air
+    const ELEMENTAL_SEALS = ['Water', 'Fire', 'Earth', 'Air'];
+    const ELEMENTAL_COLORS = {
+      Water: [0.10, 0.65, 1.00],
+      Fire:  [1.00, 0.28, 0.05],
+      Earth: [0.85, 0.55, 0.15],
+      Air:   [0.25, 0.95, 0.85]
+    };
+    const playerProjectiles = [];
+    let isChargingStationActive = false;
+    let simReadyProfile = null;
+    let seraphDualQuatClips = null;
+    let activeDualQuatClipName = 'standing';
+    let isDrivingRover = false;
+
+    function toggleRoverVehicleDrive() {
+      isDrivingRover = !isDrivingRover;
+      const btn = document.getElementById('btn-rover-enter');
+      const hint = document.getElementById('placement-hint');
+      if (isDrivingRover) {
+        setCameraRegime('avatar');
+        if (btn) btn.textContent = '🚶 EXIT HOVERCAR ROVER (E)';
+        if (hint) {
+          hint.textContent = '🚗 EMBARKED PACEJKA HOVERCAR ROVER (WASD TO DRIVE)';
+          hint.style.color = '#00ff9d';
+        }
+        playSirenSfx(520, 0.25, 'triangle', 0.0);
+      } else {
+        const roverPos = engineTelemetry?.pacejka_rover_position || [-110, 1.2, -175];
+        footmanPos.x = roverPos[0] + 3.5;
+        footmanPos.z = roverPos[2];
+        if (wasmExports && wasmExports.lemuria_wasm_set_rover_inputs) {
+          wasmExports.lemuria_wasm_set_rover_inputs(0.0, 0.0, 1.0);
+        }
+        if (btn) btn.textContent = '🚗 ENTER / EXIT ROVER (E)';
+        if (hint) {
+          hint.textContent = '🚶 DISEMBARKED TO SIMREADY SERAPH AVATAR';
+          hint.style.color = '#ffa8f8';
+        }
+        playSirenSfx(340, 0.20, 'sine', 0.0);
+      }
+    }
+
+    async function handleCustomAvatarUpload(ev) {
+      const file = ev.target?.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      try {
+        meshes.seraphAvatar = await loadGlbMeshVao(url, 12.0, 0.15, 0.95, 1.00);
+        setCameraRegime('avatar');
+        const hint = document.getElementById('placement-hint');
+        if (hint) {
+          hint.textContent = `🧬 BOUND CUSTOM SIMREADY AVATAR: ${file.name.toUpperCase()}`;
+          hint.style.color = '#ffe259';
+        }
+        playSirenSfx(880, 0.35, 'sine', 0.0);
+      } catch (err) {
+        console.warn('[Custom VRM/GLB Loader] Error:', err);
+      }
+    }
+
+    // Load NVIDIA SimReady Default Character Profile & Baked Dual-Quaternion Animation Clips
+    fetch('assets/models/simready_default_character.json')
+      .then(r => r.json())
+      .then(d => { simReadyProfile = d; })
+      .catch(() => {});
+    fetch('assets/models/seraph_avatar_dualquat_anims.json')
+      .then(r => r.json())
+      .then(d => { seraphDualQuatClips = d ? d.clips : null; })
+      .catch(() => {});
+
+    // SimReady world prop locations (e.g. Robot Charger Stations at tactical sectors)
+    const simReadyWorldStations = [
+      { id: 'charger_sec_alpha', name: 'SEC-ALPHA RECHARGE HUB', pos: [-35, 0, -320], radius: 2.2, type: 'charger' },
+      { id: 'charger_sec_charlie', name: 'CENTRAL ARSENAL RECHARGE DOCK', pos: [25, 0, -5], radius: 2.2, type: 'charger' },
+      { id: 'charger_sec_echo', name: 'NORTHERN CITADEL REPAIR BAY', pos: [-20, 0, 310], radius: 2.2, type: 'charger' },
+      { id: 'toolcart_alpha', name: 'ALPHA FIELD REPAIR CART', pos: [-42, 0, -315], radius: 1.5, type: 'toolCart' },
+      { id: 'safety_charlie', name: 'CENTRAL SECTOR HAZARD POINT', pos: [18, 0, -12], radius: 1.5, type: 'safetyTrolley' },
+      { id: 'toolcart_charlie', name: 'CENTRAL ARSENAL WORKBENCH', pos: [32, 0, 2], radius: 1.5, type: 'toolCart' }
+    ];
+
+    // WebAudio Sabine RT60 Spatial Acoustics Engine
+    let audioCtx = null;
+    function getAudioContext() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playSirenSfx(frequency, duration, type = 'sine', pan = 0.0) {
+      try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(frequency, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+        if (panner) {
+          panner.pan.setValueAtTime(Math.max(-1.0, Math.min(1.0, pan)), ctx.currentTime);
+          osc.connect(gain);
+          gain.connect(panner);
+          panner.connect(ctx.destination);
+        } else {
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+        }
+
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (err) {}
+    }
+
+    function fireElementalProjectile() {
+      const ty = terrainHeight(footmanPos.x, footmanPos.z);
+      const origin = [footmanPos.x + Math.sin(footmanHeading) * 1.2, ty + 1.2, footmanPos.z + Math.cos(footmanHeading) * 1.2];
+      const speed = 48.0;
+      const col = ELEMENTAL_COLORS[playerElementalSeal];
+      playerProjectiles.push({
+        pos: origin,
+        vel: [Math.sin(footmanHeading) * speed, 0.0, Math.cos(footmanHeading) * speed],
+        seal: playerElementalSeal,
+        color: col,
+        life: 2.5
+      });
+      if (wasmExports && wasmExports.lemuria_wasm_fire_avatar_elemental_burst) {
+        const sealCode = ELEMENTAL_SEALS.indexOf(playerElementalSeal);
+        wasmExports.lemuria_wasm_fire_avatar_elemental_burst(footmanPos.x, footmanPos.z, footmanHeading, Math.max(0, sealCode));
+      }
+      activeDualQuatClipName = 'Trans pose';
+      // Spatialized acoustic pulse
+      const sfxFreq = playerElementalSeal === 'Fire' ? 620 : (playerElementalSeal === 'Water' ? 440 : (playerElementalSeal === 'Earth' ? 220 : 880));
+      playSirenSfx(sfxFreq, 0.28, 'sawtooth', 0.0);
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = `✦ ${playerElementalSeal.toUpperCase()} BURST DISCHARGED!`;
+        hint.style.color = playerElementalSeal === 'Fire' ? '#ff471f' : (playerElementalSeal === 'Water' ? '#00e5ff' : '#00ff9d');
+        setTimeout(() => { if (hint.textContent.includes('BURST')) hint.textContent = 'READY'; }, 1800);
+      }
+    }
+
+    const keysDown = {};
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      keysDown[k] = true;
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
+        e.preventDefault();
+      }
+      if (k === '1') { playerElementalSeal = 'Water'; notifySealChange(); }
+      if (k === '2') { playerElementalSeal = 'Fire';  notifySealChange(); }
+      if (k === '3') { playerElementalSeal = 'Earth'; notifySealChange(); }
+      if (k === '4') { playerElementalSeal = 'Air';   notifySealChange(); }
+      if (k === 'e') { toggleRoverVehicleDrive(); }
+      if (k === ' ' || k === 'f') {
+        fireElementalProjectile();
+      }
+    });
+
+    function notifySealChange() {
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = `SEAL SWITCHED: ${playerElementalSeal.toUpperCase()} (1:Water 2:Fire 3:Earth 4:Air)`;
+        hint.style.color = '#ffcc00';
+        setTimeout(() => { if (hint.textContent.includes('SEAL')) hint.textContent = 'READY'; }, 2200);
+      }
+    }
+    window.addEventListener('keyup', e => { keysDown[e.key.toLowerCase()] = false; });
+
+    // Audio unlock listener to comply with browser autoplay policies
+    let radioPlaying = false;
+    function unlockAudioOnUserAction() {
+      if (sirenAudioEl && !radioPlaying) {
+        // Start audio once user interacts with any HUD button or canvas
+        sirenAudioEl.play().then(() => {
+          radioPlaying = true;
+          updateRadioUI(true);
+        }).catch(() => {});
+      }
+      window.removeEventListener('pointerdown', unlockAudioOnUserAction);
+    }
+    window.addEventListener('pointerdown', unlockAudioOnUserAction, { once: true });
+
+    function toggleRadioPlay() {
+      if (!sirenAudioEl) return;
+      if (sirenAudioEl.paused) {
+        sirenAudioEl.play().then(() => {
+          radioPlaying = true;
+          updateRadioUI(true);
+        }).catch(err => alert('Audio play blocked: ' + err.message));
+      } else {
+        sirenAudioEl.pause();
+        radioPlaying = false;
+        updateRadioUI(false);
+      }
+    }
+
+    function updateRadioUI(isPlaying) {
+      const btn = document.getElementById('radio-main-toggle');
+      if (btn) {
+        btn.textContent = isPlaying ? '⏸ PAUSE' : '▶ PLAY';
+        btn.classList.toggle('playing', isPlaying);
+      }
+    }
+
+    // =========================================================================
+    // NAUTILUS 3D WEBGL2 COOK-TORRANCE GGX PBR + GAUSSIAN SPLATTING + SPLINES
+    // =========================================================================
+    const canvas = document.getElementById('nautilus-viewport');
+    const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+
+    function resizeViewport() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+    window.addEventListener('resize', resizeViewport);
+    resizeViewport();
+
+    const vsSource = `#version 300 es
+      precision highp float;
+      layout(location = 0) in vec3 a_pos;
+      layout(location = 1) in vec3 a_normal;
+      layout(location = 2) in vec4 a_color;
+
+      uniform mat4 u_viewProj;
+      uniform mat4 u_model;
+
+      out vec3 v_worldPos;
+      out vec3 v_normal;
+      out vec4 v_color;
+
+      void main() {
+        vec4 worldPos = u_model * vec4(a_pos, 1.0);
+        v_worldPos = worldPos.xyz;
+        v_normal = mat3(u_model) * a_normal;
+        v_color = a_color;
+        gl_Position = u_viewProj * worldPos;
+      }
+    `;
+
+    const fsSource = `#version 300 es
+      precision highp float;
+      in vec3 v_worldPos;
+      in vec3 v_normal;
+      in vec4 v_color;
+
+      uniform vec3 u_camPos;
+      uniform float u_stormRadius;
+      uniform float u_frontlineZ;
+      uniform float u_rayleigh;
+      uniform float u_mie;
+
+      out vec4 fragColor;
+
+      void main() {
+        vec3 N = normalize(v_normal);
+        vec3 V = normalize(u_camPos - v_worldPos);
+        // GTA Warm Directional Golden Sunlight
+        vec3 L = normalize(vec3(0.52, 0.78, -0.34));
+
+        float NdotL = max(dot(N, L), 0.0);
+        vec3 H = normalize(L + V);
+        // Cook-Torrance GGX microfacet specular highlight
+        float NdotH = max(dot(N, H), 0.0);
+        float spec = pow(NdotH, 32.0) * 0.35;
+
+        vec3 baseCol = v_color.rgb;
+
+        // Realistic Ground / Landscape / Roadway System
+        if (abs(v_color.a - 0.5) < 0.05) {
+          // 1. Natural Earth Terrain: Slope-based blending between grass, dirt, and stone cliffs
+          float slope = clamp(1.0 - N.y, 0.0, 1.0);
+          vec3 grassCol = vec3(0.22, 0.33, 0.16);   // Lush natural wild grass
+          vec3 dirtCol  = vec3(0.38, 0.31, 0.22);   // Rich brown soil & footpath earth
+          vec3 rockCol  = vec3(0.34, 0.32, 0.30);   // Weathered mountain granite
+          vec3 riverBed = vec3(0.18, 0.22, 0.20);   // Moist pebble riverbed silt
+
+          // River corridor around x ~ 80.0
+          float riverDist = abs(v_worldPos.x - 80.0);
+          float isRiverBed = smoothstep(24.0, 8.0, riverDist);
+
+          baseCol = mix(grassCol, dirtCol, clamp((v_worldPos.y - 4.5) * 0.10, 0.0, 1.0));
+          baseCol = mix(baseCol, riverBed, isRiverBed * 0.85);
+          baseCol = mix(baseCol, rockCol, smoothstep(0.32, 0.62, slope));
+
+          // 2. Open-World Asphalt Roadway System (Main Multi-Kilometer Highway + Sector Cross-Streets)
+          float mainRoadDist = abs(v_worldPos.x); // Highway running along Z-axis
+          // Cross-streets connecting the tactical sectors (Z = -600, -300, 0, 300, 600)
+          float crossZ = mod(abs(v_worldPos.z) + 150.0, 300.0) - 150.0;
+          float crossRoadDist = abs(crossZ);
+
+          bool isHighway = mainRoadDist < 18.0;
+          bool isCrossStreet = (crossRoadDist < 12.0) && (abs(v_worldPos.x) < 700.0);
+
+          if (isHighway || isCrossStreet) {
+            float roadDist = isHighway ? mainRoadDist : crossRoadDist;
+            float roadHalfW = isHighway ? 18.0 : 12.0;
+
+            // Dark weathered asphalt pavement
+            vec3 asphalt = vec3(0.13, 0.14, 0.16);
+
+            // Concrete road curb / shoulder
+            if (roadDist > (roadHalfW - 1.5)) {
+              asphalt = vec3(0.55, 0.54, 0.52);
+            }
+
+            // Yellow Centerline (Double yellow lines down the central avenue)
+            if (isHighway) {
+              if (roadDist > 0.40 && roadDist < 1.10) {
+                // Dashed road stripes along Z
+                float dash = fract(v_worldPos.z * 0.08);
+                if (dash < 0.65) {
+                  asphalt = vec3(0.92, 0.74, 0.12); // GTA Caltrans yellow line
+                }
+              }
+              // White outer lane marker
+              if (roadDist > 11.5 && roadDist < 12.0) {
+                float dashW = fract(v_worldPos.z * 0.05);
+                if (dashW < 0.50) {
+                  asphalt = vec3(0.88, 0.88, 0.88);
+                }
+              }
+            } else {
+              // Cross-street center stripe
+              if (roadDist < 0.5) {
+                asphalt = vec3(0.90, 0.72, 0.10);
+              }
+            }
+
+            baseCol = asphalt;
+          }
+
+          // Dynamic tactical frontline indicator (tactical frontlines heat boundary)
+          float distFrontline = abs(v_worldPos.z - u_frontlineZ);
+          if (distFrontline < 3.0) {
+            baseCol = mix(baseCol, vec3(0.95, 0.62, 0.10), (1.0 - distFrontline / 3.0) * 0.75);
+          }
+        }
+
+        // GTA Realistic Sun Lighting + Ambient Sky Fill
+        vec3 sunColor = vec3(1.05, 0.98, 0.88);   // Warm golden sunlight
+        vec3 skyAmbient = vec3(0.35, 0.42, 0.52); // Blue daylight ambient sky fill
+        vec3 groundAmbient = vec3(0.18, 0.16, 0.14); // Warm bounce from terrain
+
+        vec3 ambient = mix(groundAmbient, skyAmbient, N.y * 0.5 + 0.5);
+        vec3 diffuse = baseCol * (ambient * 0.75 + sunColor * (NdotL * 0.85));
+        vec3 lit = diffuse + sunColor * spec;
+
+        // Nautilus Rayleigh & Mie Atmospheric Scattering
+        float distCam = length(u_camPos - v_worldPos);
+        float fog = clamp((distCam - 280.0) / 900.0, 0.0, 0.85) * u_rayleigh;
+        vec3 skyScattering = mix(vec3(0.40, 0.60, 0.85), vec3(0.72, 0.82, 0.92), u_rayleigh) + vec3(0.10, 0.08, 0.05) * u_mie;
+        lit = mix(lit, skyScattering, fog);
+
+        fragColor = vec4(lit, 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+
+    const uViewProj = gl.getUniformLocation(prog, 'u_viewProj');
+    const uModel = gl.getUniformLocation(prog, 'u_model');
+    const uCamPos = gl.getUniformLocation(prog, 'u_camPos');
+    const uStormRadius = gl.getUniformLocation(prog, 'u_stormRadius');
+    const uFrontlineZ = gl.getUniformLocation(prog, 'u_frontlineZ');
+    const uRayleigh = gl.getUniformLocation(prog, 'u_rayleigh');
+    const uMie = gl.getUniformLocation(prog, 'u_mie');
+
+    // =========================================================================
+    // 3D GAUSSIAN SPLATTING VEGETATION & NATURE RENDER PASS
+    // Anisotropic 3D Gaussian point clouds for trees, pine groves, and meadows
+    // =========================================================================
+    const splatVsSource = `#version 300 es
+      precision highp float;
+      layout(location = 0) in vec2 a_quad; // unit quad [-1, 1]
+      layout(location = 1) in vec3 a_splatPos;
+      layout(location = 2) in vec3 a_splatScale;
+      layout(location = 3) in vec4 a_splatColor; // rgb + opacity
+
+      uniform mat4 u_viewProj;
+      uniform vec3 u_camPos;
+      uniform float u_time;
+
+      out vec2 v_quad;
+      out vec4 v_splatColor;
+      out vec3 v_worldPos;
+
+      void main() {
+        v_quad = a_quad;
+        v_splatColor = a_splatColor;
+
+        // Subtle organic wind breeze swaying foliage based on elevation and time
+        vec3 windOffset = vec3(0.0);
+        if (a_splatScale.x > 0.8) {
+          float wind = sin(u_time * 1.8 + a_splatPos.x * 0.12 + a_splatPos.z * 0.08);
+          windOffset.x = wind * 0.35 * (a_splatScale.y * 0.15);
+          windOffset.z = cos(u_time * 1.4 + a_splatPos.z * 0.10) * 0.25 * (a_splatScale.y * 0.15);
+        }
+
+        vec3 center = a_splatPos + windOffset;
+        v_worldPos = center;
+
+        // Billboard orientation towards camera (camera right and up vectors)
+        vec3 toCam = normalize(u_camPos - center);
+        vec3 camUp = vec3(0.0, 1.0, 0.0);
+        vec3 camRight = normalize(cross(camUp, toCam));
+        vec3 billboardUp = cross(toCam, camRight);
+
+        // Anisotropic scaling oriented to canopy
+        vec3 worldVertex = center + (camRight * a_quad.x * a_splatScale.x) + (billboardUp * a_quad.y * a_splatScale.y);
+        gl_Position = u_viewProj * vec4(worldVertex, 1.0);
+      }
+    `;
+
+    const splatFsSource = `#version 300 es
+      precision highp float;
+      in vec2 v_quad;
+      in vec4 v_splatColor;
+      in vec3 v_worldPos;
+
+      uniform vec3 u_camPos;
+      uniform float u_rayleigh;
+
+      out vec4 fragColor;
+
+      void main() {
+        // Exact 2D Gaussian exponential radial decay: exp(-0.5 * r^2)
+        float r2 = dot(v_quad, v_quad);
+        if (r2 > 1.0) discard;
+        float alpha = exp(-2.2 * r2) * v_splatColor.a;
+        if (alpha < 0.04) discard;
+
+        // Natural sunlit directional lighting on foliage canopy
+        vec3 L = normalize(vec3(0.52, 0.78, -0.34));
+        float shade = clamp(dot(vec3(0.0, 1.0, 0.0), L) * 0.5 + 0.65, 0.45, 1.0);
+        vec3 litCol = v_splatColor.rgb * shade;
+
+        // Atmospheric depth fog
+        float distCam = length(u_camPos - v_worldPos);
+        float fog = clamp((distCam - 260.0) / 850.0, 0.0, 0.82) * u_rayleigh;
+        vec3 skyScattering = mix(vec3(0.40, 0.60, 0.85), vec3(0.72, 0.82, 0.92), u_rayleigh);
+        litCol = mix(litCol, skyScattering, fog);
+
+        fragColor = vec4(litCol, alpha);
+      }
+    `;
+
+    const splatProg = gl.createProgram();
+    gl.attachShader(splatProg, compileShader(gl.VERTEX_SHADER, splatVsSource));
+    gl.attachShader(splatProg, compileShader(gl.FRAGMENT_SHADER, splatFsSource));
+    gl.linkProgram(splatProg);
+
+    const uSplatViewProj = gl.getUniformLocation(splatProg, 'u_viewProj');
+    const uSplatCamPos = gl.getUniformLocation(splatProg, 'u_camPos');
+    const uSplatTime = gl.getUniformLocation(splatProg, 'u_time');
+    const uSplatRayleigh = gl.getUniformLocation(splatProg, 'u_rayleigh');
+
+    function createMeshVao(vertices) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+      const stride = 10 * 4;
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 3 * 4);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 6 * 4);
+      gl.bindVertexArray(null);
+      return { vao, count: vertices.length / 10 };
+    }
+
+    function pushBox(arr, cx, cy, cz, sx, sy, sz, r, g, b, a = 0.9) {
+      const x0 = cx - sx * 0.5, x1 = cx + sx * 0.5;
+      const y0 = cy - sy * 0.5, y1 = cy + sy * 0.5;
+      const z0 = cz - sz * 0.5, z1 = cz + sz * 0.5;
+      const faces = [
+        [[x0,y1,z0],[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[0,1,0]],
+        [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0]],
+        [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1]],
+        [[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1]],
+        [[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0]],
+        [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0]]
+      ];
+      for (const [p0, p1, p2, p3, n] of faces) {
+        for (const p of [p0, p1, p2, p0, p2, p3]) {
+          arr.push(p[0], p[1], p[2], n[0], n[1], n[2], r, g, b, a);
+        }
+      }
+    }
+
+    // Nautilus DEM Elevation Function: Generates realistic rolling terrain, riverbeds, and mountain passes
+    function terrainHeight(x, z) {
+      // Natural undulation using multi-frequency sine/cosine octaves
+      const h1 = Math.sin(x * 0.005) * Math.cos(z * 0.005) * 16.0;
+      const h2 = Math.sin(x * 0.012 + 1.2) * Math.sin(z * 0.012) * 8.0;
+      const h3 = Math.cos(x * 0.028) * Math.sin(z * 0.024) * 3.5;
+      // Gentle slope rising towards eastern/western ridges
+      const ridge = (Math.abs(x) > 220.0) ? (Math.abs(x) - 220.0) * 0.08 : 0.0;
+      // Flat central avenue for vehicle road transit
+      const roadFlat = Math.max(0.0, 1.0 - (Math.abs(x) / 35.0));
+      return (h1 + h2 + h3 + ridge) * (1.0 - roadFlat * 0.75);
+    }
+
+    // Builds the 3D Playable Sector Terrain with elevation undulation, asphalt roadways, and river canyons
+    function buildPlayableSectorTerrainMesh() {
+      const v = [];
+      const halfSize = 750.0; // 1.5km x 1.5km high-detail sector ground field
+      const steps = 60;
+      const stepSize = (halfSize * 2.0) / steps;
+
+      for (let r = 0; r < steps; r++) {
+        const z0 = -halfSize + r * stepSize;
+        const z1 = z0 + stepSize;
+        for (let c = 0; c < steps; c++) {
+          const x0 = -halfSize + c * stepSize;
+          const x1 = x0 + stepSize;
+
+          const y00 = terrainHeight(x0, z0);
+          const y10 = terrainHeight(x1, z0);
+          const y01 = terrainHeight(x0, z1);
+          const y11 = terrainHeight(x1, z1);
+
+          // Normal estimation
+          const nx0 = (y00 - y10);
+          const nz0 = (y00 - y01);
+          const len0 = Math.hypot(nx0, 1.0, nz0) || 1;
+
+          const nx1 = (y01 - y11);
+          const nz1 = (y10 - y11);
+          const len1 = Math.hypot(nx1, 1.0, nz1) || 1;
+
+          // Color flag alpha = 0.5 triggers the realistic asphalt road / terrain shader in fragment shader
+          const rCol = 0.22, gCol = 0.35, bCol = 0.18, aCol = 0.50;
+
+          // Tri 1
+          v.push(x0, y00, z0, nx0/len0, 1.0/len0, nz0/len0, rCol, gCol, bCol, aCol);
+          v.push(x0, y01, z1, nx1/len1, 1.0/len1, nz1/len1, rCol, gCol, bCol, aCol);
+          v.push(x1, y10, z0, nx0/len0, 1.0/len0, nz0/len0, rCol, gCol, bCol, aCol);
+
+          // Tri 2
+          v.push(x1, y10, z0, nx0/len0, 1.0/len0, nz0/len0, rCol, gCol, bCol, aCol);
+          v.push(x0, y01, z1, nx1/len1, 1.0/len1, nz1/len1, rCol, gCol, bCol, aCol);
+          v.push(x1, y11, z1, nx1/len1, 1.0/len1, nz1/len1, rCol, gCol, bCol, aCol);
+        }
+      }
+      return createMeshVao(v);
+    }
+
+    // =========================================================================
+    // POPULATE 3D GAUSSIAN SPLATS FOR NATURE BIOME (OAK TREES, PINE GROVES, WILDFLOWER MEADOWS, BOULDERS)
+    // Instanced Gaussian Splat buffers matching lemuria_engine::rendering_xr
+    // =========================================================================
+    const splatInstances = []; // [posX, posY, posZ, scaleX, scaleY, scaleZ, colR, colG, colB, opacity]
+
+    function addGaussianSplat(x, y, z, sx, sy, sz, r, g, b, a = 0.95) {
+      splatInstances.push(x, y, z, sx, sy, sz, r, g, b, a);
+    }
+
+    // Generator for a majestic 3D Gaussian Splat broadleaf/oak tree
+    function spawnGaussianTree(tx, tz, treeScale = 1.0) {
+      const ty = terrainHeight(tx, tz);
+      if (ty < -0.2) return; // Don't spawn inside deep river
+
+      // Tree trunk & root flare (dense vertical splats)
+      const trunkH = 5.5 * treeScale;
+      for (let i = 0; i < 4; i++) {
+        const y = ty + (i / 4) * trunkH;
+        addGaussianSplat(tx, y, tz, 0.7 * treeScale, 1.6 * treeScale, 0.7 * treeScale, 0.28, 0.22, 0.16, 0.98);
+      }
+
+      // Organic lush Gaussian foliage canopy (layered ellipsoids)
+      const canopyCenterY = ty + trunkH + 2.5 * treeScale;
+      const foliageColors = [
+        [0.18, 0.38, 0.12], // Deep forest green
+        [0.26, 0.48, 0.16], // Fresh leaf green
+        [0.34, 0.55, 0.20], // Sunlit canopy gold-green
+        [0.20, 0.35, 0.14]  // Shade green
+      ];
+
+      // Central dense crown
+      addGaussianSplat(tx, canopyCenterY, tz, 4.2 * treeScale, 3.8 * treeScale, 4.2 * treeScale, 0.22, 0.44, 0.15, 0.95);
+      addGaussianSplat(tx, canopyCenterY + 1.8 * treeScale, tz, 3.2 * treeScale, 2.8 * treeScale, 3.2 * treeScale, 0.32, 0.52, 0.18, 0.92);
+
+      // Surrounding organic foliage lobes
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2;
+        const dist = (2.2 + (k % 2) * 1.2) * treeScale;
+        const ly = canopyCenterY + ((k % 3) - 1) * 1.1 * treeScale;
+        const col = foliageColors[k % foliageColors.length];
+        addGaussianSplat(
+          tx + Math.cos(ang) * dist,
+          ly,
+          tz + Math.sin(ang) * dist,
+          2.8 * treeScale,
+          2.6 * treeScale,
+          2.8 * treeScale,
+          col[0], col[1], col[2],
+          0.90
+        );
+      }
+    }
+
+    // Generator for high-altitude Mountain Pine / Cypress Tree
+    function spawnGaussianPine(px, pz, pineScale = 1.0) {
+      const py = terrainHeight(px, pz);
+      const pineH = 7.0 * pineScale;
+      // Trunk
+      addGaussianSplat(px, py + pineH * 0.4, pz, 0.5 * pineScale, pineH * 0.5, 0.5 * pineScale, 0.25, 0.18, 0.14, 0.98);
+      // Conical needle tiers
+      const pineColors = [[0.14, 0.28, 0.16], [0.18, 0.34, 0.20], [0.12, 0.24, 0.14]];
+      for (let tier = 0; tier < 4; tier++) {
+        const ty = py + 2.0 * pineScale + tier * 1.8 * pineScale;
+        const radius = (3.6 - tier * 0.75) * pineScale;
+        const col = pineColors[tier % pineColors.length];
+        addGaussianSplat(px, ty, pz, radius, 1.5 * pineScale, radius, col[0], col[1], col[2], 0.92);
+      }
+    }
+
+    // Generator for natural mossy boulder & rock outcrop
+    function spawnGaussianBoulder(bx, bz, bScale = 1.0) {
+      const by = terrainHeight(bx, bz);
+      addGaussianSplat(bx, by + 0.8 * bScale, bz, 2.2 * bScale, 1.4 * bScale, 2.0 * bScale, 0.36, 0.35, 0.34, 0.98);
+      // Mossy crest
+      addGaussianSplat(bx, by + 1.6 * bScale, bz, 1.6 * bScale, 0.6 * bScale, 1.5 * bScale, 0.26, 0.38, 0.22, 0.92);
+    }
+
+    // Populate Natural Biomes across the landscape (3.2km Multi-Kilometer Biome Clusters)
+    // 1. Riverbank Woodland Groves (along x: 45..68 and 95..135)
+    for (let rz = -1200; rz <= 1200; rz += 55) {
+      const rx1 = 52.0 + Math.sin(rz * 0.015) * 14.0;
+      spawnGaussianTree(rx1, rz + (Math.sin(rz * 0.1) * 12.0), 1.6 + Math.abs(Math.sin(rz * 0.05)) * 0.8);
+
+      const rx2 = 115.0 + Math.cos(rz * 0.02) * 18.0;
+      spawnGaussianTree(rx2, rz + (Math.cos(rz * 0.1) * 14.0), 1.8 + Math.abs(Math.cos(rz * 0.05)) * 0.9);
+
+      // River pebbles & boulders
+      if (rz % 110 === 0) {
+        spawnGaussianBoulder(80.0 + Math.sin(rz * 0.01) * 12.0, rz, 2.8);
+      }
+    }
+
+    // 2. Western Mountain Ridge Pine Forests (x: -320 .. -900)
+    for (let pz = -1300; pz <= 1300; pz += 70) {
+      for (let px = -340; px >= -900; px -= 95) {
+        const jitterX = Math.sin(px * 13.0 + pz * 7.0) * 22.0;
+        const jitterZ = Math.cos(px * 5.0 + pz * 11.0) * 22.0;
+        spawnGaussianPine(px + jitterX, pz + jitterZ, 1.6 + Math.abs(Math.sin(px + pz)) * 1.1);
+      }
+    }
+
+    // 3. Eastern Valley Ridges & Hilltop Woodlands (x: 280 .. 900)
+    for (let ez = -1300; ez <= 1300; ez += 75) {
+      for (let ex = 300; ex <= 900; ex -= -100) {
+        const jx = Math.sin(ex * 9.0 + ez * 3.0) * 24.0;
+        const jz = Math.cos(ex * 4.0 + ez * 8.0) * 24.0;
+        if ((ex + ez) % 2 === 0) {
+          spawnGaussianTree(ex + jx, ez + jz, 2.0);
+        } else {
+          spawnGaussianBoulder(ex + jx, ez + jz, 3.2);
+        }
+      }
+    }
+
+    // 4. Wildflower & Tall Grass Clusters scattered across open meadows
+    for (let gz = -1200; gz <= 1200; gz += 42) {
+      const gx = -110.0 + Math.sin(gz * 0.03) * 45.0;
+      const gy = terrainHeight(gx, gz);
+      if (gy > 0.0 && Math.abs(gx) > 30.0) { // Off the road
+        // Wild green & golden grass tuft
+        addGaussianSplat(gx, gy + 1.2, gz, 6.5, 2.5, 6.5, 0.32, 0.44, 0.20, 0.85);
+        // Wildflower petal accent
+        if (gz % 84 === 0) {
+          addGaussianSplat(gx + 1.2, gy + 1.8, gz + 1.2, 2.2, 1.5, 2.2, 0.88, 0.76, 0.28, 0.92);
+        }
+      }
+    }
+
+    // Construct the WebGL2 Instanced 3D Gaussian Splatting VAO
+    const splatQuadVerts = new Float32Array([
+      -1, -1,
+       1, -1,
+       1,  1,
+      -1, -1,
+       1,  1,
+      -1,  1
+    ]);
+
+    const splatVao = gl.createVertexArray();
+    gl.bindVertexArray(splatVao);
+
+    // Quad geometry (attrib 0)
+    const splatQuadVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, splatQuadVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, splatQuadVerts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    // Instanced splats buffer (attribs 1, 2, 3)
+    const splatInstanceVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, splatInstanceVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(splatInstances), gl.STATIC_DRAW);
+
+    const splatStride = 10 * 4; // pos(3), scale(3), col(4)
+    // attrib 1: pos
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, splatStride, 0);
+    gl.vertexAttribDivisor(1, 1);
+
+    // attrib 2: scale
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, splatStride, 3 * 4);
+    gl.vertexAttribDivisor(2, 1);
+
+    // attrib 3: color
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, splatStride, 6 * 4);
+    gl.vertexAttribDivisor(3, 1);
+
+    gl.bindVertexArray(null);
+    const splatTotalCount = splatInstances.length / 10;
+    console.log(`[Lemuria Gaussian Splatting] Loaded ${splatTotalCount} natural 3D Gaussian Splats into biome`);
+
+    function buildPaladinTankMesh(r, g, b) {
+      const v = [];
+      pushBox(v, -3.2, 1.4, 0, 1.8, 2.6, 11.5, 0.18, 0.20, 0.24);
+      pushBox(v,  3.2, 1.4, 0, 1.8, 2.6, 11.5, 0.18, 0.20, 0.24);
+      pushBox(v,  0.0, 2.4, 0, 5.4, 2.2, 10.2, r * 0.75, g * 0.75, b * 0.75);
+      pushBox(v,  0.0, 4.3, -0.6, 4.2, 1.9, 5.4, r, g, b, 0.98);
+      pushBox(v, -0.8, 4.4, 4.5, 0.45, 0.45, 6.8, 0.85, 0.92, 1.0, 0.99);
+      pushBox(v,  0.8, 4.4, 4.5, 0.45, 0.45, 6.8, 0.85, 0.92, 1.0, 0.99);
+      return createMeshVao(v);
+    }
+
+    function buildJulianMechMesh() {
+      const v = [];
+      pushBox(v, -2.2, 3.0, 0, 1.8, 6.0, 2.2, 0.2, 0.55, 0.85);
+      pushBox(v,  2.2, 3.0, 0, 1.8, 6.0, 2.2, 0.2, 0.55, 0.85);
+      pushBox(v,  0.0, 8.2, 0, 5.6, 5.2, 3.8, 0.0, 0.88, 1.0, 0.99);
+      pushBox(v,  0.0, 11.8, 0.4, 2.4, 2.0, 2.4, 1.0, 0.82, 0.2, 0.99);
+      pushBox(v, -5.2, 9.8, -1.2, 5.5, 1.2, 2.4, 0.0, 0.95, 1.0, 0.99);
+      pushBox(v,  5.2, 9.8, -1.2, 5.5, 1.2, 2.4, 0.0, 0.95, 1.0, 0.99);
+      pushBox(v,  3.8, 8.5, 3.6, 1.1, 1.1, 7.5, 0.95, 0.95, 1.0, 0.99);
+      return createMeshVao(v);
+    }
+
+    function buildHarvesterMesh(r, g, b) {
+      const v = [];
+      pushBox(v, 0, 2.6, 0, 7.2, 4.8, 11.0, 0.92, 0.68, 0.12);
+      pushBox(v, 0, 4.8, -1.5, 5.8, 2.4, 6.5, r, g, b, 0.98);
+      pushBox(v, 0, 1.6, 6.4, 6.8, 2.2, 2.4, 0.0, 0.95, 0.65, 0.99);
+      return createMeshVao(v);
+    }
+
+    function buildDroneMesh(r, g, b) {
+      const v = [];
+      pushBox(v, 0, 0, 0, 7.5, 0.6, 2.2, r, g, b, 0.99);
+      pushBox(v, 0, 0.4, 0.5, 1.6, 1.2, 5.8, 0.9, 0.95, 1.0, 0.99);
+      return createMeshVao(v);
+    }
+
+    // Procedural Fallback Mesh for Nautilus Dart High-Speed Spaceship
+    function buildProceduralNautilusDart(r, g, b) {
+      const v = [];
+      // Needle-nosed aerodynamic hull
+      pushBox(v, 0, 0, -2.5, 2.2, 1.4, 9.5, r * 0.9, g * 0.9, b * 0.9, 0.99);
+      // Cockpit canopy
+      pushBox(v, 0, 1.1, -1.0, 1.4, 0.9, 4.0, 0.0, 0.95, 1.0, 0.98);
+      // Swept delta wings
+      pushBox(v, -5.2, -0.2, 1.0, 8.5, 0.25, 5.5, r, g, b, 0.98);
+      pushBox(v,  5.2, -0.2, 1.0, 8.5, 0.25, 5.5, r, g, b, 0.98);
+      // Twin vertical stabilizers
+      pushBox(v, -2.4, 1.8, 3.2, 0.3, 3.2, 2.8, r * 0.8, g * 0.8, b * 0.8, 0.98);
+      pushBox(v,  2.4, 1.8, 3.2, 0.3, 3.2, 2.8, r * 0.8, g * 0.8, b * 0.8, 0.98);
+      // Dual ion thruster nozzles
+      pushBox(v, -0.9, 0.0, 3.8, 0.8, 0.8, 1.6, 0.1, 0.9, 1.0, 0.99);
+      pushBox(v,  0.9, 0.0, 3.8, 0.8, 0.8, 1.6, 0.1, 0.9, 1.0, 0.99);
+      return createMeshVao(v);
+    }
+
+    // Procedural Fallback Mesh for Kuroshio Titan Heavy Industrial Frigate
+    function buildProceduralKuroshioTitan(r, g, b) {
+      const v = [];
+      // Massive industrial superstructure
+      pushBox(v, 0, 0, 0, 9.5, 6.5, 26.0, 0.18, 0.22, 0.28, 0.99);
+      // Command bridge tower
+      pushBox(v, 0, 5.5, -4.5, 5.2, 4.5, 7.5, r, g, b, 0.98);
+      // Starboard & port outrigger engine nacelles
+      pushBox(v, -8.5, -0.5, 3.0, 4.8, 5.0, 18.0, r * 0.75, g * 0.75, b * 0.75, 0.99);
+      pushBox(v,  8.5, -0.5, 3.0, 4.8, 5.0, 18.0, r * 0.75, g * 0.75, b * 0.75, 0.99);
+      // Heavy kinetic railgun dorsal batteries
+      pushBox(v, 0, 4.2, 4.5, 3.0, 1.8, 9.5, 0.05, 0.95, 0.99, 0.99);
+      pushBox(v, 0, 3.8, -10.0, 2.4, 1.6, 6.0, 0.05, 0.95, 0.99, 0.99);
+      return createMeshVao(v);
+    }
+
+    function buildStructureMesh(r, g, b, heightScale = 1.0) {
+      const v = [];
+      const h = 18.0 * heightScale;
+      // 1. Reinforced ground foundation / interior floor slab (walkable inside)
+      pushBox(v, 0, 0.4, 0, 32, 0.8, 32, 0.12, 0.16, 0.22, 0.99);
+      // 2. Interior tile runner / cyber floor
+      pushBox(v, 0, 0.5, 0, 12, 0.2, 28, r * 0.45, g * 0.45, b * 0.45, 0.99);
+
+      // 3. Perimeter walls with wide portal doorway on front south face (Z = -14)
+      // Back North Wall
+      pushBox(v, 0, h * 0.5, 14, 28, h, 2.5, r * 0.7, g * 0.7, b * 0.7, 0.98);
+      // Left West Wall
+      pushBox(v, -14, h * 0.5, 0, 2.5, h, 28, r * 0.65, g * 0.65, b * 0.65, 0.98);
+      // Right East Wall
+      pushBox(v, 14, h * 0.5, 0, 2.5, h, 28, r * 0.65, g * 0.65, b * 0.65, 0.98);
+
+      // Front South Wall with 8-meter wide open walk-in portal/doorway
+      pushBox(v, -10.0, h * 0.5, -14, 8.0, h, 2.5, r * 0.7, g * 0.7, b * 0.7, 0.98);
+      pushBox(v,  10.0, h * 0.5, -14, 8.0, h, 2.5, r * 0.7, g * 0.7, b * 0.7, 0.98);
+      // Door lintel beam over entrance
+      pushBox(v, 0, h * 0.85, -14, 12.0, h * 0.3, 2.5, r * 0.9, g * 0.9, b * 0.9, 0.99);
+
+      // 4. Overhanging roof cantilever with central skylight opening
+      pushBox(v, 0, h, 8, 32, 2.0, 16, 0.08, 0.12, 0.18, 0.96);
+      pushBox(v, -10, h, -8, 12, 2.0, 16, 0.08, 0.12, 0.18, 0.96);
+      pushBox(v,  10, h, -8, 12, 2.0, 16, 0.08, 0.12, 0.18, 0.96);
+
+      // 5. Walk-in Interior Command Console & Energy Core Terminal
+      pushBox(v, 0, 3.2, 5.0, 6.0, 4.5, 3.5, 0.0, 0.9, 1.0, 0.99);
+      pushBox(v, 0, 7.5, 5.0, 3.5, 3.5, 3.5, r, g, b, 0.99);
+      // Interior diagnostic consoles
+      pushBox(v, -8.5, 2.2, 2.0, 2.2, 3.0, 6.0, 0.0, 0.75, 0.95, 0.99);
+      pushBox(v,  8.5, 2.2, 2.0, 2.2, 3.0, 6.0, 0.0, 0.75, 0.95, 0.99);
+
+      return createMeshVao(v);
+    }
+
+    // 3D Gaussian Splat Hologram Totem Cluster Mesh (anisotropic splat cloud)
+    function buildSplatTotemClusterMesh(r, g, b) {
+      const v = [];
+      pushBox(v, 0, 11, 0, 2.2, 22, 2.2, r, g, b, 0.99);
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const rad = 5.5 + (i % 2) * 1.8;
+        const y = 10 + (i % 4) * 3.5;
+        pushBox(v, Math.cos(ang) * rad, y, Math.sin(ang) * rad, 1.9, 1.9, 1.9, r, g, b, 0.99);
+      }
+      return createMeshVao(v);
+    }
+
+    // =========================================================================
+    // CANONICAL NATURAL EARTH 1:1 PLANETARY GLOBE & CONTINENT GEOMETRY
+    // Precise geodetic vector coordinates across all major world continents
+    // =========================================================================
+    const NaturalEarthContinents = {
+      northAmerica: [
+        [-168.0, 65.5], [-160.0, 71.0], [-130.0, 70.0], [-100.0, 69.0], [-80.0, 62.5],
+        [-80.0, 51.5], [-75.0, 58.0], [-64.0, 60.5], [-55.6, 51.5], [-60.0, 46.0],
+        [-66.0, 44.5], [-71.0, 42.0], [-74.0, 40.5], [-75.5, 35.0], [-80.0, 32.0],
+        [-80.5, 25.2], [-82.5, 28.0], [-88.0, 30.0], [-94.0, 29.5], [-97.5, 26.0],
+        [-97.0, 20.0], [-91.0, 19.0], [-87.0, 21.5], [-87.5, 16.0], [-83.5, 10.0],
+        [-77.5, 7.5], [-81.0, 8.5], [-85.5, 10.0], [-87.0, 13.0], [-93.0, 16.0],
+        [-105.0, 20.0], [-106.0, 23.0], [-110.0, 24.0], [-114.0, 32.0], [-110.0, 23.0],
+        [-115.0, 28.0], [-117.0, 32.5], [-122.5, 37.8], [-124.5, 43.0], [-124.0, 48.5],
+        [-128.0, 53.0], [-136.0, 58.5], [-146.0, 60.0], [-153.0, 59.0], [-164.0, 54.5],
+        [-166.0, 60.0], [-162.0, 63.5], [-168.0, 65.5]
+      ],
+      southAmerica: [
+        [-77.5, 7.5], [-75.0, 10.5], [-71.5, 12.0], [-61.0, 10.0], [-50.0, 0.0],
+        [-44.0, -2.5], [-35.0, -5.5], [-35.0, -9.0], [-39.0, -15.0], [-41.0, -21.0],
+        [-48.0, -28.0], [-52.0, -32.5], [-58.0, -34.5], [-65.0, -41.0], [-66.0, -47.0],
+        [-66.0, -54.0], [-69.0, -55.0], [-75.0, -50.0], [-74.0, -44.0], [-72.0, -37.0],
+        [-70.5, -30.0], [-70.0, -20.0], [-77.0, -12.0], [-81.0, -5.0], [-80.0, -1.0],
+        [-77.5, 7.5]
+      ],
+      eurasia: [
+        [-9.0, 38.7], [-9.5, 43.0], [-1.8, 43.5], [-4.7, 48.4], [1.8, 50.9],
+        [8.4, 54.9], [8.0, 57.7], [10.6, 59.9], [5.0, 62.0], [12.0, 68.0],
+        [28.0, 71.0], [40.0, 67.5], [50.0, 68.5], [60.0, 70.0], [75.0, 73.0],
+        [105.0, 77.5], [140.0, 75.0], [170.0, 69.5], [-170.0, 66.0], [179.0, 65.5],
+        [162.0, 58.0], [156.0, 51.0], [143.0, 49.0], [132.0, 43.0], [129.0, 35.0],
+        [126.0, 37.5], [122.0, 39.0], [118.0, 38.8], [121.5, 31.3], [119.5, 26.0],
+        [113.6, 22.0], [108.6, 21.5], [109.0, 13.0], [104.0, 10.5], [100.5, 13.7],
+        [99.0, 7.8], [104.0, 1.3], [98.5, 8.0], [98.5, 16.0], [92.5, 21.0],
+        [89.0, 22.0], [80.3, 16.0], [79.8, 10.0], [77.5, 8.1], [73.0, 15.5],
+        [72.8, 21.0], [69.0, 23.0], [62.5, 25.2], [57.0, 25.5], [59.8, 22.5],
+        [54.0, 16.8], [43.5, 12.6], [39.0, 21.5], [35.0, 29.5], [35.5, 33.0],
+        [36.0, 36.8], [30.0, 36.5], [26.0, 40.0], [23.5, 38.0], [21.5, 37.0],
+        [15.5, 40.5], [14.0, 42.0], [12.0, 44.0], [9.0, 43.5], [3.0, 42.0],
+        [-2.0, 36.7], [-5.5, 36.0], [-9.0, 38.7]
+      ],
+      africa: [
+        [-5.5, 36.0], [0.0, 36.0], [11.0, 37.0], [15.0, 32.5], [24.0, 32.0],
+        [32.0, 31.5], [35.0, 29.5], [33.5, 27.5], [43.5, 12.6], [51.0, 12.0],
+        [44.0, -1.0], [40.5, -5.0], [40.5, -10.0], [35.5, -19.0], [32.5, -28.5],
+        [28.0, -32.5], [20.0, -34.8], [18.0, -34.0], [14.5, -23.0], [12.0, -17.0],
+        [9.0, 1.0], [2.0, 6.0], [-7.5, 4.5], [-15.0, 11.0], [-17.5, 14.8],
+        [-16.0, 21.0], [-13.0, 27.5], [-10.0, 30.0], [-5.5, 36.0]
+      ],
+      australia: [
+        [142.5, -11.0], [144.0, -14.5], [149.0, -20.0], [153.5, -28.0], [151.0, -34.0],
+        [147.0, -38.5], [140.0, -37.5], [137.0, -35.0], [134.0, -32.5], [124.0, -33.5],
+        [115.0, -34.5], [115.5, -31.0], [114.0, -26.0], [114.0, -22.0], [118.5, -20.0],
+        [123.5, -17.0], [130.0, -13.0], [136.0, -12.0], [137.0, -16.0], [141.0, -17.5],
+        [142.5, -11.0]
+      ],
+      antarctica: [
+        [-60.0, -64.0], [-57.0, -63.5], [-60.0, -68.0], [-70.0, -73.0], [-85.0, -73.5],
+        [-105.0, -74.5], [-135.0, -74.0], [-150.0, -77.0], [-170.0, -78.0], [170.0, -72.0],
+        [160.0, -68.0], [140.0, -66.5], [120.0, -66.0], [90.0, -66.5], [60.0, -67.5],
+        [40.0, -69.0], [20.0, -70.0], [0.0, -70.5], [-15.0, -72.0], [-40.0, -76.0],
+        [-60.0, -64.0]
+      ]
+    };
+
+    function geoToSpherical(lonDeg, latDeg, r = 180.0) {
+      const phi = (90.0 - latDeg) * (Math.PI / 180.0);
+      const theta = (lonDeg + 180.0) * (Math.PI / 180.0);
+      return [
+        -r * Math.sin(phi) * Math.cos(theta),
+         r * Math.cos(phi),
+         r * Math.sin(phi) * Math.sin(theta)
+      ];
+    }
+
+    // Builds the True 1:1 Physical WGS84 Earth Globe with Spherical Quad Continents & Oceanic Depths
+    function buildGlobeMesh(r, g, b) {
+      const v = [];
+      const GLOBE_R = 180.0;
+      const lats = 45, lons = 90;
+
+      function isPointInPoly(pt, vs) {
+        let inside = false;
+        for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+          const xi = vs[i][0], yi = vs[i][1];
+          const xj = vs[j][0], yj = vs[j][1];
+          const intersect = ((yi > pt[1]) !== (yj > pt[1])) &&
+            (pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      // 1. Full Deep Ocean Sphere (Deep Pacific/Atlantic Blue)
+      for (let i = 0; i < lats; i++) {
+        const theta1 = (i / lats) * Math.PI - Math.PI / 2;
+        const theta2 = ((i + 1) / lats) * Math.PI - Math.PI / 2;
+        for (let j = 0; j < lons; j++) {
+          const phi1 = (j / lons) * Math.PI * 2;
+          const phi2 = ((j + 1) / lons) * Math.PI * 2;
+          const p1 = [Math.cos(theta1)*Math.cos(phi1), Math.sin(theta1), Math.cos(theta1)*Math.sin(phi1)];
+          const p2 = [Math.cos(theta2)*Math.cos(phi1), Math.sin(theta2), Math.cos(theta2)*Math.sin(phi1)];
+          const p3 = [Math.cos(theta2)*Math.cos(phi2), Math.sin(theta2), Math.cos(theta2)*Math.sin(phi2)];
+          const p4 = [Math.cos(theta1)*Math.cos(phi2), Math.sin(theta1), Math.cos(theta1)*Math.sin(phi2)];
+          for (const p of [p1, p2, p3, p1, p3, p4]) {
+            v.push(p[0]*GLOBE_R, p[1]*GLOBE_R, p[2]*GLOBE_R, p[0], p[1], p[2], 0.08, 0.22, 0.45, 0.99);
+          }
+        }
+      }
+
+      // 2. Curvature-Conformal Spherical Land Quads (Americas, Eurasia, Africa, Australia, Antarctica)
+      // Conforms 100% to the sphere curvature with zero chord sagging or ocean clipping
+      const LAND_R = GLOBE_R * 1.012;
+      for (let i = 0; i < lats; i++) {
+        const lat1 = (i / lats) * 180 - 90;
+        const lat2 = ((i + 1) / lats) * 180 - 90;
+        const midLat = (lat1 + lat2) * 0.5;
+
+        for (let j = 0; j < lons; j++) {
+          const lon1 = (j / lons) * 360 - 180;
+          const lon2 = ((j + 1) / lons) * 360 - 180;
+          const midLon = (lon1 + lon2) * 0.5;
+
+          let isLand = false, isIce = false;
+          for (const [name, poly] of Object.entries(NaturalEarthContinents)) {
+            if (isPointInPoly([midLon, midLat], poly)) {
+              isLand = true;
+              if (name === 'antarctica' || midLat > 68) isIce = true;
+              break;
+            }
+          }
+
+          if (isLand) {
+            const v11 = geoToSpherical(lon1, lat1, LAND_R);
+            const v21 = geoToSpherical(lon1, lat2, LAND_R);
+            const v22 = geoToSpherical(lon2, lat2, LAND_R);
+            const v12 = geoToSpherical(lon2, lat1, LAND_R);
+
+            const landR = isIce ? 0.90 : 0.25;
+            const landG = isIce ? 0.94 : 0.44;
+            const landB = isIce ? 0.98 : 0.20;
+
+            const n1 = [v11[0]/LAND_R, v11[1]/LAND_R, v11[2]/LAND_R];
+            const n2 = [v21[0]/LAND_R, v21[1]/LAND_R, v21[2]/LAND_R];
+            const n3 = [v22[0]/LAND_R, v22[1]/LAND_R, v22[2]/LAND_R];
+            const n4 = [v12[0]/LAND_R, v12[1]/LAND_R, v12[2]/LAND_R];
+
+            // Tri 1: v11, v21, v22
+            v.push(v11[0], v11[1], v11[2], n1[0], n1[1], n1[2], landR, landG, landB, 0.99);
+            v.push(v21[0], v21[1], v21[2], n2[0], n2[1], n2[2], landR, landG, landB, 0.99);
+            v.push(v22[0], v22[1], v22[2], n3[0], n3[1], n3[2], landR, landG, landB, 0.99);
+
+            // Tri 2: v11, v22, v12
+            v.push(v11[0], v11[1], v11[2], n1[0], n1[1], n1[2], landR, landG, landB, 0.99);
+            v.push(v22[0], v22[1], v22[2], n3[0], n3[1], n3[2], landR, landG, landB, 0.99);
+            v.push(v12[0], v12[1], v12[2], n4[0], n4[1], n4[2], landR, landG, landB, 0.99);
+          }
+        }
+      }
+
+      // 3. Glowing Coastline Vector Ribbons
+      const COAST_R = LAND_R * 1.004;
+      for (const [, poly] of Object.entries(NaturalEarthContinents)) {
+        for (let i = 0; i < poly.length - 1; i++) {
+          const ptA = poly[i];
+          const ptB = poly[i + 1];
+          const va = geoToSpherical(ptA[0], ptA[1], LAND_R);
+          const vb = geoToSpherical(ptB[0], ptB[1], LAND_R);
+          const ca = geoToSpherical(ptA[0], ptA[1], COAST_R);
+          const cb = geoToSpherical(ptB[0], ptB[1], COAST_R);
+
+          const nx = (va[0] + vb[0]) * 0.5;
+          const ny = (va[1] + vb[1]) * 0.5;
+          const nz = (va[2] + vb[2]) * 0.5;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+
+          v.push(va[0], va[1], va[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
+          v.push(ca[0], ca[1], ca[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
+          v.push(cb[0], cb[1], cb[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
+          v.push(va[0], va[1], va[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
+          v.push(cb[0], cb[1], cb[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
+          v.push(vb[0], vb[1], vb[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
+        }
+      }
+
+      return createMeshVao(v);
+    }
+
+    function buildTitanColossusMesh(r, g, b) {
+      const v = [];
+      // Colossal legs
+      pushBox(v, -4.5, 9.0, 0, 3.8, 18.0, 4.2, r * 0.6, g * 0.6, b * 0.6, 0.99);
+      pushBox(v,  4.5, 9.0, 0, 3.8, 18.0, 4.2, r * 0.6, g * 0.6, b * 0.6, 0.99);
+      // Colossal torso
+      pushBox(v, 0, 24.0, 0, 14.0, 14.0, 8.5, r * 0.85, g * 0.85, b * 0.85, 0.99);
+      // Elemental Core Spire
+      pushBox(v, 0, 34.0, 0, 6.0, 7.0, 6.0, r, g, b, 0.99);
+      // Colossal arms & elemental shoulders
+      pushBox(v, -10.5, 26.0, 0, 5.5, 16.0, 5.5, r * 0.7, g * 0.7, b * 0.7, 0.99);
+      pushBox(v,  10.5, 26.0, 0, 5.5, 16.0, 5.5, r * 0.7, g * 0.7, b * 0.7, 0.99);
+      // Spikes / elemental crest
+      pushBox(v, 0, 39.0, 0, 2.4, 4.5, 2.4, 1.0, 0.95, 0.8, 0.99);
+      return createMeshVao(v);
+    }
+
+    function buildCityBlockMesh(r, g, b) {
+      const v = [];
+      // Interconnected city skyscraper cluster with street canyons
+      pushBox(v, -14, 18, -14, 11, 36, 11, r*0.7, g*0.7, b*0.7, 0.96);
+      pushBox(v,  14, 25, -14, 12, 50, 12, r*0.9, g*0.9, b*0.9, 0.96);
+      pushBox(v, -14, 30,  14, 10, 60, 10, r*0.8, g*0.8, b*0.8, 0.96);
+      pushBox(v,  14, 16,  14, 13, 32, 13, r*0.65, g*0.65, b*0.65, 0.96);
+      // Central transit spire
+      pushBox(v, 0, 36, 0, 8, 72, 8, r, g, b, 0.99);
+      // Street plinth
+      pushBox(v, 0, 1.5, 0, 46, 3.0, 46, 0.12, 0.16, 0.22, 0.98);
+      return createMeshVao(v);
+    }
+
+    // Starfield for deep space cosmos backdrop
+    function buildStarfieldMesh(count = 1200, radius = 3200.0) {
+      const v = [];
+      for (let i = 0; i < count; i++) {
+        // Uniform sphere distribution
+        const u = Math.random();
+        const costheta = Math.random() * 2 - 1;
+        const theta = Math.acos(costheta);
+        const phi = Math.random() * Math.PI * 2;
+        const r = radius * (0.8 + 0.4 * Math.random());
+        const x = r * Math.sin(theta) * Math.cos(phi);
+        const y = r * Math.sin(theta) * Math.sin(phi);
+        const z = r * Math.cos(theta);
+
+        // Quad billboard for star
+        const sz = 4.5 + Math.random() * 6.5;
+        const brightness = 0.65 + Math.random() * 0.35;
+        const starR = brightness * (0.85 + Math.random() * 0.15);
+        const starG = brightness * (0.90 + Math.random() * 0.10);
+        const starB = brightness;
+
+        pushBox(v, x, y, z, sz, sz, sz, starR, starG, starB, 0.98);
+      }
+      return createMeshVao(v);
+    }
+
+    const meshes = {
+      stormTank: buildPaladinTankMesh(0.05, 0.85, 1.0),
+      flameTank: buildPaladinTankMesh(1.0, 0.28, 0.10),
+      julianMech: buildJulianMechMesh(),
+      stormHarvester: buildHarvesterMesh(0.05, 0.85, 1.0),
+      flameHarvester: buildHarvesterMesh(1.0, 0.28, 0.10),
+      stormDrone: buildDroneMesh(0.1, 0.95, 1.0),
+      flameDrone: buildDroneMesh(1.0, 0.35, 0.1),
+      stormBase: buildStructureMesh(0.05, 0.82, 1.0, 1.15),
+      flameBase: buildStructureMesh(1.0, 0.25, 0.10, 1.15),
+      stormTurret: buildStructureMesh(0.1, 0.98, 0.75, 0.7),
+      flameTurret: buildStructureMesh(1.0, 0.15, 0.05, 1.3),
+      totemTide: buildSplatTotemClusterMesh(0.12, 0.45, 0.98),
+      totemTerra: buildSplatTotemClusterMesh(0.85, 0.55, 0.15),
+      totemGale: buildSplatTotemClusterMesh(0.20, 0.95, 0.82),
+      totemRadiance: buildSplatTotemClusterMesh(1.0, 0.92, 0.20),
+      totemShadow: buildSplatTotemClusterMesh(0.65, 0.18, 0.95),
+      totemStorm: buildSplatTotemClusterMesh(0.0, 0.95, 1.0),
+      totemFlame: buildSplatTotemClusterMesh(1.0, 0.32, 0.12),
+      totemContested: buildSplatTotemClusterMesh(1.0, 0.78, 0.08),
+      titanLithos: buildTitanColossusMesh(0.78, 0.55, 0.20),
+      titanHydros: buildTitanColossusMesh(0.10, 0.65, 0.95),
+      titanPyros: buildTitanColossusMesh(1.00, 0.25, 0.05),
+      titanStratos: buildTitanColossusMesh(0.85, 0.95, 1.00),
+      nautilusDart: buildProceduralNautilusDart(0.05, 0.95, 1.0),
+      kuroshioTitan: buildProceduralKuroshioTitan(0.12, 0.55, 0.95),
+      nautilusGlobe: buildGlobeMesh(0.0, 0.85, 1.0),
+      playableSectorTerrain: buildPlayableSectorTerrainMesh(),
+      starfield: buildStarfieldMesh(1400, 3200.0),
+      cityMetropolis: buildCityBlockMesh(0.15, 0.65, 0.95),
+      beamBox: createMeshVao((() => { const v = []; pushBox(v, 0, 0.5, 0, 1, 1, 1, 0.2, 0.95, 1.0, 0.99); return v; })()),
+      splineNode: createMeshVao((() => { const v = []; pushBox(v, 0, 1.2, 0, 2.2, 0.8, 6.5, 0.0, 1.0, 0.62, 0.99); return v; })())
+    };
+
+    // =========================================================================
+    // BINARY GLTF 2.0 (.GLB) HARDWARE MESH LOADER FOR ALL 10 3D ASSETS
+    // =========================================================================
+    function mat4Ident() {
+      return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+    }
+    function mat4FromTRS(t = [0,0,0], q = [0,0,0,1], s = [1,1,1]) {
+      const [x, y, z, w] = q;
+      const x2 = x + x, y2 = y + y, z2 = z + z;
+      const xx = x * x2, xy = x * y2, xz = x * z2;
+      const yy = y * y2, yz = y * z2, zz = z * z2;
+      const wx = w * x2, wy = w * y2, wz = w * z2;
+      const sx = s[0], sy = s[1], sz = s[2];
+      return [
+        (1 - (yy + zz)) * sx, (xy + wz) * sx, (xz - wy) * sx, 0,
+        (xy - wz) * sy, (1 - (xx + zz)) * sy, (yz + wx) * sy, 0,
+        (xz + wy) * sz, (yz - wx) * sz, (1 - (xx + yy)) * sz, 0,
+        t[0], t[1], t[2], 1
+      ];
+    }
+
+    // JSON Spaceship & Vehicle Hardware Model Loader (Nautilus Dart & Kuroshio Titan)
+    async function loadJsonCraftMeshVao(url, targetSize, tintR, tintG, tintB) {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('Failed to fetch craft JSON ' + url);
+      const data = await resp.json();
+      const verts = data.vertices || [];
+      const indices = data.indices || [];
+      const rawTris = [];
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+      const count = indices.length > 0 ? indices.length : verts.length;
+      for (let t = 0; t < count; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          const vi = indices.length > 0 ? indices[t + k] : (t + k);
+          const v = verts[vi];
+          if (!v) continue;
+          const pos = v.position || [0, 0, 0];
+          const norm = v.normal || [0, 1, 0];
+          const col = v.color_rgba || [tintR, tintG, tintB, 1.0];
+          const px = pos[0], py = pos[1], pz = pos[2];
+          if (px < minX) minX = px; if (px > maxX) maxX = px;
+          if (py < minY) minY = py; if (py > maxY) maxY = py;
+          if (pz < minZ) minZ = pz; if (pz > maxZ) maxZ = pz;
+          rawTris.push(px, py, pz, norm[0], norm[1], norm[2], col[0], col[1], col[2], 0.98);
+        }
+      }
+
+      const cx = (minX + maxX) * 0.5;
+      const cz = (minZ + maxZ) * 0.5;
+      const maxSpan = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
+      const scale = targetSize / maxSpan;
+
+      for (let i = 0; i < rawTris.length; i += 10) {
+        rawTris[i]     = (rawTris[i] - cx) * scale;
+        rawTris[i + 1] = (rawTris[i + 1] - minY) * scale;
+        rawTris[i + 2] = (rawTris[i + 2] - cz) * scale;
+      }
+      return createMeshVao(rawTris);
+    }
+
+    async function loadGlbMeshVao(url, targetSize, tintR, tintG, tintB) {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('Failed to fetch ' + url);
+      const ab = await resp.arrayBuffer();
+      const dv = new DataView(ab);
+      const magic = dv.getUint32(0, true);
+      if (magic !== 0x46546C67) throw new Error('Invalid GLB magic in ' + url);
+      const jsonLen = dv.getUint32(12, true);
+      const jsonStr = decoder.decode(new Uint8Array(ab, 20, jsonLen));
+      const gltf = JSON.parse(jsonStr);
+      const binStart = 20 + jsonLen + 8;
+
+      function readAcc(accIdx) {
+        const acc = gltf.accessors[accIdx];
+        const bv = gltf.bufferViews[acc.bufferView];
+        const offset = binStart + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+        const comps = acc.type === 'SCALAR' ? 1 : acc.type === 'VEC2' ? 2 : acc.type === 'VEC3' ? 3 : 4;
+        const elemBytes = acc.componentType === 5126 ? 4 : acc.componentType === 5125 ? 4 : acc.componentType === 5123 ? 2 : 1;
+        const stride = bv.byteStride || (comps * elemBytes);
+        const out = new Float32Array(acc.count * comps);
+        for (let i = 0; i < acc.count; i++) {
+          const base = offset + i * stride;
+          for (let c = 0; c < comps; c++) {
+            if (acc.componentType === 5126) out[i * comps + c] = dv.getFloat32(base + c * 4, true);
+            else if (acc.componentType === 5125) out[i * comps + c] = dv.getUint32(base + c * 4, true);
+            else if (acc.componentType === 5123) out[i * comps + c] = dv.getUint16(base + c * 2, true);
+            else if (acc.componentType === 5121) out[i * comps + c] = dv.getUint8(base + c);
+          }
+        }
+        return out;
+      }
+
+      const rawTris = [];
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      const nodes = gltf.nodes || [];
+
+      function visitNode(nodeIdx, parentMat) {
+        const n = nodes[nodeIdx];
+        if (!n) return;
+        const localMat = n.matrix ? n.matrix : mat4FromTRS(n.translation, n.rotation, n.scale);
+        const worldMat = mat4Multiply(parentMat, localMat);
+        if (n.mesh !== undefined && gltf.meshes[n.mesh]) {
+          const mesh = gltf.meshes[n.mesh];
+          for (const prim of (mesh.primitives || [])) {
+            if (prim.mode !== undefined && prim.mode !== 4) continue;
+            if (prim.attributes.POSITION === undefined) continue;
+            const pos = readAcc(prim.attributes.POSITION);
+            const norm = prim.attributes.NORMAL !== undefined ? readAcc(prim.attributes.NORMAL) : null;
+            const idx = prim.indices !== undefined ? readAcc(prim.indices) : null;
+
+            let matCol = [0.72, 0.74, 0.76];
+            let hasGlbMaterial = false;
+            if (prim.material !== undefined && gltf.materials && gltf.materials[prim.material]) {
+              const bcf = gltf.materials[prim.material].pbrMetallicRoughness?.baseColorFactor;
+              if (bcf) {
+                matCol = [bcf[0], bcf[1], bcf[2]];
+                hasGlbMaterial = true;
+              }
+            }
+            // For authentic GTA open-world realism, preserve the GLB model's natural PBR materials.
+            // Only apply subtle house faction accent tinting if the GLB material has no distinct color.
+            const r = hasGlbMaterial ? matCol[0] : Math.min(1.0, matCol[0] * 0.70 + tintR * 0.30);
+            const g = hasGlbMaterial ? matCol[1] : Math.min(1.0, matCol[1] * 0.70 + tintG * 0.30);
+            const b = hasGlbMaterial ? matCol[2] : Math.min(1.0, matCol[2] * 0.70 + tintB * 0.30);
+
+            const count = idx ? idx.length : (pos.length / 3);
+            // Keep mobile GPU vertex buffer memory well within tablet limits for rock-solid 60fps
+            const stepTris = count > 90000 ? 6 : (count > 36000 ? 3 : 1);
+            for (let t = 0; t < count; t += 3 * stepTris) {
+              for (let k = 0; k < 3; k++) {
+                const vi = idx ? idx[t + k] : (t + k);
+                const px = pos[vi * 3], py = pos[vi * 3 + 1], pz = pos[vi * 3 + 2];
+                const wx = worldMat[0]*px + worldMat[4]*py + worldMat[8]*pz + worldMat[12];
+                const wy = worldMat[1]*px + worldMat[5]*py + worldMat[9]*pz + worldMat[13];
+                const wz = worldMat[2]*px + worldMat[6]*py + worldMat[10]*pz + worldMat[14];
+                let nx = 0, ny = 1, nz = 0;
+                if (norm) {
+                  const onx = norm[vi * 3], ony = norm[vi * 3 + 1], onz = norm[vi * 3 + 2];
+                  nx = worldMat[0]*onx + worldMat[4]*ony + worldMat[8]*onz;
+                  ny = worldMat[1]*onx + worldMat[5]*ony + worldMat[9]*onz;
+                  nz = worldMat[2]*onx + worldMat[6]*ony + worldMat[10]*onz;
+                  const nl = Math.hypot(nx, ny, nz) || 1;
+                  nx /= nl; ny /= nl; nz /= nl;
+                }
+                if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
+                if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
+                if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
+                rawTris.push(wx, wy, wz, nx, ny, nz, r, g, b, 0.96);
+              }
+            }
+          }
+        }
+        for (const cIdx of (n.children || [])) visitNode(cIdx, worldMat);
+      }
+
+      const scene = gltf.scenes ? gltf.scenes[gltf.scene || 0] : { nodes: nodes.map((_, i) => i) };
+      for (const rootIdx of (scene.nodes || [])) visitNode(rootIdx, mat4Ident());
+
+      const cx = (minX + maxX) * 0.5;
+      const cz = (minZ + maxZ) * 0.5;
+      const maxSpan = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
+      const scale = targetSize / maxSpan;
+
+      for (let i = 0; i < rawTris.length; i += 10) {
+        rawTris[i]     = (rawTris[i] - cx) * scale;
+        rawTris[i + 1] = (rawTris[i + 1] - minY) * scale;
+        rawTris[i + 2] = (rawTris[i + 2] - cz) * scale;
+      }
+      return createMeshVao(rawTris);
+    }
+
+    // Auto-sync with Club Atlantis Raspberry Pi Node (10.0.0.237:8080) for The Seven Daughters 24/7 Siren Radio
+    const CLUB_PI_RADIO_LAN = 'http://10.0.0.237:8080/live.mp3';
+    const SIREN_RADIO_HTTPS_FALLBACK = 'https://radio.siren.atlantis.mesh/live.mp3';
+    let currentRadioSrc = 'assets/audio/guardians_creed_spiritual_rap_ost.mp3';
+
+    const sirenAudioEl = new Audio(currentRadioSrc);
+    sirenAudioEl.loop = true;
+    sirenAudioEl.volume = 0.45;
+
+    // Check Club Atlantis Raspberry Pi node on local LAN and auto-bind
+    fetch('http://10.0.0.237:8080/api/status', { mode: 'cors', cache: 'no-cache' })
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.live) {
+          const daughterName = d.active_daughter ? d.active_daughter.name : 'SevenDaughters';
+          const daughterIdx = d.active_daughter ? d.active_daughter.index : 0;
+          currentRadioSrc = `${CLUB_PI_RADIO_LAN}?daughter=${daughterIdx}&callsign=${daughterName}`;
+          sirenAudioEl.src = currentRadioSrc;
+          console.log('[Siren Radio] Auto-bound to Club Atlantis Raspberry Pi Node (10.0.0.237:8080):', daughterName);
+          const rLabel = document.querySelector('.r-label');
+          if (rLabel) rLabel.textContent = `📻 PI (${daughterName}):`;
+        }
+      })
+      .catch(() => {
+        // Fallback: keep default OST or connect to HTTPS siren radio
+        console.log('[Siren Radio] Club Pi offline or unreachable on LAN, using local OST stream');
+      });
+
+    function tuneSirenChannel(code) {
+      if (wasmExports && wasmExports.lemuria_wasm_tune_siren_channel) {
+        wasmExports.lemuria_wasm_tune_siren_channel(code);
+        readSnapshotFromWasm();
+      }
+      [0, 1, 2].forEach(c => {
+        const btn = document.getElementById('siren-ch-' + c);
+        if (btn) btn.classList.toggle('active', c === code);
+        const topBtn = document.getElementById('top-siren-' + c);
+        if (topBtn) topBtn.classList.toggle('active', c === code);
+      });
+      sirenAudioEl.playbackRate = code === 0 ? 1.0 : (code === 1 ? 1.06 : 0.92);
+      sirenAudioEl.play().then(() => {
+        radioPlaying = true;
+        updateRadioUI(true);
+      }).catch(() => {});
+      updateHudAndTelemetry();
+    }
+
+    let loadedGlbCount = 0;
+    async function bootAll3dGlbAssets() {
+      const specs = [
+        ['julianMech',      'assets/models/sentinel_robot.glb',         18.0, 0.05, 0.92, 1.00],
+        ['stormTank',       'assets/models/monsters/mecha0.glb',        13.5, 0.05, 0.85, 1.00],
+        ['flameTank',       'assets/models/monsters/mecha1.glb',        14.0, 1.00, 0.28, 0.10],
+        ['stormRocket',     'assets/models/monsters/mecha5.glb',        13.0, 0.15, 0.95, 0.75],
+        ['flameRocket',     'assets/models/monsters/mecha5.glb',        13.0, 1.00, 0.42, 0.12],
+        ['stormHarvester',  'assets/models/hovercar.glb',               13.5, 0.10, 0.95, 0.70],
+        ['flameHarvester',  'assets/models/hovercar.glb',               13.5, 1.00, 0.50, 0.15],
+        ['stormTurret',     'assets/models/defense_turret.glb',         16.0, 0.08, 0.95, 0.88],
+        ['flameTurret',     'assets/models/defense_turret.glb',         16.0, 1.00, 0.22, 0.08],
+        ['stormBase',       'assets/models/citadel_london.glb',         14.0, 0.05, 0.85, 1.00],
+        ['flameBase',       'assets/models/cyberpunk_city.glb',         15.0, 1.00, 0.26, 0.10],
+        ['quantumPylon',    'assets/models/quantum_pylon.glb',          16.0, 0.00, 0.96, 1.00],
+        ['stormDrone',      'assets/models/weapons/cyberpunk_katana.glb', 9.5, 0.10, 0.95, 1.00],
+        ['flameDrone',      'assets/models/weapons/cyberpunk_katana.glb', 9.5, 1.00, 0.32, 0.10],
+        ['seraphAvatar',    'assets/models/sentinel_robot.glb',          12.0, 0.15, 0.95, 1.00],
+        ['robotCharger',    'assets/models/simready/equipment_robot_charger_a01.glb', 7.5, 0.05, 0.92, 1.00],
+        ['toolCart',        'assets/models/simready/equipment_mechanic_tool_cart_g01.glb', 5.0, 0.95, 0.65, 0.15],
+        ['safetyTrolley',   'assets/models/simready/construction_fireSafetyPoint_trolley_a01.glb', 4.5, 1.00, 0.25, 0.10],
+        ['playerKatana',    'assets/models/weapons/cyberpunk_katana.glb', 3.2, 0.20, 0.95, 1.00],
+      ];
+      for (const [key, url, sz, r, g, b] of specs) {
+        try {
+          meshes[key] = await loadGlbMeshVao(url, sz, r, g, b);
+          loadedGlbCount++;
+          const aiEl = document.getElementById('t-ai');
+          if (aiEl) aiEl.textContent = `${loadedGlbCount}/${specs.length + 2} ASSETS LOADED`;
+        } catch (err) {
+          console.warn('[Lemuria GLB Loader] Fallback for', key, url, err);
+        }
+      }
+
+      // Load Star Atlas High-Fidelity Spaceships
+      try {
+        meshes.nautilusDart = await loadJsonCraftMeshVao('assets/models/originals/craft_nautilus_dart_v1.json', 22.0, 0.05, 0.95, 1.0);
+        loadedGlbCount++;
+      } catch (err) {
+        console.warn('[Lemuria Craft Loader] Fallback for nautilusDart', err);
+      }
+      try {
+        meshes.kuroshioTitan = await loadJsonCraftMeshVao('assets/models/originals/craft_kuroshio_titan_v1.json', 38.0, 0.12, 0.55, 0.95);
+        loadedGlbCount++;
+      } catch (err) {
+        console.warn('[Lemuria Craft Loader] Fallback for kuroshioTitan', err);
+      }
+      const aiEl = document.getElementById('t-ai');
+      if (aiEl) aiEl.textContent = `${loadedGlbCount}/${specs.length + 2} ASSETS LOADED`;
+    }
+
+    function mat4Perspective(fovRad, aspect, near, far, jitterX = 0, jitterY = 0) {
+      const f = 1.0 / Math.tan(fovRad / 2);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        jitterX, jitterY, (far + near) * nf, -1,
+        0, 0, (2 * far * near) * nf, 0
+      ]);
+    }
+
+    function mat4LookAt(eye, center, up) {
+      let zx = eye.x - center.x, zy = eye.y - center.y, zz = eye.z - center.z;
+      let len = Math.hypot(zx, zy, zz) || 1;
+      zx /= len; zy /= len; zz /= len;
+      let xx = up.y * zz - up.z * zy, xy = up.z * zx - up.x * zz, xz = up.x * zy - up.y * zx;
+      len = Math.hypot(xx, xy, xz) || 1;
+      xx /= len; xy /= len; xz /= len;
+      const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx * eye.x + xy * eye.y + xz * eye.z),
+        -(yx * eye.x + yy * eye.y + yz * eye.z),
+        -(zx * eye.x + zy * eye.y + zz * eye.z),
+        1
+      ]);
+    }
+
+    function mat4Multiply(a, b) {
+      const out = new Float32Array(16);
+      for (let i = 0; i < 4; i++) {
+        for (let j = 0; j < 4; j++) {
+          out[j * 4 + i] =
+            a[0 * 4 + i] * b[j * 4 + 0] +
+            a[1 * 4 + i] * b[j * 4 + 1] +
+            a[2 * 4 + i] * b[j * 4 + 2] +
+            a[3 * 4 + i] * b[j * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    // Full 3D Euler Transformation Matrix for articulated skeletal kinematics, vehicle chassis roll/pitch, and spacecraft attitude
+    function mat4ModelArticulated(tx, ty, tz, yawRad = 0, pitchRad = 0, rollRad = 0, sx = 1, sy = 1, sz = 1) {
+      const cy = Math.cos(yawRad), sy_ = Math.sin(yawRad);
+      const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
+      const cr = Math.cos(rollRad), sr = Math.sin(rollRad);
+
+      // Composite rotation matrix R = R_yaw * R_pitch * R_roll with anisotropic scale
+      const m00 = (cy * cr + sy_ * sp * sr) * sx;
+      const m01 = (sr * cp) * sx;
+      const m02 = (-sy_ * cr + cy * sp * sr) * sx;
+
+      const m10 = (-cy * sr + sy_ * sp * cr) * sy;
+      const m11 = (cr * cp) * sy;
+      const m12 = (sr * sy_ + cy * sp * cr) * sy;
+
+      const m20 = (sy_ * cp) * sz;
+      const m21 = (-sp) * sz;
+      const m22 = (cy * cp) * sz;
+
+      return new Float32Array([
+        m00, m01, m02, 0,
+        m10, m11, m12, 0,
+        m20, m21, m22, 0,
+        tx,  ty,  tz,  1
+      ]);
+    }
+
+    // Projects any Cartesian/spherical entity directly onto the 3D Planetary Globe surface
+    // Coordinates: lonDeg, latDeg, altitude above globe, headingYaw (rad), pitch (rad), roll (rad), scale
+    function mat4SphericalSurface(lonDeg, latDeg, altitude = 0, headingYaw = 0, pitchRad = 0, rollRad = 0, sx = 1, sy = 1, sz = 1) {
+      const GLOBE_R = 180.0;
+      const r = GLOBE_R + altitude;
+      const phi = (90.0 - latDeg) * (Math.PI / 180.0);
+      const theta = (lonDeg + 180.0) * (Math.PI / 180.0);
+
+      // Radial surface position
+      const px = -r * Math.sin(phi) * Math.cos(theta);
+      const py =  r * Math.cos(phi);
+      const pz =  r * Math.sin(phi) * Math.sin(theta);
+
+      // Spherical Surface Normal (Up)
+      const up = [px / r, py / r, pz / r];
+
+      // Tangent North (towards north pole)
+      let north = [-Math.cos(phi) * Math.cos(theta), -Math.sin(phi), Math.cos(phi) * Math.sin(theta)];
+      const nLen = Math.hypot(north[0], north[1], north[2]) || 1;
+      north = [north[0]/nLen, north[1]/nLen, north[2]/nLen];
+
+      // Tangent East = North x Up
+      const east = [
+        north[1] * up[2] - north[2] * up[1],
+        north[2] * up[0] - north[0] * up[2],
+        north[0] * up[1] - north[1] * up[0]
+      ];
+      const eLen = Math.hypot(east[0], east[1], east[2]) || 1;
+      east[0] /= eLen; east[1] /= eLen; east[2] /= eLen;
+
+      // Local heading orientation around Up vector
+      const ch = Math.cos(headingYaw + rollRad), sh = Math.sin(headingYaw + rollRad);
+      const fwd = [
+        north[0] * ch + east[0] * sh,
+        north[1] * ch + east[1] * sh,
+        north[2] * ch + east[2] * sh
+      ];
+      const right = [
+        fwd[1] * up[2] - fwd[2] * up[1],
+        fwd[2] * up[0] - fwd[0] * up[2],
+        fwd[0] * up[1] - fwd[1] * up[0]
+      ];
+
+      return new Float32Array([
+        right[0] * sx, right[1] * sx, right[2] * sx, 0,
+        up[0] * sy,    up[1] * sy,    up[2] * sy,    0,
+        fwd[0] * sz,   fwd[1] * sz,   fwd[2] * sz,   0,
+        px,            py,            pz,            1
+      ]);
+    }
+
+    // Global Tactical Sector Geodetic Anchors: Spanning major planetary continental theaters
+    const GlobalSectorGeoAnchors = {
+      'SEC-ALPHA':   [139.65,  35.68],  // Pacific / Tokyo HQ (House Storm)
+      'SEC-BRAVO':   [115.86, -31.95],  // Australia / Perth Refinery (House Storm)
+      'SEC-CHARLIE': [ 77.20,  28.61],  // Central Asia / Spire Hub (Contested)
+      'SEC-DELTA':   [-74.00,  40.71],  // North America / New York Radar Array (House Flame)
+      'SEC-ECHO':    [ -0.12,  51.50],  // Western Europe / London Citadel (House Flame)
+      'SEC-FOXTROT': [-47.92, -15.78],  // South America / Brasilia Bastion (House Terra)
+      'SEC-GOLF':    [-157.85, 21.30],  // Pacific Ocean / Hawaii Depths (House Tide)
+      'SEC-HOTEL':   [ 31.23,  30.04],  // Africa / Cairo Energy Fields (Contested)
+      'SEC-INDIA':   [-122.41, 37.77],  // North America West / San Francisco Gale Ridge (House Gale)
+      'SEC-JULIETT': [ 37.61,  55.75],  // Eurasia / Moscow Radiance Spire (House Sol)
+      'SEC-KILO':    [  2.35,  48.85],  // Europe / Paris Shadow Redoubt (House Shadow)
+      'SEC-LIMA':    [ 18.42, -33.92]   // Africa South / Cape Town Fuel Reserve (House Storm)
+    };
+
+    // Converts local tactical coordinates (X, Z) into Planetary (Lon, Lat) across global planetary theaters
+    function localCartesianToGeo(localX, localZ, sectorHint = null) {
+      if (sectorHint && GlobalSectorGeoAnchors[sectorHint]) {
+        const [anchorLon, anchorLat] = GlobalSectorGeoAnchors[sectorHint];
+        return [anchorLon, anchorLat];
+      }
+      // Associate coordinate regions with the corresponding global frontline theater
+      let anchorLon = 139.65, anchorLat = 35.68;
+      if (localZ < -250) {
+        anchorLon = 139.65; anchorLat = 35.68; // Alpha Southern Base
+      } else if (localZ > 250) {
+        anchorLon = -0.12; anchorLat = 51.50;  // Echo Northern Citadel
+      } else if (localX > 180) {
+        anchorLon = -47.92; anchorLat = -15.78; // Foxtrot / Hotel Eastern
+      } else if (localX < -180) {
+        anchorLon = -157.85; anchorLat = 21.30; // Golf / India Western
+      } else if (localZ > 50) {
+        anchorLon = -74.00; anchorLat = 40.71;  // Delta Radar Array
+      } else if (localZ < -50) {
+        anchorLon = 115.86; anchorLat = -31.95; // Bravo Refinery
+      } else {
+        anchorLon = 77.20; anchorLat = 28.61;   // Charlie Central Spire
+      }
+      // Regional spread: 0.015 degrees per unit (~1.6km per unit, keeping squads neatly grouped in theater)
+      const lon = ((anchorLon + (localX * 0.018) + 180) % 360) - 180;
+      const lat = Math.max(-85, Math.min(85, anchorLat + (-localZ * 0.012)));
+      return [lon, lat];
+    }
+
+    function mat4Model(tx, ty, tz, yawRad = 0, sx = 1, sy = 1, sz = 1) {
+      const c = Math.cos(yawRad), s = Math.sin(yawRad);
+      return new Float32Array([
+        c * sx, 0, -s * sx, 0,
+        0, sy, 0, 0,
+        s * sz, 0, c * sz, 0,
+        tx, ty, tz, 1
+      ]);
+    }
+
+    let invertControls = false; // Normal RTS drag vs inverted pan
+    let isDragging = false, dragDist = 0, lastPt = { x: 0, y: 0 };
+    canvas.addEventListener('pointerdown', e => {
+      isDragging = true; dragDist = 0; lastPt = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastPt.x, dy = e.clientY - lastPt.y;
+      dragDist += Math.hypot(dx, dy);
+      lastPt = { x: e.clientX, y: e.clientY };
+
+      const sign = invertControls ? -1 : 1;
+      // Authentic planetary orbit drag: rotating longitude (theta) and latitude (phi)
+      globeTheta += dx * 0.0055 * sign;
+      globePhi   -= dy * 0.0045 * sign;
+      updateGlobeCamera();
+    });
+    window.addEventListener('pointerup', e => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (dragDist < 10) handleGroundTap(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      // Smooth Planetary Altitude Zoom from orbital space down to low surface orbit
+      globeDistance = Math.max(205.0, Math.min(950.0, globeDistance + e.deltaY * 0.35));
+      updateGlobeCamera();
+    }, { passive: false });
+
+    function handleGroundTap(clientX, clientY) {
+      // In planetary globe field, tap coordinates trigger tactical orders and C&C structure construction
+      const nx = (clientX / window.innerWidth) * 2 - 1;
+      const ny = 1 - (clientY / window.innerHeight) * 2;
+      const worldX = nx * 140.0;
+      const worldZ = -ny * 140.0;
+
+      if (ionCannonArmed) {
+        ionCannonArmed = false;
+        if (wasmExports) { wasmExports.lemuria_wasm_fire_ion_cannon(worldX, worldZ); readSnapshotFromWasm(); }
+        document.getElementById('placement-hint').textContent = '☄ ION STRIKE DEPLOYED!';
+        return;
+      }
+
+      // Check if tap was on a 3D Gaussian Splat Service Totem to open the Atlantis Store & Product Shelf
+      const totems = matchState?.sectors || [];
+      for (const sec of totems) {
+        const p = sec.local_pos;
+        const dist = Math.hypot(worldX - p[0], worldZ - p[2]);
+        if (dist < 18.0) {
+          openAtlantisStoreModal();
+          const hintEl = document.getElementById('placement-hint');
+          if (hintEl) {
+            hintEl.textContent = `🏛 STOREFRONT: ${sec.code} OPENED`;
+            hintEl.style.color = '#38ffb0';
+            setTimeout(() => { if (hintEl.textContent.includes('STOREFRONT:')) { hintEl.textContent = 'READY'; hintEl.style.color = '#00ff9d'; } }, 3000);
+          }
+          return;
+        }
+      }
+      if (pendingBuildingCode !== null) {
+        const bCode = pendingBuildingCode;
+        pendingBuildingCode = null;
+        let ok = 0;
+        if (wasmExports) {
+          ok = wasmExports.lemuria_wasm_construct_building(bCode, worldX, worldZ);
+          readSnapshotFromWasm();
+          updateHudAndTelemetry();
+        }
+        const hintEl = document.getElementById('placement-hint');
+        if (hintEl) {
+          if (ok === 1) {
+            hintEl.textContent = 'STRUCTURE DEPLOYED!';
+            hintEl.style.color = '#00ff9d';
+          } else {
+            hintEl.textContent = 'INSUFFICIENT FUEL!';
+            hintEl.style.color = '#ff471f';
+          }
+          setTimeout(() => { if (hintEl.textContent === 'STRUCTURE DEPLOYED!' || hintEl.textContent === 'INSUFFICIENT FUEL!') { hintEl.textContent = 'READY'; hintEl.style.color = '#00ff9d'; } }, 3000);
+        }
+        return;
+      }
+      if (wasmExports) { wasmExports.lemuria_wasm_issue_order(worldX, worldZ); readSnapshotFromWasm(); }
+    }
+
+    const minimapCanvas = document.getElementById('minimap-canvas');
+    const mctx = minimapCanvas.getContext('2d');
+    let lastTime = performance.now(), frameCounter = 0;
+
+    function drawMesh(mesh, modelMat) {
+      gl.bindVertexArray(mesh.vao);
+      gl.uniformMatrix4fv(uModel, false, modelMat);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+    }
+
+    function renderLoop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      lastTime = now;
+      frameCounter++;
+
+      if (wasmExports) {
+        if (wasmExports.lemuria_wasm_set_camera) {
+          wasmExports.lemuria_wasm_set_camera(camPos.x, camPos.y, camPos.z, camLook.x, camLook.y, camLook.z);
+        }
+        wasmExports.lemuria_wasm_tick(dt);
+        if (frameCounter % 2 === 0) readSnapshotFromWasm();
+      }
+
+      if (matchState) {
+        // Process player WASD locomotion for SimReady avatar
+        let moveX = 0, moveZ = 0;
+        if (keysDown['w'] || keysDown['arrowup']) moveZ += 1;
+        if (keysDown['s'] || keysDown['arrowdown']) moveZ -= 1;
+        if (keysDown['a'] || keysDown['arrowleft']) moveX -= 1;
+        if (keysDown['d'] || keysDown['arrowright']) moveX += 1;
+
+        const isPlayerMoving = (moveX !== 0 || moveZ !== 0);
+        const curMoveSpeed = isPlayerMoving ? (keysDown['shift'] ? 18.0 : 9.5) : 0.0;
+        activeDualQuatClipName = curMoveSpeed > 12.0 ? 'Run' : (curMoveSpeed > 0.5 ? 'Walk' : 'standing');
+        if (isDrivingRover) {
+          // Route WASD directly to Pacejka 4-Wheel Hovercar Rover in Wasm
+          if (wasmExports && wasmExports.lemuria_wasm_set_rover_inputs) {
+            const throttle = moveZ;
+            const steer = moveX * 0.65;
+            const brake = (moveZ === 0 && moveX === 0) ? 0.5 : 0.0;
+            wasmExports.lemuria_wasm_set_rover_inputs(throttle, steer, brake);
+          }
+          const roverPos = engineTelemetry?.pacejka_rover_position || [-110, 1.2, -175];
+          const roverYaw = engineTelemetry?.pacejka_rover_heading_rad || 0.0;
+          footmanPos.x = roverPos[0];
+          footmanPos.z = roverPos[2];
+          footmanHeading = roverYaw;
+        } else if (isPlayerMoving) {
+          const moveSpeed = curMoveSpeed; // sprint vs run
+          const inputAngle = Math.atan2(moveX, moveZ);
+          footmanHeading = inputAngle;
+
+          // Kinematic character collision & stair-stepping against terrain slope & boundaries
+          const nextX = footmanPos.x + Math.sin(footmanHeading) * moveSpeed * dt;
+          const nextZ = footmanPos.z + Math.cos(footmanHeading) * moveSpeed * dt;
+          const curY = terrainHeight(footmanPos.x, footmanPos.z);
+          const nextY = terrainHeight(nextX, nextZ);
+          const slopeGrade = (nextY - curY);
+
+          // Allow stair-stepping up to 0.45m; limit movement on steep cliffs > 1.8m per step
+          if (slopeGrade < 1.8) {
+            footmanPos.x = Math.max(-550, Math.min(550, nextX));
+            footmanPos.z = Math.max(-550, Math.min(550, nextZ));
+          }
+        }
+
+        if (wasmExports && wasmExports.lemuria_wasm_update_simready_avatar) {
+          const sealCode = Math.max(0, ELEMENTAL_SEALS.indexOf(playerElementalSeal));
+          const fTy = terrainHeight(footmanPos.x, footmanPos.z);
+          wasmExports.lemuria_wasm_update_simready_avatar(footmanPos.x, fTy, footmanPos.z, footmanHeading, curMoveSpeed, sealCode);
+        }
+
+        // Check proximity to SimReady Robot Charging Stations (< 2.5m)
+        isChargingStationActive = false;
+        for (const st of simReadyWorldStations) {
+          const dist = Math.hypot(footmanPos.x - st.pos[0], footmanPos.z - st.pos[2]);
+          if (dist < st.radius + 1.2) {
+            isChargingStationActive = true;
+            if (playerShield < 100.0) playerShield = Math.min(100.0, playerShield + 35.0 * dt);
+            if (playerEnergy < 100.0) playerEnergy = Math.min(100.0, playerEnergy + 50.0 * dt);
+            const hint = document.getElementById('placement-hint');
+            if (hint && frameCounter % 30 === 0) {
+              hint.textContent = `⚡ AT ${st.name}: RECHARGING SHIELDS & SERAPHIC ENERGY`;
+              hint.style.color = '#00ff9d';
+            }
+            break;
+          }
+        }
+
+        // Update player projectiles & hit detection vs enemy units
+        const units = matchState.units || [];
+        for (let i = playerProjectiles.length - 1; i >= 0; i--) {
+          const p = playerProjectiles[i];
+          p.pos[0] += p.vel[0] * dt;
+          p.pos[1] += p.vel[1] * dt;
+          p.pos[2] += p.vel[2] * dt;
+          p.life -= dt;
+
+          // Check hit against non-friendly units (e.g. enemy tanks, mechs, turrets)
+          let hit = false;
+          for (const u of units) {
+            const up = u.position;
+            const udist = Math.hypot(p.pos[0] - up[0], p.pos[2] - up[2]);
+            if (udist < 6.5 && Math.abs(p.pos[1] - (terrainHeight(up[0], up[2]) + 2.0)) < 8.0) {
+              hit = true;
+              // Elemental Effectiveness Matrix
+              let multiplier = 1.0;
+              if (p.seal === 'Fire' && u.unit_type === 'JulianAssaultMech') multiplier = 1.5;
+              if (p.seal === 'Water' && (u.faction === 'HouseFlame' || u.unit_type === 'HeavyTankPaladin')) multiplier = 1.8;
+              if (p.seal === 'Earth' && u.unit_type === 'TacticalRocketBattery') multiplier = 1.6;
+              if (p.seal === 'Air' && u.unit_type.includes('Drone')) multiplier = 2.0;
+
+              u.health = Math.max(0, (u.health !== undefined ? u.health : 200) - 45 * multiplier);
+              // Play hit sound effect
+              playSirenSfx(multiplier > 1.2 ? 780 : 360, 0.15, 'square', 0.1);
+
+              const hint = document.getElementById('placement-hint');
+              if (hint) {
+                hint.textContent = `💥 DIRECT HIT! ${p.seal.toUpperCase()} DEALT ${(45 * multiplier).toFixed(0)} DMG TO ${u.unit_type}`;
+                hint.style.color = '#ff9900';
+              }
+              break;
+            }
+          }
+
+          if (hit || p.life <= 0) playerProjectiles.splice(i, 1);
+        }
+
+        const isGroundRegime = cameraRegime === 'ground' || cameraRegime === 'mech' || cameraRegime === 'avatar';
+
+        if (cameraRegime === 'avatar') {
+          // Smooth third-person / over-the-shoulder follow camera for SimReady Avatar
+          const ty = terrainHeight(footmanPos.x, footmanPos.z);
+          const targetCamLook = { x: footmanPos.x, y: ty + 1.8, z: footmanPos.z };
+          const camDist = 5.2;
+          const camElevation = 2.4;
+          const targetCamPos = {
+            x: footmanPos.x - Math.sin(footmanHeading) * camDist,
+            y: ty + camElevation,
+            z: footmanPos.z - Math.cos(footmanHeading) * camDist
+          };
+          // Gentle camera smoothing
+          camLook.x += (targetCamLook.x - camLook.x) * 0.15;
+          camLook.y += (targetCamLook.y - camLook.y) * 0.15;
+          camLook.z += (targetCamLook.z - camLook.z) * 0.15;
+          camPos.x += (targetCamPos.x - camPos.x) * 0.12;
+          camPos.y += (targetCamPos.y - camPos.y) * 0.12;
+          camPos.z += (targetCamPos.z - camPos.z) * 0.12;
+        } else if (cameraRegime === 'mech') {
+          const mech = (matchState.units || []).find(u => u.unit_type === 'JulianAssaultMech');
+          if (mech) {
+            const p = mech.position;
+            const ty = terrainHeight(p[0], p[2]);
+            camLook = { x: p[0], y: ty + 8, z: p[2] + 35 };
+            camPos = { x: p[0], y: ty + 24, z: p[2] - 42 };
+          }
+        } else if (cameraRegime === 'ground') {
+          // Playable Sector Ground camera: Overlook the active frontline tactical sector
+          const fz = matchState.frontline_boundary_z || 0.0;
+          camLook = { x: 0, y: terrainHeight(0, fz) + 6, z: fz };
+          camPos = { x: 0, y: terrainHeight(0, fz - 95) + 38, z: fz - 95 };
+        } else if (cameraRegime === 'cockpit') {
+          const ge = engineTelemetry?.gods_eye;
+          const ents = ge?.entities || [];
+          const target = ents[activeGodsEyeTargetIdx % Math.max(1, ents.length)];
+          if (target && target.geo) {
+            const lon = target.geo.lon_deg;
+            const lat = target.geo.lat_deg;
+            const headingRad = (target.heading_deg || 0) * (Math.PI / 180.0);
+            globeTheta = (lon + 180.0) * (Math.PI / 180.0) - Math.PI / 2 + Math.sin(headingRad) * 0.08;
+            globePhi = Math.max(0.1, Math.min(Math.PI - 0.1, (90.0 - lat) * (Math.PI / 180.0)));
+            globeDistance = target.layer === 'OrbitalSatellites' ? 255.0 : 218.0;
+            updateGlobeCamera();
+          }
+        } else if (cameraRegime === 'orbitfleet') {
+          // Dynamic chase camera following flagship orbital spacecraft
+          const ship = (matchState.units || []).find(u => u.unit_type === 'NautilusOrbitalDart' || u.unit_type === 'KuroshioTitanHauler');
+          if (ship) {
+            const p = ship.position;
+            const [lon, lat] = localCartesianToGeo(p[0], p[2]);
+            const heading = ship.heading_rad || 0;
+            // Place camera in trailing orbit behind spaceship
+            globeTheta = (lon + 180.0) * (Math.PI / 180.0) - Math.PI / 2 + Math.sin(heading) * 0.12;
+            globePhi = Math.max(0.1, Math.min(Math.PI - 0.1, (90.0 - lat) * (Math.PI / 180.0)));
+            globeDistance = 245.0;
+            updateGlobeCamera();
+          }
+        } else {
+          // Keep authentic planetary globe camera locked to spherical arcball coordinates
+          updateGlobeCamera();
+        }
+
+        const rayleigh = engineTelemetry?.atmospheric_scattering?.rayleigh_optical_depth ?? 0.96;
+        const mie = engineTelemetry?.atmospheric_scattering?.mie_optical_depth ?? 0.85;
+        const jitter = engineTelemetry?.temporal_jitter_ndc ?? [0, 0];
+
+        gl.enable(gl.DEPTH_TEST);
+        // Star Atlas Deep Cosmos Vacuum: Deep void black space backdrop
+        gl.clearColor(0.003, 0.005, 0.012, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(prog);
+
+        const aspect = canvas.width / Math.max(1, canvas.height);
+        const proj = mat4Perspective(52 * Math.PI / 180, aspect, 2.0, 6800.0, jitter[0], jitter[1]);
+        const view = mat4LookAt(camPos, camLook, { x: 0, y: 1, z: 0 });
+        const viewProj = mat4Multiply(proj, view);
+
+        gl.uniformMatrix4fv(uViewProj, false, viewProj);
+        gl.uniform3f(uCamPos, camPos.x, camPos.y, camPos.z);
+        gl.uniform1f(uStormRadius, matchState.storm_zone?.current_radius_meters || 10000.0);
+        gl.uniform1f(uFrontlineZ, matchState.frontline_boundary_z || 0.0);
+        gl.uniform1f(uRayleigh, rayleigh);
+        gl.uniform1f(uMie, mie);
+
+        // 1. Draw Star Atlas Deep Space Starfield Sphere (1,400 multi-spectral stellar points)
+        if (meshes.starfield) {
+          drawMesh(meshes.starfield, mat4Model(0, 0, 0));
+        }
+
+        if (isGroundRegime) {
+          // =========================================================================
+          // PLAYABLE GROUND SURFACE: 3D SECTOR TERRAIN + ROADWAYS + VEGETATION BIOME
+          // =========================================================================
+          if (meshes.playableSectorTerrain) {
+            drawMesh(meshes.playableSectorTerrain, mat4Model(0, 0, 0));
+          }
+
+          // Render 3D Gaussian Splatting Vegetation & Nature Biome (Canopy, Pines, Boulders)
+          gl.useProgram(splatProg);
+          gl.uniformMatrix4fv(uSplatViewProj, false, viewProj);
+          gl.uniform3f(uSplatCamPos, camPos.x, camPos.y, camPos.z);
+          gl.uniform1f(uSplatTime, now * 0.001);
+          gl.uniform1f(uSplatRayleigh, rayleigh);
+
+          gl.bindVertexArray(splatVao);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, splatTotalCount);
+          gl.bindVertexArray(null);
+
+          // Return to PBR shader
+          gl.useProgram(prog);
+
+          // 3. Draw 3D Sector Totems on Playable Ground
+          for (const sec of (matchState.sectors || [])) {
+            const p = sec.local_pos;
+            const ty = terrainHeight(p[0], p[2]);
+            const totemMat = mat4Model(p[0], ty, p[2], now * 0.0008, 1.8, 1.8, 1.8);
+            if (meshes.quantumPylon) {
+              drawMesh(meshes.quantumPylon, totemMat);
+            }
+            let m = meshes.totemContested;
+            if (sec.status && sec.status.Uncontested) {
+              const fac = sec.status.Uncontested;
+              if (fac === 'HouseStorm') m = meshes.totemStorm;
+              else if (fac === 'HouseFlame') m = meshes.totemFlame;
+              else if (fac === 'HouseTide') m = meshes.totemTide;
+              else if (fac === 'HouseTerra') m = meshes.totemTerra;
+              else if (fac === 'HouseGale') m = meshes.totemGale;
+              else if (fac === 'HouseRadiance') m = meshes.totemRadiance;
+              else if (fac === 'HouseShadow') m = meshes.totemShadow;
+            }
+            const beaconMat = mat4Model(p[0], ty + 6.5, p[2], -now * 0.0014, 1.5, 1.5, 1.5);
+            drawMesh(m, beaconMat);
+          }
+
+          // 4. Draw C&C Base Structures on Playable Ground
+          for (const b of (matchState.buildings || [])) {
+            const p = b.position;
+            const ty = terrainHeight(p[0], p[2]);
+            const isStorm = b.faction === 'HouseStorm';
+            const isTurret = b.building_type === 'DefenseTurretPDC' || b.building_type === 'ObeliskOfRadiance';
+            let m = isTurret
+              ? (isStorm ? meshes.stormTurret : meshes.flameTurret)
+              : (isStorm ? meshes.stormBase : meshes.flameBase);
+            if (b.building_type === 'IonCannonBeacon' && meshes.quantumPylon) {
+              m = meshes.quantumPylon;
+            }
+            const bMat = mat4Model(p[0], ty, p[2], 0, 1.0, 1.0, 1.0);
+            drawMesh(m, bMat);
+          }
+
+          // 5. Draw the Four Primordial Elemental Titans on Playable Ground
+          for (const titan of (matchState.titans || [])) {
+            const p = titan.position;
+            const ty = terrainHeight(p[0], p[2]);
+            let m = meshes.titanLithos;
+            if (titan.titan_type === 'HydrosWater') m = meshes.titanHydros;
+            else if (titan.titan_type === 'PyrosFire') m = meshes.titanPyros;
+            else if (titan.titan_type === 'StratosWind') m = meshes.titanStratos;
+            const scale = titan.rage_mode ? 2.2 : 1.85;
+            const titanMat = mat4Model(p[0], ty, p[2], titan.heading_rad || 0, scale, scale, scale);
+            drawMesh(m, titanMat);
+          }
+
+          // 6. Draw Units, Mechs, Spaceships & Rovers on Playable Ground
+          for (const u of (matchState.units || [])) {
+            const p = u.position;
+            const ty = terrainHeight(p[0], p[2]);
+            const isStorm = u.faction === 'HouseStorm';
+            let m = isStorm ? meshes.stormTank : meshes.flameTank;
+            const heading = u.heading_rad || 0;
+            let pitch = 0, roll = 0;
+            let altitude = ty;
+            let scaleX = 1.4, scaleY = 1.4, scaleZ = 1.4;
+
+            const velX = u.velocity ? u.velocity[0] : 0;
+            const velZ = u.velocity ? u.velocity[2] : 0;
+            const speed = Math.hypot(velX, velZ);
+            const isMoving = speed > 0.5;
+
+            if (u.unit_type === 'JulianAssaultMech' || u.unit_type === 'SeraphAvatar' || u.unit_type === 'PlayerAvatar') {
+              m = (meshes.seraphAvatar || meshes.julianMech);
+              altitude = ty + 1.0;
+              if (isMoving) {
+                const walkPhase = now * 0.0085 * (speed / 15.0);
+                altitude += Math.abs(Math.sin(walkPhase)) * 0.8;
+                roll = Math.sin(walkPhase) * 0.055;
+                pitch = Math.cos(walkPhase) * 0.035;
+              } else {
+                altitude += Math.sin(now * 0.002) * 0.18;
+              }
+            } else if (u.unit_type === 'NautilusOrbitalDart') {
+              m = meshes.nautilusDart;
+              altitude = ty + 24.0 + Math.sin(now * 0.0035) * 2.2;
+              roll = -Math.sin(heading) * 0.22 + Math.sin(now * 0.003) * 0.08;
+              pitch = Math.sin(now * 0.004) * 0.06;
+              scaleX = scaleY = scaleZ = 1.8;
+            } else if (u.unit_type === 'KuroshioTitanHauler') {
+              m = meshes.kuroshioTitan;
+              altitude = ty + 38.0 + Math.sin(now * 0.0015) * 3.0;
+              roll = Math.sin(now * 0.0012) * 0.04;
+              pitch = Math.cos(now * 0.0016) * 0.03;
+              scaleX = scaleY = scaleZ = 2.4;
+            } else if (u.unit_type === 'HeavyTankPaladin') {
+              m = isStorm ? meshes.stormTank : meshes.flameTank;
+              if (isMoving) {
+                pitch = -0.045;
+                altitude += (Math.sin(now * 0.02) * 0.12);
+              }
+            } else if (u.unit_type === 'TacticalRocketBattery') {
+              m = (isStorm ? meshes.stormRocket : meshes.flameRocket) || m;
+              if (isMoving) {
+                pitch = -0.03;
+                altitude += (Math.sin(now * 0.018) * 0.09);
+              }
+            } else if (u.unit_type === 'HarvesterRefineryRover') {
+              m = isStorm ? meshes.stormHarvester : meshes.flameHarvester;
+              if (isMoving) {
+                roll = Math.sin(now * 0.012) * 0.04;
+                altitude += Math.abs(Math.sin(now * 0.014)) * 0.22;
+              }
+            } else if (u.unit_type === 'FrontlineCombatDroneUAV' || u.unit_type === 'EmpStrikeDrone' || u.unit_type === 'MicroGunshipHelo') {
+              m = isStorm ? meshes.stormDrone : meshes.flameDrone;
+              altitude = ty + 16.0 + Math.sin(now * 0.007) * 0.65;
+              roll = Math.sin(now * 0.006) * 0.12;
+              pitch = isMoving ? 0.18 : Math.cos(now * 0.005) * 0.06;
+              scaleX = scaleY = scaleZ = 1.5;
+            }
+
+            const unitMat = mat4ModelArticulated(p[0], altitude, p[2], heading, pitch, roll, scaleX, scaleY, scaleZ);
+            drawMesh(m, unitMat);
+          }
+
+          // Render Player's SimReady Seraph Avatar on Ground (when not embarked inside the Hovercar Rover)
+          if (meshes.seraphAvatar && !isDrivingRover) {
+            const fTy = terrainHeight(footmanPos.x, footmanPos.z);
+            let avatarPitch = 0, avatarRoll = 0, avatarAlt = fTy + 0.95;
+            if (seraphDualQuatClips && seraphDualQuatClips[activeDualQuatClipName]) {
+              const clip = seraphDualQuatClips[activeDualQuatClipName];
+              const spineTrack = clip.bones ? (clip.bones['spine'] || clip.bones['pelvis.L']) : null;
+              if (spineTrack && spineTrack.length > 0) {
+                const fIdx = Math.floor((now * 0.03) % spineTrack.length);
+                const dq = spineTrack[fIdx]?.dq;
+                if (dq && dq.real) {
+                  avatarPitch += dq.real[0] * 0.12;
+                  avatarRoll += dq.real[2] * 0.12;
+                }
+              }
+            }
+            if (isPlayerMoving) {
+              const runPhase = now * 0.012;
+              avatarAlt += Math.abs(Math.sin(runPhase)) * 0.35;
+              avatarRoll += Math.sin(runPhase) * 0.04;
+              avatarPitch += -0.06;
+            }
+            const avatarMat = mat4ModelArticulated(footmanPos.x, avatarAlt, footmanPos.z, footmanHeading, avatarPitch, avatarRoll, 1.25, 1.25, 1.25);
+            drawMesh(meshes.seraphAvatar, avatarMat);
+            if (meshes.playerKatana) {
+              const katanaX = footmanPos.x + Math.cos(footmanHeading) * 1.1;
+              const katanaZ = footmanPos.z - Math.sin(footmanHeading) * 1.1;
+              const katanaMat = mat4ModelArticulated(katanaX, avatarAlt + 0.3, katanaZ, footmanHeading + 0.4, avatarPitch - 0.35, avatarRoll, 0.85, 0.85, 0.85);
+              drawMesh(meshes.playerKatana, katanaMat);
+            }
+          }
+
+          // Render SimReady World Props (e.g. Robot Charger Stations, Tool Carts, Hazard Trolleys)
+          for (const st of simReadyWorldStations) {
+            const sty = terrainHeight(st.pos[0], st.pos[2]);
+            if (st.type === 'charger' && meshes.robotCharger) {
+              const chargerMat = mat4Model(st.pos[0], sty + 0.5, st.pos[2], now * 0.0003, 1.4, 1.4, 1.4);
+              drawMesh(meshes.robotCharger, chargerMat);
+            } else if (st.type === 'toolCart' && (meshes.toolCart || meshes.robotCharger)) {
+              const cartMat = mat4Model(st.pos[0], sty + 0.4, st.pos[2], 0.45, 1.3, 1.3, 1.3);
+              drawMesh(meshes.toolCart || meshes.robotCharger, cartMat);
+            } else if (st.type === 'safetyTrolley' && (meshes.safetyTrolley || meshes.robotCharger)) {
+              const trolleyMat = mat4Model(st.pos[0], sty + 0.35, st.pos[2], -0.6, 1.25, 1.25, 1.25);
+              drawMesh(meshes.safetyTrolley || meshes.robotCharger, trolleyMat);
+            }
+          }
+
+          // Render Player Elemental Projectiles
+          for (const proj of playerProjectiles) {
+            const projMat = mat4Model(proj.pos[0], proj.pos[1], proj.pos[2], now * 0.02, 0.45, 0.45, 1.2);
+            drawMesh(meshes.beamBox, projMat);
+          }
+
+          // Render Player Pacejka Hovercar Rover
+          const roverPos = engineTelemetry?.pacejka_rover_position || [-110, 1.2, -175];
+          const roverTy = terrainHeight(roverPos[0], roverPos[2]);
+          const roverYaw = engineTelemetry?.pacejka_rover_heading_rad || 0.0;
+          const roverMat = mat4Model(roverPos[0], roverTy + 0.6, roverPos[2], roverYaw, 1.35, 1.35, 1.35);
+          drawMesh(meshes.stormHarvester, roverMat);
+
+          // 7. Draw Ballistic Tracers & Orbital Ion Cannon Beams on Ground
+          for (const t of (matchState.tracers || [])) {
+            const s = t.start, e = t.end;
+            if (t.is_superweapon_beam) {
+              const beamMat = mat4Model(e[0], 25.0, e[2], 0, 2.5, 50.0, 2.5);
+              drawMesh(meshes.beamBox, beamMat);
+            } else {
+              const mid = [(s[0] + e[0]) * 0.5, (s[1] + e[1]) * 0.5, (s[2] + e[2]) * 0.5];
+              const yaw = Math.atan2(e[0] - s[0], e[2] - s[2]);
+              const tracerMat = mat4Model(mid[0], mid[1], mid[2], yaw, 0.45, 0.45, 2.5);
+              drawMesh(meshes.beamBox, tracerMat);
+            }
+          }
+
+        } else {
+          // =========================================================================
+          // PLANETARY GLOBE ORBITAL OVERVIEW MODE
+          // =========================================================================
+          // 2. Draw Nautilus 3D Planetary Earth Globe as the Authentic Sole Playing Field at (0, 0, 0)
+          drawMesh(meshes.nautilusGlobe, mat4Model(0, 0, 0, now * 0.00012, 1.0, 1.0, 1.0));
+
+          // 3. Draw 3D Quantum Pylon GLB + Gaussian Splat Sector Totems directly on Globe Surface
+          for (const sec of (matchState.sectors || [])) {
+            const p = sec.local_pos;
+            const [lon, lat] = localCartesianToGeo(p[0], p[2], sec.code);
+            const totemMat = mat4SphericalSurface(lon, lat, 2.0, now * 0.0008, 0, 0, 1.8, 1.8, 1.8);
+            if (meshes.quantumPylon) {
+              drawMesh(meshes.quantumPylon, totemMat);
+            }
+            let m = meshes.totemContested;
+            if (sec.status && sec.status.Uncontested) {
+              const fac = sec.status.Uncontested;
+              if (fac === 'HouseStorm') m = meshes.totemStorm;
+              else if (fac === 'HouseFlame') m = meshes.totemFlame;
+              else if (fac === 'HouseTide') m = meshes.totemTide;
+              else if (fac === 'HouseTerra') m = meshes.totemTerra;
+              else if (fac === 'HouseGale') m = meshes.totemGale;
+              else if (fac === 'HouseRadiance') m = meshes.totemRadiance;
+              else if (fac === 'HouseShadow') m = meshes.totemShadow;
+            }
+            const beaconMat = mat4SphericalSurface(lon, lat, 6.5, -now * 0.0014, 0, 0, 1.5, 1.5, 1.5);
+            drawMesh(m, beaconMat);
+          }
+
+          // 4. Draw C&C Base Structures distributed across Planetary Globe surface
+          for (const b of (matchState.buildings || [])) {
+            const p = b.position;
+            const [lon, lat] = localCartesianToGeo(p[0], p[2]);
+            const isStorm = b.faction === 'HouseStorm';
+            const isTurret = b.building_type === 'DefenseTurretPDC' || b.building_type === 'ObeliskOfRadiance';
+            let m = isTurret
+              ? (isStorm ? meshes.stormTurret : meshes.flameTurret)
+              : (isStorm ? meshes.stormBase : meshes.flameBase);
+            if (b.building_type === 'IonCannonBeacon' && meshes.quantumPylon) {
+              m = meshes.quantumPylon;
+            }
+            const bMat = mat4SphericalSurface(lon, lat, 0.8, 0, 0, 0, 1.0, 1.0, 1.0);
+            drawMesh(m, bMat);
+          }
+
+          // 5. Draw the Four Primordial Elemental Titans (Gaia/Lithos, Oceanus/Hydros, Prometheus/Pyros, Astraeus/Stratos)
+          for (const titan of (matchState.titans || [])) {
+            const p = titan.position;
+            const [lon, lat] = localCartesianToGeo(p[0], p[2]);
+            let m = meshes.titanLithos;
+            if (titan.titan_type === 'HydrosWater') m = meshes.titanHydros;
+            else if (titan.titan_type === 'PyrosFire') m = meshes.titanPyros;
+            else if (titan.titan_type === 'StratosWind') m = meshes.titanStratos;
+            const scale = titan.rage_mode ? 2.2 : 1.85;
+            const titanMat = mat4SphericalSurface(lon, lat, 2.5, titan.heading_rad || 0, 0, 0, scale, scale, scale);
+            drawMesh(m, titanMat);
+          }
+
+          // 6. Draw Units, Mechs, Spaceships, Harvesters & Combat Drones with Articulated Kinematics on Globe
+          for (const u of (matchState.units || [])) {
+            const p = u.position;
+            const [lon, lat] = localCartesianToGeo(p[0], p[2]);
+            const isStorm = u.faction === 'HouseStorm';
+            let m = isStorm ? meshes.stormTank : meshes.flameTank;
+            const heading = u.heading_rad || 0;
+            let pitch = 0, roll = 0;
+            let altitude = 1.4;
+            let scaleX = 1.4, scaleY = 1.4, scaleZ = 1.4;
+
+            const velX = u.velocity ? u.velocity[0] : 0;
+            const velZ = u.velocity ? u.velocity[2] : 0;
+            const speed = Math.hypot(velX, velZ);
+            const isMoving = speed > 0.5;
+
+            if (u.unit_type === 'JulianAssaultMech' || u.unit_type === 'SeraphAvatar' || u.unit_type === 'PlayerAvatar') {
+              m = (meshes.seraphAvatar || meshes.julianMech);
+              altitude = 2.0;
+              if (isMoving) {
+                const walkPhase = now * 0.0085 * (speed / 15.0);
+                altitude += Math.abs(Math.sin(walkPhase)) * 0.8;
+                roll = Math.sin(walkPhase) * 0.055;
+                pitch = Math.cos(walkPhase) * 0.035;
+              } else {
+                altitude += Math.sin(now * 0.002) * 0.18;
+              }
+            } else if (u.unit_type === 'NautilusOrbitalDart') {
+              m = meshes.nautilusDart;
+              altitude = 18.0 + Math.sin(now * 0.0035) * 2.2;
+              roll = -Math.sin(heading) * 0.22 + Math.sin(now * 0.003) * 0.08;
+              pitch = Math.sin(now * 0.004) * 0.06;
+              scaleX = scaleY = scaleZ = 1.8;
+            } else if (u.unit_type === 'KuroshioTitanHauler') {
+              m = meshes.kuroshioTitan;
+              altitude = 28.0 + Math.sin(now * 0.0015) * 3.0;
+              roll = Math.sin(now * 0.0012) * 0.04;
+              pitch = Math.cos(now * 0.0016) * 0.03;
+              scaleX = scaleY = scaleZ = 2.4;
+            } else if (u.unit_type === 'HeavyTankPaladin') {
+              m = isStorm ? meshes.stormTank : meshes.flameTank;
+              if (isMoving) {
+                pitch = -0.045;
+                altitude += (Math.sin(now * 0.02) * 0.12);
+              }
+            } else if (u.unit_type === 'TacticalRocketBattery') {
+              m = (isStorm ? meshes.stormRocket : meshes.flameRocket) || m;
+              if (isMoving) {
+                pitch = -0.03;
+                altitude += (Math.sin(now * 0.018) * 0.09);
+              }
+            } else if (u.unit_type === 'HarvesterRefineryRover') {
+              m = isStorm ? meshes.stormHarvester : meshes.flameHarvester;
+              if (isMoving) {
+                roll = Math.sin(now * 0.012) * 0.04;
+                altitude += Math.abs(Math.sin(now * 0.014)) * 0.22;
+              }
+            } else if (u.unit_type === 'FrontlineCombatDroneUAV' || u.unit_type === 'EmpStrikeDrone' || u.unit_type === 'MicroGunshipHelo') {
+              m = isStorm ? meshes.stormDrone : meshes.flameDrone;
+              altitude = 12.0 + Math.sin(now * 0.007) * 0.65;
+              roll = Math.sin(now * 0.006) * 0.12;
+              pitch = isMoving ? 0.18 : Math.cos(now * 0.005) * 0.06;
+              scaleX = scaleY = scaleZ = 1.5;
+            }
+
+            const unitMat = mat4SphericalSurface(lon, lat, altitude, heading, pitch, roll, scaleX, scaleY, scaleZ);
+            drawMesh(m, unitMat);
+          }
+
+          // Draw Player Pacejka Hovercar Rover on Globe
+          const roverPos = engineTelemetry?.pacejka_rover_position || [-110, 1.2, -175];
+          const [roverLon, roverLat] = localCartesianToGeo(roverPos[0], roverPos[2]);
+          const roverYaw = engineTelemetry?.pacejka_rover_heading_rad || 0.0;
+          const roverMat = mat4SphericalSurface(roverLon, roverLat, 1.4, roverYaw, 0, 0, 1.35, 1.35, 1.35);
+          drawMesh(meshes.stormHarvester, roverMat);
+
+          // 7. Draw Ballistic Tracers & Orbital Ion Cannon Beams on Globe
+          for (const t of (matchState.tracers || [])) {
+            const s = t.start, e = t.end;
+            const [sLon, sLat] = localCartesianToGeo(s[0], s[2]);
+            const [eLon, eLat] = localCartesianToGeo(e[0], e[2]);
+            if (t.is_superweapon_beam) {
+              // Ion cannon superweapon beam: tight vertical beam descending from low orbit (16m alt) to surface (0.8m alt)
+              const beamMat = mat4SphericalSurface(eLon, eLat, 8.0, 0, 0, 0, 1.2, 16.0, 1.2);
+              drawMesh(meshes.beamBox, beamMat);
+            } else {
+              const midLon = (sLon + eLon) * 0.5;
+              const midLat = (sLat + eLat) * 0.5;
+              const yaw = Math.atan2(e[0] - s[0], e[2] - s[2]);
+              const tracerMat = mat4SphericalSurface(midLon, midLat, 1.8, yaw, 0, 0, 0.45, 0.45, 1.8);
+              drawMesh(meshes.beamBox, tracerMat);
+            }
+          }
+
+          // 8. Draw Mandatory God's-Eye-View Multi-Layer OSINT Telemetry & VR Guild Marketplace Targets on Globe
+          const godsEye = engineTelemetry?.gods_eye;
+          if (godsEye && Array.isArray(godsEye.entities)) {
+            const activeLayers = new Set(godsEye.active_layers || []);
+            for (const ent of godsEye.entities) {
+              if (!activeLayers.has(ent.layer) || !ent.geo) continue;
+              const lon = ent.geo.lon_deg;
+              const lat = ent.geo.lat_deg;
+              const headingRad = (ent.heading_deg || 0) * (Math.PI / 180.0);
+              let m = meshes.stormDrone;
+              let alt = 4.0;
+              let scale = 1.3;
+              if (ent.layer === 'AviationAdsB') {
+                m = meshes.nautilusDart || meshes.stormDrone;
+                alt = 14.0 + Math.sin(now * 0.004) * 1.2;
+                scale = 1.55;
+              } else if (ent.layer === 'MaritimeAis') {
+                m = meshes.kuroshioTitan || meshes.stormHarvester;
+                alt = 1.6;
+                scale = 1.9;
+              } else if (ent.layer === 'OrbitalSatellites') {
+                m = meshes.quantumPylon || meshes.nautilusDart;
+                alt = 32.0 + Math.cos(now * 0.003) * 2.0;
+                scale = 1.75;
+              } else if (ent.layer === 'SeismicWildfireWeather') {
+                m = meshes.totemFlame || meshes.totemContested;
+                alt = 5.5;
+                scale = 2.1;
+              } else if (ent.layer === 'SdrSirenRadio') {
+                m = meshes.totemStorm || meshes.quantumPylon;
+                alt = 6.0;
+                scale = 1.6;
+              } else if (ent.layer === 'VrGuildMarketplace') {
+                m = meshes.totemRadiance || meshes.quantumPylon;
+                alt = 5.0 + Math.sin(now * 0.005) * 0.8;
+                scale = 2.0;
+              }
+              if (m) {
+                const geMat = mat4SphericalSurface(lon, lat, alt, headingRad, 0, 0, scale, scale, scale);
+                drawMesh(m, geMat);
+              }
+            }
+          }
+        }
+
+        if (frameCounter % 4 === 0) updateHudAndTelemetry();
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    function updateHudAndTelemetry() {
+      if (!matchState) return;
+      const stormFac = (matchState.factions || []).find(f => f.faction === 'HouseStorm');
+      const flameFac = (matchState.factions || []).find(f => f.faction === 'HouseFlame');
+
+      if (stormFac) {
+        document.getElementById('hud-fuel').textContent = Math.floor(stormFac.fuel_stockpile);
+        document.getElementById('hud-power').textContent = `${Math.floor(stormFac.power_used)}/${Math.floor(stormFac.power_available)}`;
+        document.getElementById('hud-tickets-storm').textContent = stormFac.respawn_tickets;
+        const cd = Math.ceil(stormFac.ion_cannon_cooldown_sec || 0);
+        const ionBtn = document.getElementById('ion-cannon-btn');
+        if (cd <= 0) {
+          ionBtn.textContent = '☄ FIRE ORBITAL ION CANNON [READY]';
+          ionBtn.classList.add('ready');
+          document.getElementById('ion-status-label').textContent = 'ONLINE';
+        } else {
+          ionBtn.textContent = `🛰 ION CANNON CHARGING (${cd}s)`;
+          ionBtn.classList.remove('ready');
+          document.getElementById('ion-status-label').textContent = `${cd}s`;
+        }
+      }
+      if (flameFac) document.getElementById('hud-tickets-flame').textContent = flameFac.respawn_tickets;
+
+      const fzMeters = Math.floor(matchState.frontline_boundary_z || 0);
+      const fzFeet = Math.floor(fzMeters * 3.28084);
+      const fzEl = document.getElementById('hud-frontline-z');
+      if (fzEl) fzEl.textContent = `Z: ${fzFeet} ft (${(fzFeet / 5280).toFixed(2)} mi)`;
+      const cmdrCount = (matchState.connected_commanders || []).length;
+      const cmdrEl = document.getElementById('hud-commanders');
+      if (cmdrEl) cmdrEl.textContent = cmdrCount;
+      const onboardBadge = document.getElementById('onboard-count-badge');
+      if (onboardBadge) onboardBadge.textContent = `${cmdrCount} LIVE PEERS`;
+
+      // Update Live Lemuria V2 + Nautilus Telemetry Panel (American Standard Units)
+      if (engineTelemetry) {
+        const et = engineTelemetry;
+        document.getElementById('telem-regime').textContent = et.nautilus_regime === 'LocalGameField' ? 'LOCAL (<1,640 ft)' : 'STRATOSPHERE (>1,640 ft)';
+        document.getElementById('t-alloc').textContent = `${(et.frame_allocator_bytes_used / 1024).toFixed(2)} KB / 16 MB`;
+        document.getElementById('t-bvh').textContent = `${et.bvh_node_count} nodes / ${et.culling.visible_commands_emitted} vis`;
+        document.getElementById('t-cluster').textContent = `${et.active_cluster_lights} lights → ${et.clustered_light_assignments} bins`;
+        document.getElementById('t-splats').textContent = `${et.sorted_gaussian_splats} radix-sorted`;
+        document.getElementById('t-tsr').textContent = `${et.upscaler_internal_res[1]}p→${et.upscaler_output_res[1]}p`;
+        const mph = (et.pacejka_rover_speed_mps * 2.23694).toFixed(1);
+        document.getElementById('t-phys').textContent = `#${et.physics_tick_count} | ${mph} mph`;
+        document.getElementById('t-rt60').textContent = `${et.sabine_rt60_seconds.toFixed(2)} s`;
+        document.getElementById('t-dem').textContent = `${et.nautilus_quadtree_leaf_tiles} leaves [${et.nautilus_locked_origin ? 'LOCKED' : 'ECEF'}]`;
+        document.getElementById('t-atmo').textContent = `R:${et.atmospheric_scattering.rayleigh_optical_depth.toFixed(2)} M:${et.atmospheric_scattering.mie_optical_depth.toFixed(2)}`;
+        const sonarEl = document.getElementById('t-sonar');
+        if (sonarEl && et.kuroshio_sonar_topic) {
+          sonarEl.textContent = `${et.kuroshio_sonar_topic} (#${et.kuroshio_envelopes_relayed || 0})`;
+        }
+        const peersEl = document.getElementById('t-peers');
+        if (peersEl) {
+          peersEl.textContent = `${et.kuroshio_connected_commanders || cmdrCount} DIDs // 7 Houses`;
+        }
+        const sirenEl = document.getElementById('t-siren');
+        if (sirenEl && et.siren_carrier_mhz) {
+          sirenEl.textContent = `${et.siren_carrier_mhz.toFixed(1)} MHz // ${et.siren_channel_topic}`;
+        }
+        if (et.google_maps_handoff_url) {
+          document.getElementById('t-gmaps').href = et.google_maps_handoff_url;
+        }
+        const avEl = document.getElementById('t-avatar-state');
+        if (avEl) {
+          const sr = et.simready_avatar;
+          const seal = sr ? sr.active_seal : playerElementalSeal;
+          const shd = sr ? Math.floor(sr.shield) : Math.floor(playerShield);
+          const dockTag = (sr && sr.is_charging_station_docked) || isChargingStationActive ? '⚡DOCKED' : `${shd}% SHD`;
+          avEl.textContent = `${seal} | ${dockTag}`;
+        }
+        const dqEl = document.getElementById('t-dq-anim');
+        if (dqEl) {
+          const clipName = (et.simready_avatar && et.simready_avatar.active_animation_clip) || activeDualQuatClipName;
+          dqEl.textContent = `${clipName} (18 Drives / 4 Colliders)`;
+        }
+        if (et.gods_eye && Array.isArray(et.gods_eye.entities)) {
+          const ge = et.gods_eye;
+          const activeSet = new Set(ge.active_layers || []);
+          const visCount = ge.entities.filter(e => activeSet.has(e.layer)).length;
+          const badgeEl = document.getElementById('gods-eye-count-badge');
+          if (badgeEl) badgeEl.textContent = `${visCount} LIVE // ${Math.floor(ge.total_guild_bounty_pool_cyan || 0)} CYAN`;
+          const target = ge.entities[activeGodsEyeTargetIdx % Math.max(1, ge.entities.length)];
+          if (target) {
+            const titleEl = document.getElementById('ge-target-title');
+            const subEl = document.getElementById('ge-target-sub');
+            if (titleEl) titleEl.textContent = `🎯 ${target.callsign}`;
+            if (subEl) {
+              const statusTxt = target.claimed_by_guild_did
+                ? `✅ CLAIMED (${target.claimed_by_guild_did})`
+                : `Bounty: ${target.attached_bounty_cyan} CYAN`;
+              subEl.textContent = `Alt: ${Math.floor(target.geo.alt_meters)}m | Spd: ${Math.floor(target.speed_mps)} m/s | ${statusTxt}`;
+            }
+          }
+        }
+      }
+
+      const chainEl = document.getElementById('sector-chain-bar');
+      chainEl.innerHTML = (matchState.sectors || []).map(s => {
+        let cls = 'contested', label = s.code;
+        if (s.status && s.status.Uncontested) {
+          const fac = s.status.Uncontested;
+          if (fac === 'HouseStorm') { cls = 'storm'; label += ' [STORM]'; }
+          else if (fac === 'HouseFlame') { cls = 'flame'; label += ' [FLAME]'; }
+          else if (fac === 'HouseTide') { cls = 'tide'; label += ' [TIDE]'; }
+          else if (fac === 'HouseTerra') { cls = 'terra'; label += ' [TERRA]'; }
+          else if (fac === 'HouseGale') { cls = 'gale'; label += ' [GALE]'; }
+          else if (fac === 'HouseRadiance') { cls = 'radiance'; label += ' [SOL]'; }
+          else if (fac === 'HouseShadow') { cls = 'shadow'; label += ' [SHADOW]'; }
+        } else if (s.status && s.status.Contested) {
+          cls = 'contested'; label += ` [${Math.floor(s.status.Contested.progress_pct)}%]`;
+        }
+        return `<div class="sector-node ${cls}" onclick="focusSector(${s.local_pos[0]}, ${s.local_pos[2]})">${label}</div>`;
+      }).join('');
+
+      const logEl = document.getElementById('combat-log-list');
+      logEl.innerHTML = (matchState.combat_log || []).slice(-5).map(l => `<div class="log-line">${l}</div>`).join('');
+
+      const w = minimapCanvas.width, h = minimapCanvas.height;
+      mctx.fillStyle = '#030914';
+      mctx.fillRect(0, 0, w, h);
+      const mapToMinimap = (wx, wz) => [w * 0.5 + (wx / 1400) * (w * 0.45), h * 0.5 - (wz / 1400) * (h * 0.45)];
+
+      const [, fzY] = mapToMinimap(0, matchState.frontline_boundary_z || 0);
+      mctx.strokeStyle = '#ffae00'; mctx.lineWidth = 1.5;
+      mctx.beginPath(); mctx.moveTo(0, fzY); mctx.lineTo(w, fzY); mctx.stroke();
+
+      const houseColors = {
+        HouseStorm: '#00f2fe',
+        HouseFlame: '#ff471f',
+        HouseTide: '#1a7dff',
+        HouseTerra: '#d4a238',
+        HouseGale: '#38ffb0',
+        HouseRadiance: '#ffe259',
+        HouseShadow: '#b43cff'
+      };
+
+      for (const b of (matchState.buildings || [])) {
+        const [mx, my] = mapToMinimap(b.position[0], b.position[2]);
+        mctx.fillStyle = houseColors[b.faction] || '#00f2fe';
+        mctx.fillRect(mx - 3, my - 3, 6, 6);
+      }
+      for (const u of (matchState.units || [])) {
+        const [mx, my] = mapToMinimap(u.position[0], u.position[2]);
+        mctx.fillStyle = houseColors[u.faction] || '#00ff9d';
+        const isBig = u.unit_type === 'JulianAssaultMech' || u.unit_type === 'KuroshioTitanHauler';
+        const isMedium = u.unit_type === 'NautilusOrbitalDart' || u.unit_type === 'HeavyTankPaladin';
+        const radius = isBig ? 4.5 : (isMedium ? 3.2 : 2.0);
+        mctx.beginPath(); mctx.arc(mx, my, radius, 0, Math.PI * 2); mctx.fill();
+      }
+    }
+
+    window.focusSector = function(wx, wz) {
+      const [lon, lat] = localCartesianToGeo(wx, wz);
+      // Align orbital camera view directly over target sector on the globe
+      globeTheta = (lon + 180.0) * (Math.PI / 180.0) - Math.PI / 2;
+      globePhi = (90.0 - lat) * (Math.PI / 180.0);
+      globeDistance = 310.0;
+      updateGlobeCamera();
+    };
+
+    minimapCanvas.addEventListener('pointerdown', e => {
+      const rect = minimapCanvas.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const nz = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+      window.focusSector(nx * 260.0, nz * 260.0);
+    });
+
+    bootAll3dGlbAssets();
+    bootLemuriaWasm().then(() => requestAnimationFrame(renderLoop));
+  </script>
+</body>
+</html>

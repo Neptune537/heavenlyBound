@@ -1,0 +1,11 @@
+[package]
+name = "nautilus_world"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Nautilus planetary 3D open-world engine: f64 ECEF to f32 camera-relative coordinates, 500m game field threshold, and Google Maps native URL hand-offs"
+
+[dependencies]
+lemuria_engine = { path = "../lemuria_engine" }
+serde.workspace = true
+glam.workspace = true

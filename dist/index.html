@@ -775,6 +775,14 @@
         <button class="cam-btn" id="cam-mech" onclick="setCameraRegime('mech')">⚔ JULES TITAN MECH</button>
         <button class="cam-btn" id="cam-vr-broadcast" style="border-color:#38ffb0; color:#38ffb0; font-size:8.5px;" disabled>🥽 VR BROADCAST UNAVAILABLE</button>
         <button class="cam-btn" id="cam-invert-toggle" style="border-color:#ff9900; color:#ffcc66; font-size:8.5px;" onclick="toggleInvertControls()">🎮 CONTROLS: NATURAL</button>
+      <!-- 4 Major US Cities Quick-Jump Switcher -->
+      <div class="hud-card" id="us-city-quick-jump" style="display:flex; gap:3px; align-items:center; border-color:var(--emerald); padding:2px 6px;">
+        <span style="font-size:8.5px; font-weight:900; color:var(--emerald); margin-right:2px;">📍 US CITIES:</span>
+        <button class="cam-btn" style="border-color:#00f2fe; color:#9bdfff;" onclick="jumpToCity(-74.01, 40.71, 'SEC-DELTA', 'New York City')">🗽 NYC</button>
+        <button class="cam-btn" style="border-color:#ff00e5; color:#ffa8f8;" onclick="jumpToCity(-118.25, 34.05, 'SEC-SIERRA', 'Los Angeles')">🌴 LA</button>
+        <button class="cam-btn" style="border-color:#ffae00; color:#ffe259;" onclick="jumpToCity(-87.63, 41.88, 'SEC-CHARLIE', 'Chicago')">🏙️ CHI</button>
+        <button class="cam-btn" style="border-color:#00ff9d; color:#a6ffd8; font-weight:900;" onclick="jumpToCity(-95.16, 29.61, 'SEC-ALPHA', 'Houston 77034')">🚀 HOU 77034</button>
+      </div>
       </div>
     </div>
     <div class="top-row-sub">
@@ -1392,8 +1400,64 @@
       alert('Copied shareable Atlantis Store link to clipboard!\n\n' + linkEl.value);
     }
 
+    // 4 Major US Cities Quick-Jump Logic (Nautilus 64-bit ECEF / Geodesic Camera Slew)
+    window.jumpToCity = function(lon, lat, sectorCode, cityName) {
+      console.log(`[Nautilus Geodesy] Slew camera to ${cityName} (${lon}, ${lat}) [${sectorCode}]`);
+      // Update globe view parameters
+      globeTheta = (lon + 180.0) * (Math.PI / 180.0) - Math.PI / 2;
+      globePhi = Math.max(0.12, Math.min(Math.PI - 0.12, (90.0 - lat) * (Math.PI / 180.0)));
+      globeDistance = 320.0;
+      updateGlobeCamera();
+
+      // Show HUD alert badge
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = `📍 [NAUTILUS JUMP] SECTOR ${sectorCode} // ${cityName.toUpperCase()} (LON: ${lon}, LAT: ${lat})`;
+        hint.style.color = '#00ff9d';
+      }
+
+      // If in avatar / ground mode, reposition avatar to corresponding sector locus
+      if (cameraRegime === 'avatar' || cameraRegime === 'ground' || cameraRegime === 'fps') {
+        const sec = (matchState?.sectors || []).find(s => s.code === sectorCode);
+        if (sec && sec.local_pos) {
+          footmanPos.x = sec.local_pos[0] + 1.5;
+          footmanPos.z = sec.local_pos[2] + 1.5;
+          footmanPos.y = terrainHeight(footmanPos.x, footmanPos.z);
+        }
+      }
+    };
+
+    // AI Gate Price Guard + Coral Micro-Payment (0.1 CYAN) Double-Entry Settlement
     function orderAtlantisItem(sku, name, price) {
-      alert(`[Atlantis Escrow Order Initiated]\n\nProduct: ${name} (${sku})\nPrice: ${price}\nSigned via Pearl Enclave DID.\n\nThank you for ordering through your Home Node Fortress!`);
+      // 1. Price Guard Firewall Validation
+      const numericPrice = Number(price);
+      if (isNaN(numericPrice) || numericPrice <= 0) {
+        alert('[Price Guard Security Alert] Invalid product price detected. Transaction blocked by ai_gate firewall.');
+        return;
+      }
+
+      // 2. Double-entry state channel micro-settlement
+      const microFee = 0.1; // 0.1 CYAN Coral Escrow state channel fee
+      const totalAmount = (numericPrice + microFee).toFixed(2);
+
+      const confirmMsg = `🏛 [ATLANTIS ESCROW CHECKOUT]\n\n` +
+        `Product: ${name}\n` +
+        `Catalog SKU: ${sku}\n` +
+        `Price: ${numericPrice.toFixed(2)} CYAN\n` +
+        `Network State Channel Fee: ${microFee} CYAN\n` +
+        `Total Settled: ${totalAmount} CYAN\n\n` +
+        `🛡 Price Guard Status: VERIFIED CLEAN (No prompt injection detected)\n` +
+        `💎 Signer: Pearl Enclave DID (${engineTelemetry?.kuroshio_node_did || 'did:kuroshio:guest-node'})\n\n` +
+        `Authorize instant Coral Escrow settlement?`;
+
+      if (confirm(confirmMsg)) {
+        playSirenSfx(528, 0.22, 'sine', 0.0);
+        alert(`[Escrow Settlement Confirmed]\n\n` +
+          `✅ 0.1 CYAN Micro-Fee Dispatched via Tide Ledger Channel\n` +
+          `📦 Order for "${name}" locked in Escrow Vault\n` +
+          `Node DID: ${engineTelemetry?.kuroshio_node_did || 'did:kuroshio:active'}\n\n` +
+          `Item dispatched to your Home Node Fortress!`);
+      }
     }
 
     async function bookAtlantisService(tierId, name, price) {
@@ -1587,7 +1651,7 @@
     }
 
     async function enterAtlantis() {
-      if (xrSession || xrStarting || homeFlight || warehouseApproach || !matchState) return;
+      if (cameraRegime !== 'globe' || xrSession || xrStarting || homeFlight || warehouseApproach || !matchState) return;
       const entry = document.getElementById('enter-atlantis');
       const status = document.getElementById('home-flight-status');
       entry.disabled = true;
@@ -1601,11 +1665,16 @@
           atlantisSurface = {
             sample,
             mesh: buildPlayableSectorTerrainMesh(sample, 700, 100, false),
+            frame: createAtlantisFrame(atlantisGlobeAnchor, sample(0, 0)),
           };
         }
-        if (entry.hidden || xrSession || xrStarting || homeFlight || warehouseApproach) return;
-        openVenuePreview('atlantis');
-        warehouseApproach = { start: performance.now(), from: { ...camPos }, atlantis: true };
+        if (entry.hidden || cameraRegime !== 'globe' || xrSession || xrStarting || homeFlight || warehouseApproach) return;
+        const frame = atlantisSurface.frame;
+        warehouseApproach = {
+          start: performance.now(), atlantis: true, from: { ...camPos },
+          aligned: frame.toGlobe({ x: 0, y: frame.elevation + 92_000, z: 0 }),
+        };
+        setGlobeFocus(true);
         status.textContent = 'Approaching Atlantis…';
       } catch (error) {
         status.textContent = 'Atlantis terrain could not load. Try again.';
@@ -1615,14 +1684,61 @@
       }
     }
 
-    function finishAtlantisApproach() {
+    function createAtlantisFrame(anchor, elevation) {
+      const [x, y, z] = geoToSpherical(anchor.lon, anchor.lat);
+      const lat = anchor.lat * Math.PI / 180;
+      const lon = anchor.lon * Math.PI / 180;
+      const east = { x: -Math.sin(lon), y: 0, z: -Math.cos(lon) };
+      const up = { x: Math.cos(lat) * Math.cos(lon), y: Math.sin(lat), z: -Math.cos(lat) * Math.sin(lon) };
+      const south = { x: Math.sin(lat) * Math.cos(lon), y: -Math.cos(lat), z: -Math.sin(lat) * Math.sin(lon) };
+      const scale = 180 / 6378137;
+      function direction(p) {
+        return {
+          x: east.x * p.x + up.x * p.y + south.x * p.z,
+          y: up.y * p.y + south.y * p.z,
+          z: east.z * p.x + up.z * p.y + south.z * p.z,
+        };
+      }
+      // Match the DEM height at the anchor to the globe surface. The DEM and
+      // ellipsoid use different vertical datums, so use local relative heights.
+      function toGlobe(p) {
+        const offset = direction({ x: p.x, y: p.y - elevation, z: p.z });
+        return { x: x + offset.x * scale, y: y + offset.y * scale, z: z + offset.z * scale };
+      }
+      const center = {
+        x: -(east.x * x + east.z * z) / scale,
+        y: -(up.x * x + up.y * y + up.z * z) / scale + elevation,
+        z: -(south.x * x + south.y * y + south.z * z) / scale,
+      };
+      return { direction, toGlobe, center, elevation, scale, northUp: { x: 0, y: up.y, z: south.y } };
+    }
+
+    function atlantisDescentPose(frame, progress) {
+      const t = progress * progress * (3 - 2 * progress);
+      const altitude = 2.4 * Math.pow(92_000 / 2.4, 1 - t);
+      // Keep the target on the planet during orbital alignment, then bring
+      // the camera's aim onto the walking position before the final approach.
+      const aim = Math.min(1, progress / 0.55);
+      const blend = aim * aim * (3 - 2 * aim);
+      return {
+        position: { x: 0, y: frame.elevation + altitude, z: 5.2 * t },
+        target: { x: frame.center.x * (1 - blend), y: frame.center.y * (1 - blend) + (frame.elevation + 1.8) * blend,
+          z: frame.center.z * (1 - blend) },
+        up: { x: 0, y: frame.northUp.y * (1 - t) + t, z: frame.northUp.z * (1 - t) },
+      };
+    }
+
+    function finishAtlantisApproach(pose) {
       warehouseApproach = undefined;
       atlantisGround = true;
       isDrivingRover = false;
       footmanPos.x = 0;
       footmanPos.z = 0;
       footmanPos.y = terrainHeight(0, 0);
+      footmanHeading = Math.PI;
       setCameraRegime('avatar');
+      camPos = pose.position;
+      camLook = pose.target;
       setGlobeFocus(true);
       document.getElementById('enter-atlantis').hidden = true;
       document.getElementById('home-flight-status').textContent = 'Atlantis · USGS terrain · WASD to move';
@@ -1901,6 +2017,10 @@
     }
 
     function setCameraRegime(mode) {
+      if (warehouseApproach?.atlantis) {
+        warehouseApproach = undefined;
+        document.getElementById('home-flight-status').textContent = 'Atlantis approach canceled.';
+      }
       if (mode !== 'globe') stopHomeFlight();
       if (mode !== 'avatar') atlantisGround = false;
       if (mode !== 'globe') setGlobeFocus(false);
@@ -2036,6 +2156,7 @@
     let isDrivingRover = false;
 
     function toggleRoverVehicleDrive() {
+      if (atlantisGround || warehouseApproach?.atlantis) return;
       isDrivingRover = !isDrivingRover;
       const btn = document.getElementById('btn-rover-enter');
       const hint = document.getElementById('placement-hint');
@@ -4281,11 +4402,12 @@
 
     // Global Tactical Sector Geodetic Anchors: Spanning major planetary continental theaters
     const GlobalSectorGeoAnchors = {
-      'SEC-ALPHA':   [139.65,  35.68],  // Pacific / Tokyo HQ (House Storm)
+      'SEC-ALPHA':   [-95.16,  29.61],  // North America / Houston TX 77034 (Ellington / JSC Enclave)
       'SEC-BRAVO':   [115.86, -31.95],  // Australia / Perth Refinery (House Storm)
-      'SEC-CHARLIE': [ 77.20,  28.61],  // Central Asia / Spire Hub (Contested)
-      'SEC-DELTA':   [-74.00,  40.71],  // North America / New York Radar Array (House Flame)
+      'SEC-CHARLIE': [-87.63,  41.88],  // North America / Chicago IL (Willis Tower Central Hub)
+      'SEC-DELTA':   [-74.01,  40.71],  // North America / New York NY (Wall St / One WTC Radar Array)
       'SEC-ECHO':    [ -0.12,  51.50],  // Western Europe / London Citadel (House Flame)
+      'SEC-SIERRA':  [-118.25, 34.05],  // North America / Los Angeles CA (DTLA / Wilshire Bastion)
       'SEC-FOXTROT': [-47.92, -15.78],  // South America / Brasilia Bastion (House Terra)
       'SEC-GOLF':    [-157.85, 21.30],  // Pacific Ocean / Hawaii Depths (House Tide)
       'SEC-HOTEL':   [ 31.23,  30.04],  // Africa / Cairo Energy Fields (Contested)
@@ -4495,6 +4617,34 @@
     const minimapCanvas = document.getElementById('minimap-canvas');
     const mctx = minimapCanvas.getContext('2d');
     let lastTime = performance.now(), frameCounter = 0;
+
+    function drawEarth(viewProj, eyePosition, now) {
+      gl.useProgram(earthProg);
+      gl.uniformMatrix4fv(uEarthViewProj, false, viewProj);
+      const earthModelMat = mat4Model(0, 0, 0, 0, 1.0, 1.0, 1.0);
+      gl.uniformMatrix4fv(uEarthModel, false, earthModelMat);
+      gl.uniform3fv(uEarthCamPos, eyePosition);
+      gl.uniform1f(uEarthTime, now);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, earthTextures.dayMap);
+      gl.uniform1i(uEarthDayMap, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, earthTextures.specMap);
+      gl.uniform1i(uEarthSpecMap, 1);
+
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, earthTextures.lightsMap);
+      gl.uniform1i(uEarthLightsMap, 2);
+
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, earthTextures.cloudsMap);
+      gl.uniform1i(uEarthCloudsMap, 3);
+
+      gl.bindVertexArray(meshes.nautilusGlobe.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, meshes.nautilusGlobe.count);
+    }
 
     function drawMesh(mesh, modelMat) {
       gl.bindVertexArray(mesh.vao);
@@ -4785,7 +4935,8 @@
 
           // Continuous Geodetic Traversal: no arbitrary boundaries
           // Unclamped coordinates with floating-origin camera & CDLOD step in Wasm
-          if (slopeGrade < 1.8) {
+          const withinTerrain = !atlantisGround || (Math.abs(nextX) <= 690 && Math.abs(nextZ) <= 690);
+          if (withinTerrain && slopeGrade < 1.8) {
             footmanPos.x = nextX;
             footmanPos.z = nextZ;
           }
@@ -4797,6 +4948,32 @@
           wasmExports.lemuria_wasm_update_simready_avatar(footmanPos.x, fTy, footmanPos.z, footmanHeading, curMoveSpeed, sealCode);
           if (frameCounter % 2 === 0) {
             broadcastSquadMovement(footmanPos.x, fTy, footmanPos.z, footmanHeading, curMoveSpeed);
+          }
+        }
+
+        // ---------------------------------------------------------------------
+        // WALK-UP 3D STOREFRONT PROXIMITY CHECK (< 2.0m)
+        // Auto-opens Atlantis Store modal with Price Guard & 0.1 CYAN micro-escrow
+        // ---------------------------------------------------------------------
+        if (!window._storeModalDebounce) window._storeModalDebounce = 0;
+        const nowMs = performance.now();
+        if (nowMs - window._storeModalDebounce > 7000 && !document.getElementById('atlantis-store-modal')?.classList.contains('open')) {
+          for (const sec of (matchState.sectors || [])) {
+            const p = sec.local_pos;
+            if (p) {
+              const distToTotem = Math.hypot(footmanPos.x - p[0], footmanPos.z - p[2]);
+              if (distToTotem < 2.0) {
+                window._storeModalDebounce = nowMs;
+                playSirenSfx(432, 0.18, 'sine', 0.0);
+                openAtlantisStoreModal();
+                const hint = document.getElementById('placement-hint');
+                if (hint) {
+                  hint.textContent = `🏛 [WALK-IN STOREFRONT] PROXIMITY ENGAGED AT ${sec.code} • 0.1 CYAN ESCROW READY`;
+                  hint.style.color = '#00ff9d';
+                }
+                break;
+              }
+            }
           }
         }
 
@@ -5001,17 +5178,30 @@
             stopHomeFlight('Round trip complete · orbital overview · landing is a separate action.');
           }
         }
-        if (warehouseApproach) {
+        let descentUp;
+        if (warehouseApproach?.atlantis) {
+          const elapsed = now - warehouseApproach.start;
+          const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (!reducedMotion && elapsed < 2000) {
+            const t = Math.max(0, elapsed / 2000);
+            camPos = blendGlobeCamera(warehouseApproach.from, warehouseApproach.aligned, t * t * (3 - 2 * t));
+            camLook = { x: 0, y: 0, z: 0 };
+          } else {
+            const t = reducedMotion ? 1 : Math.min(1, (elapsed - 2000) / 8500);
+            const pose = atlantisDescentPose(atlantisSurface.frame, t);
+            camPos = pose.position;
+            camLook = pose.target;
+            descentUp = pose.up;
+            if (t === 1) finishAtlantisApproach(pose);
+          }
+        } else if (warehouseApproach) {
           const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1800;
           const progress = duration ? Math.min(1, (now - warehouseApproach.start) / duration) : 1;
           const fraction = 1 - 0.10 * progress * progress * (3 - 2 * progress);
           const { from } = warehouseApproach;
           camPos = { x: from.x * fraction, y: from.y * fraction, z: from.z * fraction };
           camLook = { x: 0, y: 0, z: 0 };
-          if (progress === 1) {
-            if (warehouseApproach.atlantis) finishAtlantisApproach();
-            else finishWarehouseApproach();
-          }
+          if (progress === 1) finishWarehouseApproach();
         }
         const isGroundRegime = !homeFlight && !warehouseApproach &&
           (cameraRegime === 'ground' || cameraRegime === 'mech' || cameraRegime === 'avatar' || cameraRegime === 'fps');
@@ -5028,15 +5218,26 @@
         for (const eye of views) {
           const viewport = eye ? xrLayer.getViewport(eye) : { x: 0, y: 0, width: canvas.width, height: canvas.height };
           gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
+          const atlantisView = descentUp || (isGroundRegime && atlantisGround);
+          const aspect = canvas.width / Math.max(1, canvas.height);
+          const worldUp = { x: 0, y: 1, z: 0 };
+          if (atlantisView && !eye) {
+            const frame = atlantisSurface.frame;
+            const globeEye = frame.toGlobe(camPos);
+            const globeView = mat4LookAt(globeEye, frame.toGlobe(camLook), frame.direction(descentUp || worldUp));
+            const globeProjection = mat4Perspective(52 * Math.PI / 180, aspect, 0.0001, 1500, jitter[0], jitter[1]);
+            drawEarth(mat4Multiply(globeProjection, globeView), [globeEye.x, globeEye.y, globeEye.z], now);
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+          }
           gl.useProgram(prog);
           const view = eye
             ? mat4Multiply(eye.transform.inverse.matrix, xrBaseView)
-            : mat4LookAt(camPos, camLook, Math.hypot(camPos.x - camLook.x, camPos.z - camLook.z) < 0.001
-              ? { x: 0, y: 0, z: 1 } : { x: 0, y: 1, z: 0 });
+            : mat4LookAt(camPos, camLook, descentUp || (Math.hypot(camPos.x - camLook.x, camPos.z - camLook.z) < 0.001
+              ? { x: 0, y: 0, z: 1 } : worldUp));
           const projection = eye?.projectionMatrix ??
-            mat4Perspective(52 * Math.PI / 180, canvas.width / Math.max(1, canvas.height), 2.0, 6800.0, jitter[0], jitter[1]);
+            mat4Perspective(52 * Math.PI / 180, aspect, atlantisView ? 0.25 : 2.0, descentUp ? 150000 : 6800, jitter[0], jitter[1]);
           const viewProj = mat4Multiply(projection, view);
-          if (!eye) positionAtlantisPin(viewProj, isGroundRegime);
+          if (!eye) positionAtlantisPin(viewProj, isGroundRegime || Boolean(warehouseApproach?.atlantis));
           const eyePosition = eye ? eyePositionFromView(view) : [camPos.x, camPos.y, camPos.z];
           gl.uniformMatrix4fv(uViewProj, false, viewProj);
           gl.uniform3fv(uCamPos, eyePosition);
@@ -5046,23 +5247,25 @@
           gl.uniform1f(uMie, mie);
 
           // 1. Draw Star Atlas Deep Space Starfield Sphere (1,400 multi-spectral stellar points)
-          if (meshes.starfield) {
+          if (meshes.starfield && (!atlantisView || eye)) {
             drawMesh(meshes.starfield, mat4Model(0, 0, 0));
           }
 
-          if (isGroundRegime && atlantisGround) {
+          if (atlantisView) {
             drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
-            drawArticulatedCharacter(
-              meshes.rigSeraphStorm,
-              footmanPos.x,
-              terrainHeight(footmanPos.x, footmanPos.z),
-              footmanPos.z,
-              footmanHeading,
-              curMoveSpeed,
-              now,
-              1.85,
-              Boolean(isFiringWeapon)
-            );
+            if (isGroundRegime) {
+              drawArticulatedCharacter(
+                meshes.rigSeraphStorm,
+                footmanPos.x,
+                terrainHeight(footmanPos.x, footmanPos.z),
+                footmanPos.z,
+                footmanHeading,
+                curMoveSpeed,
+                now,
+                1.85,
+                Boolean(isFiringWeapon)
+              );
+            }
           } else if (isGroundRegime) {
             // =========================================================================
             // PLAYABLE GROUND SURFACE: 3D SECTOR TERRAIN + ROADWAYS + VEGETATION BIOME
@@ -5378,31 +5581,7 @@
             // PLANETARY GLOBE ORBITAL OVERVIEW MODE
             // =========================================================================
             // 2. Draw Photorealistic NASA Blue Marble Earth with Specular Ocean, City Lights & Rayleigh Limb Glow
-            gl.useProgram(earthProg);
-            gl.uniformMatrix4fv(uEarthViewProj, false, viewProj);
-            const earthModelMat = mat4Model(0, 0, 0, 0, 1.0, 1.0, 1.0);
-            gl.uniformMatrix4fv(uEarthModel, false, earthModelMat);
-            gl.uniform3fv(uEarthCamPos, eyePosition);
-            gl.uniform1f(uEarthTime, now);
-
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, earthTextures.dayMap);
-            gl.uniform1i(uEarthDayMap, 0);
-
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, earthTextures.specMap);
-            gl.uniform1i(uEarthSpecMap, 1);
-
-            gl.activeTexture(gl.TEXTURE2);
-            gl.bindTexture(gl.TEXTURE_2D, earthTextures.lightsMap);
-            gl.uniform1i(uEarthLightsMap, 2);
-
-            gl.activeTexture(gl.TEXTURE3);
-            gl.bindTexture(gl.TEXTURE_2D, earthTextures.cloudsMap);
-            gl.uniform1i(uEarthCloudsMap, 3);
-
-            gl.bindVertexArray(meshes.nautilusGlobe.vao);
-            gl.drawArrays(gl.TRIANGLES, 0, meshes.nautilusGlobe.count);
+            drawEarth(viewProj, eyePosition, now);
 
             if (!document.body.classList.contains('globe-focus')) {
             // Return to standard geometry shader

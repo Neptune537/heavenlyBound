@@ -1,0 +1,374 @@
+{
+  "character_id": "seraph_default_avatar_v1",
+  "display_name": "Forgotten Angel Seraph Avatar (SimReady v1)",
+  "asset_source": "assets/models/Sent+Robot.glb",
+  "scale_factor": 0.07468712151796529,
+  "physics": {
+    "mass_kg": 82.5,
+    "static_friction": 0.72,
+    "dynamic_friction": 0.58,
+    "restitution": 0.02,
+    "center_of_mass": [
+      0.0,
+      0.96,
+      0.02
+    ],
+    "moment_of_inertia_diagonal": [
+      28.4,
+      26.2,
+      11.5
+    ]
+  },
+  "colliders": [
+    {
+      "collider_type": "capsule",
+      "dimensions": [
+        0.38,
+        1.85
+      ],
+      "center_offset": [
+        0.0,
+        0.925,
+        0.0
+      ],
+      "is_trigger": false
+    },
+    {
+      "collider_type": "box",
+      "dimensions": [
+        0.6,
+        0.5,
+        0.35
+      ],
+      "center_offset": [
+        0.0,
+        1.3,
+        0.0
+      ],
+      "is_trigger": false
+    },
+    {
+      "collider_type": "sphere",
+      "dimensions": [
+        0.18
+      ],
+      "center_offset": [
+        0.0,
+        1.75,
+        0.0
+      ],
+      "is_trigger": false
+    },
+    {
+      "collider_type": "box",
+      "dimensions": [
+        0.45,
+        0.12,
+        0.45
+      ],
+      "center_offset": [
+        0.0,
+        0.06,
+        0.0
+      ],
+      "is_trigger": true
+    }
+  ],
+  "semantic": {
+    "primary_class": "character",
+    "subclass": "forgotten_angel_avatar",
+    "affordances": [
+      "user_avatar",
+      "kinematic_character_controller",
+      "kimodo_motion_stepper",
+      "dual_quaternion_skinning",
+      "coral_escrow_identity",
+      "tactical_frontline_combatant"
+    ],
+    "bounding_box_extent": [
+      0.85,
+      1.95,
+      0.65
+    ],
+    "ground_clearance": 0.04
+  },
+  "articulations": [
+    {
+      "joint_name": "pelvis",
+      "parent_joint": "root",
+      "joint_type": "spherical",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "lower_limit_deg": -45,
+      "upper_limit_deg": 45,
+      "stiffness": 2000.0,
+      "damping": 150.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "spine",
+      "parent_joint": "pelvis",
+      "joint_type": "revolute",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -30,
+      "upper_limit_deg": 45,
+      "stiffness": 1800.0,
+      "damping": 120.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "neck",
+      "parent_joint": "spine",
+      "joint_type": "revolute",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "lower_limit_deg": -60,
+      "upper_limit_deg": 60,
+      "stiffness": 800.0,
+      "damping": 60.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "head",
+      "parent_joint": "neck",
+      "joint_type": "spherical",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -30,
+      "upper_limit_deg": 30,
+      "stiffness": 600.0,
+      "damping": 40.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "shoulder.L",
+      "parent_joint": "spine",
+      "joint_type": "spherical",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -90,
+      "upper_limit_deg": 180,
+      "stiffness": 1200.0,
+      "damping": 80.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "upper_arm.L",
+      "parent_joint": "shoulder.L",
+      "joint_type": "spherical",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "lower_limit_deg": -90,
+      "upper_limit_deg": 90,
+      "stiffness": 1200.0,
+      "damping": 80.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "forearm.L",
+      "parent_joint": "upper_arm.L",
+      "joint_type": "revolute",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": 0,
+      "upper_limit_deg": 145,
+      "stiffness": 1000.0,
+      "damping": 70.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "hand.L",
+      "parent_joint": "forearm.L",
+      "joint_type": "spherical",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "lower_limit_deg": -45,
+      "upper_limit_deg": 45,
+      "stiffness": 500.0,
+      "damping": 30.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "shoulder.R",
+      "parent_joint": "spine",
+      "joint_type": "spherical",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -90,
+      "upper_limit_deg": 180,
+      "stiffness": 1200.0,
+      "damping": 80.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "upper_arm.R",
+      "parent_joint": "shoulder.R",
+      "joint_type": "spherical",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "lower_limit_deg": -90,
+      "upper_limit_deg": 90,
+      "stiffness": 1200.0,
+      "damping": 80.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "forearm.R",
+      "parent_joint": "upper_arm.R",
+      "joint_type": "revolute",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": 0,
+      "upper_limit_deg": 145,
+      "stiffness": 1000.0,
+      "damping": 70.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "hand.R",
+      "parent_joint": "forearm.R",
+      "joint_type": "spherical",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "lower_limit_deg": -45,
+      "upper_limit_deg": 45,
+      "stiffness": 500.0,
+      "damping": 30.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "thigh.L",
+      "parent_joint": "pelvis",
+      "joint_type": "spherical",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -120,
+      "upper_limit_deg": 30,
+      "stiffness": 2500.0,
+      "damping": 180.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "shin.L",
+      "parent_joint": "thigh.L",
+      "joint_type": "revolute",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": 0,
+      "upper_limit_deg": 150,
+      "stiffness": 2200.0,
+      "damping": 160.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "foot.L",
+      "parent_joint": "shin.L",
+      "joint_type": "revolute",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -45,
+      "upper_limit_deg": 45,
+      "stiffness": 1500.0,
+      "damping": 100.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "thigh.R",
+      "parent_joint": "pelvis",
+      "joint_type": "spherical",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -120,
+      "upper_limit_deg": 30,
+      "stiffness": 2500.0,
+      "damping": 180.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "shin.R",
+      "parent_joint": "thigh.R",
+      "joint_type": "revolute",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": 0,
+      "upper_limit_deg": 150,
+      "stiffness": 2200.0,
+      "damping": 160.0,
+      "max_force": 5000.0
+    },
+    {
+      "joint_name": "foot.R",
+      "parent_joint": "shin.R",
+      "joint_type": "revolute",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "lower_limit_deg": -45,
+      "upper_limit_deg": 45,
+      "stiffness": 1500.0,
+      "damping": 100.0,
+      "max_force": 5000.0
+    }
+  ],
+  "animations": {
+    "idle": "standing",
+    "walk": "Walk",
+    "run": "Run",
+    "tactical_advance": "Shield walk",
+    "reincarnation_burst": "Trans pose"
+  }
+}

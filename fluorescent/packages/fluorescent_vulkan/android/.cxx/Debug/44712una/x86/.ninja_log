@@ -1,5 +1,0 @@
-# ninja log v5
-97	1759	8133110269866693	CMakeFiles/fluorescent_vulkan.dir/cpp/vulkan_renderer.cpp.o	cf4bc791ab3cabb2
-1	1882	8133110271061735	CMakeFiles/fluorescent_vulkan.dir/d94a2ce2a2269e26d7adbd29fdfab085/fluorescent/packages/fluorescent_vulkan/src/fluorescent_vulkan.cpp.o	5b748248fa2faf56
-49	2206	8133110274319644	CMakeFiles/fluorescent_vulkan.dir/C_/Users/blue-/projects/heavenlyBound/fluorescent/packages/fluorescent_vulkan/src/model_loader.cpp.o	1f5bb74269c48b9a
-2206	2449	8133110276735777	C:/Users/blue-/projects/heavenlyBound/stage2_flutter_pwa/build/fluorescent_vulkan/intermediates/cxx/Debug/44712una/obj/x86/libfluorescent_vulkan.so	ee8ffdf3b0795013
