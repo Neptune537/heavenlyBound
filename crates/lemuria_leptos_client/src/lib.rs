@@ -1171,7 +1171,10 @@ where
         }
 
         let upscaler = WgslTemporalUpscaler::new_half_scale(2560, 1440);
-        let mut dem_streamer = DemTerrainTileStreamer::new(15);
+        // The web renderer draws a fixed Earth mesh and a separate local DEM.
+        // Bound the diagnostic quadtree so it cannot rebuild millions of leaves per tick.
+        let max_lod = if cfg!(target_arch = "wasm32") { 7 } else { 15 };
+        let mut dem_streamer = DemTerrainTileStreamer::new(max_lod);
         dem_streamer.update_for_camera(base_geo);
 
         let p0 = base_geo.to_ecef_dvec3();
@@ -1677,6 +1680,24 @@ pub extern "C" fn lemuria_wasm_issue_order(world_x: f32, world_z: f32) -> u32 {
             "SONAR-RELAY",
             format!("Vectoring {} units to ({:.0}, {:.0})", count, world_x, world_z),
         );
+        rt.step_all_subsystems(0.001);
+        count as u32
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_issue_group_order(len: usize, world_x: f32, world_z: f32) -> u32 {
+    if len == 0 || len > 65_536 || !world_x.is_finite() || !world_z.is_finite() {
+        return 0;
+    }
+    // The browser writes and consumes this scratch buffer in one synchronous call.
+    let ids = TELEMETRY_RING_BUFFER.with(|buffer| {
+        serde_json::from_slice::<Vec<Uuid>>(&buffer.borrow()[..len])
+    });
+    let Ok(ids) = ids else { return 0; };
+    if ids.is_empty() { return 0; }
+    with_runtime(|rt| {
+        let count = rt.tactical_match.issue_order_for_units(&ids, world_x, world_z);
         rt.step_all_subsystems(0.001);
         count as u32
     })

@@ -1193,15 +1193,26 @@ impl FrontlineTacticalMatch {
             .units
             .iter()
             .any(|u| u.faction == self.player_faction && u.is_selected);
+        self.issue_matching_order(world_x, world_z, |u| !any_selected || u.is_selected)
+    }
+
+    pub fn issue_order_for_units(&mut self, ids: &[Uuid], world_x: f32, world_z: f32) -> usize {
+        self.issue_matching_order(world_x, world_z, |u| u.health > 0.0 && ids.contains(&u.id))
+    }
+
+    fn issue_matching_order(&mut self, world_x: f32, world_z: f32, include: impl Fn(&TacticalUnit) -> bool) -> usize {
+        if !world_x.is_finite() || !world_z.is_finite() {
+            return 0;
+        }
 
         let mut count = 0;
-        for (idx, u) in self.units.iter_mut().enumerate() {
+        for u in &mut self.units {
             if u.faction == self.player_faction
                 && u.unit_type != TacticalUnitType::HarvesterRefineryRover
-                && (!any_selected || u.is_selected)
+                && include(u)
             {
-                let formation_x = ((idx % 4) as f32 - 1.5) * 14.0;
-                let formation_z = ((idx / 4) as f32) * -14.0;
+                let formation_x = ((count % 4) as f32 - 1.5) * 14.0;
+                let formation_z = ((count / 4) as f32) * -14.0;
                 let y = if u.position.y > 5.0 { 18.0 } else { 0.0 };
                 u.target_position = Some(Vec3::new(
                     world_x + formation_x,

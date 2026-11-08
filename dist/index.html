@@ -29,6 +29,16 @@
       position: fixed; inset: 0; width: 100vw; height: 100vh;
       display: block; z-index: 1; cursor: crosshair;
     }
+    #nautilus-viewport.atlantis-camera { cursor: grab; }
+    #nautilus-viewport.atlantis-camera:active { cursor: grabbing; }
+    #tactical-map { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; cursor: crosshair; }
+    #tactical-map-tools {
+      position: fixed; z-index: 26; left: 50%; top: 54px; transform: translateX(-50%);
+      width: max-content; max-width: calc(100vw - 24px); color: #c2d8e9;
+      font: 600 12px system-ui, sans-serif;
+    }
+    #tactical-map-tools .hud-toggle-btn { margin-right: 6px; }
+    #tactical-map-status { display: inline-block; max-width: 60ch; }
     .phosphor-scanlines {
       position: fixed; inset: 0; pointer-events: none; z-index: 2;
       background: repeating-linear-gradient(
@@ -253,31 +263,11 @@
     .log-line { color: #b8eaff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .log-line:last-child { color: #ffffff; font-weight: 700; }
 
-    /* Modular Floating Dock / Quick Toolbar for small / tablet / vertical screens */
-    #modular-quick-dock {
-      position: fixed; bottom: 12px; right: 12px; z-index: 25;
-      display: none; flex-direction: column; gap: 6px; pointer-events: auto;
-    }
-    .quick-dock-btn {
-      width: 42px; height: 42px; border-radius: 50%;
-      background: rgba(6, 18, 34, 0.94);
-      border: 1px solid var(--cyan);
-      color: #fff; font-size: 16px;
-      display: flex; align-items: center; justify-content: center;
-      cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,0.6);
-      transition: transform 0.15s ease, background 0.15s ease;
-    }
-    .quick-dock-btn:active { transform: scale(0.92); }
-    .quick-dock-btn.active {
-      background: rgba(0, 242, 254, 0.35); border-color: #fff;
-    }
-
     /* Screen size adaptations (Laptops, Tablets, Phones, Portrait vs Landscape) */
     @media (max-width: 1024px) {
       #left-telemetry-panel { width: 210px; top: 128px; font-size: 8.8px; }
       #cnc-sidebar { width: 220px; top: 128px; }
       #combat-log-card { display: none; }
-      #modular-quick-dock { display: flex; }
     }
 
     @media (max-width: 768px) {
@@ -301,7 +291,6 @@
       #bottom-left-cluster { left: 6px; bottom: 6px; }
       #minimap-card { width: 140px; height: 140px; }
       #minimap-canvas { height: 110px; }
-      #modular-quick-dock { display: flex; }
     }
 
     /* Portrait orientation rule (vertical phones / tablets) */
@@ -624,7 +613,8 @@
       bottom: max(16px, env(safe-area-inset-bottom));
       transform: translateX(-50%);
       display: flex;
-      gap: 10px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 32px);
+      gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px);
+      box-sizing: border-box; width: max-content;
       align-items: center;
       padding: 7px 8px 7px 16px;
       border: 1px solid #2a4156;
@@ -656,13 +646,31 @@
     #station-url { display: block; width: 100%; box-sizing: border-box; margin-top: 4px;
       padding: 6px; color: #e9f4ff; background: #0a1624; border: 1px solid #36536b; border-radius: 5px; }
     #station-audio { width: 100%; height: 34px; }
-    body.globe-focus #top-command-ribbon .top-row-main,
-    body.globe-focus #sector-chain-bar, body.globe-focus #hud-modular-controls,
+    body.globe-focus #top-command-ribbon, body.globe-focus #hud-modular-controls,
     body.globe-focus #left-telemetry-panel, body.globe-focus #cnc-sidebar,
-    body.globe-focus #bottom-left-cluster, body.globe-focus #modular-quick-dock,
-    body.globe-focus [id^="top-siren-"] { display: none; }
-    body.globe-focus #top-command-ribbon .top-row-sub { justify-content: flex-end; }
-    body.globe-focus #top-radio-strip { border-color: #2a4156; background: #07111de8; }
+    body.globe-focus #bottom-left-cluster,
+    #top-command-ribbon.is-collapsed, #left-telemetry-panel.is-collapsed,
+    #cnc-sidebar.is-collapsed, #bottom-left-cluster.is-collapsed { display: none; }
+    #hud-modular-controls {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      z-index: 25; flex-wrap: wrap; justify-content: center;
+      width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
+    }
+    #hud-modular-controls button { font: 600 12px system-ui, sans-serif; padding: 5px 8px; }
+    #hud-modular-controls button[aria-expanded="true"] { background: #23445b; color: #fff; }
+    #top-command-ribbon {
+      top: 60px; left: 50%; right: auto; transform: translateX(-50%);
+      width: min(640px, calc(100vw - 24px)); max-height: 48dvh;
+      overflow: auto; box-sizing: border-box; padding: 8px;
+      background: #07111df5; border: 1px solid #2a4156; border-radius: 10px;
+      pointer-events: auto;
+    }
+    #top-command-ribbon .hud-card { box-sizing: border-box; max-width: 100%; flex-wrap: wrap; }
+    #left-telemetry-panel, #cnc-sidebar { top: 60px; max-height: 52dvh; bottom: auto; }
+    #bottom-left-cluster { top: 60px; bottom: auto; flex-direction: column; align-items: flex-start; }
+    #combat-log-card { max-width: min(280px, 76vw); max-height: 100px; }
+    #top-command-ribbon .hud-card, #hud-modular-controls, #left-telemetry-panel,
+    #cnc-sidebar, #bottom-left-cluster .hud-card { box-shadow: none; }
 </style>
 </head>
 <body class="globe-focus">
@@ -670,10 +678,12 @@
   <div id="globe-view-bar" aria-label="Nautilus view controls">
     <span class="globe-view-title">NAUTILUS</span>
     <button id="globe-focus-toggle" type="button" aria-pressed="false" onclick="toggleGlobeFocus()">Tactical HUD</button>
+    <button id="tactical-map-toggle" class="hud-toggle-btn" type="button" aria-pressed="false" onclick="setTacticalMap(!tacticalMapOpen)">Tactical map</button>
     <button id="globe-home" type="button" onclick="openVenuePreview('home')">Home</button>
     <button id="home-flight" type="button" aria-pressed="false" onclick="startHomeFlight()">Preview orbital round trip</button>
     <button id="enter-atlantis" type="button" onclick="enterAtlantis()" hidden>Land at Atlantis</button>
     <output id="home-flight-status" aria-live="polite"></output>
+    <span id="atlantis-weather-status" hidden></span>
     <button id="enter-warehouse-training" type="button" hidden onclick="enterWarehouseTraining()">Enter warehouse training sector</button>
   </div>
 
@@ -746,10 +756,23 @@
   </div>
 
   <canvas id="nautilus-viewport"></canvas>
+  <canvas id="tactical-map" aria-label="Overhead tactical map" hidden></canvas>
+  <div id="tactical-map-tools" class="hud-card" hidden>
+    <button class="hud-toggle-btn" type="button" onclick="openTacticalBuildMenu()">Build</button>
+    <button class="hud-toggle-btn" type="button" onclick="zoomTacticalMap(1.25)">Zoom in</button>
+    <button class="hud-toggle-btn" type="button" onclick="zoomTacticalMap(0.8)">Zoom out</button>
+    <output id="tactical-map-status" aria-live="polite"></output>
+  </div>
   <!-- Phosphor scanlines disabled for photorealistic open-world GTA environment -->
 
   <!-- TOP COMMAND & FRONTLINE CONQUEST RIBBON -->
-  <div id="top-command-ribbon">
+  <nav class="hud-card" id="hud-modular-controls" aria-label="Tactical panels">
+    <button class="hud-toggle-btn" aria-controls="top-command-ribbon" aria-expanded="false" onclick="togglePanel('top-command-ribbon')">Controls</button>
+    <button class="hud-toggle-btn" aria-controls="left-telemetry-panel" aria-expanded="false" onclick="togglePanel('left-telemetry-panel')">Telemetry</button>
+    <button class="hud-toggle-btn" aria-controls="bottom-left-cluster" aria-expanded="false" onclick="togglePanel('bottom-left-cluster')">Radar</button>
+    <button class="hud-toggle-btn" aria-controls="cnc-sidebar" aria-expanded="false" onclick="togglePanel('cnc-sidebar')">Command</button>
+  </nav>
+  <div id="top-command-ribbon" class="is-collapsed">
     <div class="top-row-main">
       <div class="hud-card brand-cluster">
         <span class="engine-badge">LEMURIA V2 + NAUTILUS // PURE RUST WASM</span>
@@ -818,22 +841,11 @@
         <button class="cam-btn" id="top-siren-1" style="padding:2px 6px; font-size:8.5px;" onclick="tuneSirenChannel(1)">144.8</button>
         <button class="cam-btn" id="top-siren-2" style="padding:2px 6px; font-size:8.5px;" onclick="tuneSirenChannel(2)">96.2</button>
       </div>
-      <div class="hud-card" id="hud-modular-controls">
-        <button class="hud-toggle-btn" id="btn-toggle-telemetry" onclick="togglePanel('left-telemetry-panel', this)">
-          <span>⚙ TELEM</span>
-        </button>
-        <button class="hud-toggle-btn" id="btn-toggle-radar" onclick="togglePanel('bottom-left-cluster', this)">
-          <span>📡 RADAR</span>
-        </button>
-        <button class="hud-toggle-btn" id="btn-toggle-cnc" onclick="togglePanel('cnc-sidebar', this)">
-          <span>🏗 COMMAND</span>
-        </button>
-      </div>
     </div>
   </div>
 
   <!-- LEFT PANEL: LIVE LEMURIA V2 + NAUTILUS ENGINE SUBSYSTEM TELEMETRY -->
-  <div id="left-telemetry-panel" class="hud-card">
+  <div id="left-telemetry-panel" class="hud-card is-collapsed">
     <div class="sidebar-section-title">
       <span>⚙ LEMURIA V2 TELEMETRY</span>
       <div style="display:flex; align-items:center; gap:4px;">
@@ -979,7 +991,7 @@
   </div>
 
   <!-- RIGHT C&C SIDEBAR -->
-  <div id="cnc-sidebar" class="hud-card">
+  <div id="cnc-sidebar" class="hud-card is-collapsed">
     <div>
       <div class="sidebar-section-title">
         <span>🏗 MCV STRUCTURES</span>
@@ -1118,7 +1130,7 @@
   </div>
 
   <!-- BOTTOM-LEFT TACTICAL RADAR MINIMAP & COMBAT LOG -->
-  <div id="bottom-left-cluster">
+  <div id="bottom-left-cluster" class="is-collapsed">
     <div id="minimap-card" class="hud-card">
       <div class="sidebar-section-title" style="margin-bottom:4px;">
         <span>📡 NAUTILUS RADAR</span>
@@ -1165,11 +1177,6 @@
         Status: Using High-Detail Local Nautilus DEM Terrain &amp; Gaussian Vegetation
       </div>
     </div>
-  </div>
-  <div id="modular-quick-dock">
-    <button class="quick-dock-btn" id="dock-btn-telem" title="Toggle Telemetry" onclick="togglePanel('left-telemetry-panel')">⚙</button>
-    <button class="quick-dock-btn" id="dock-btn-radar" title="Toggle Radar" onclick="togglePanel('bottom-left-cluster')">📡</button>
-    <button class="quick-dock-btn" id="dock-btn-cnc" title="Toggle Command Sidebar" onclick="togglePanel('cnc-sidebar')">🏗</button>
   </div>
 
   <!-- ATLANTIS VIRTUAL STOREFRONT & CLIENT LINK MODAL -->
@@ -1320,8 +1327,11 @@
     }
 
     function selectBuildingPlacement(code, name) {
+      if (!setTacticalMap(true)) return;
       pendingBuildingCode = code;
       ionCannonArmed = false;
+      setTacticalPanel(null);
+      tacticalMapStatus.textContent = 'Click a spot to place ' + name + '. Esc cancels.';
       const hintEl = document.getElementById('placement-hint');
       if (hintEl) {
         hintEl.textContent = 'TAP GROUND: ' + name.toUpperCase();
@@ -1546,6 +1556,9 @@
     let warehouseApproach;
     let atlantisSurface;
     let atlantisGround = false;
+    let atlantisCameraYaw = Math.PI;
+    let atlantisCameraPitch = Math.atan2(0.6, 5.2);
+    let lastAtlantisRoom;
 
     // Interpolate around Earth, never along a chord through it (including antipodes).
     function blendGlobeCamera(from, to, progress) {
@@ -1600,9 +1613,8 @@
         return;
       }
       // Local ground coordinates cannot be interpolated as planetary coordinates.
-      if (cameraRegime !== 'globe') updateGlobeCamera();
-      homeFlight = { anchor: { ...homeFlightAnchor }, start: performance.now(), from: { ...camPos } };
       setCameraRegime('globe');
+      homeFlight = { anchor: { ...homeFlightAnchor }, start: performance.now(), from: { ...camPos } };
       document.getElementById('home-flight').textContent = 'Stop preview';
       document.getElementById('home-flight').setAttribute('aria-pressed', 'true');
       status.textContent = 'Orbital round trip · true Earth scale · camera preview';
@@ -1614,6 +1626,21 @@
     let camPos = { x: 0, y: 160, z: -380 };
     let camLook = { x: 0, y: 0, z: 0 };
 
+    function homeOverviewDistance(aspect) {
+      // Fit the Earth's apparent angular radius inside the narrower viewport axis.
+      const halfFov = Math.atan(Math.tan(26 * Math.PI / 180) * Math.min(1, Math.max(0.1, aspect)));
+      return 180 / Math.sin(halfFov) * 1.15;
+    }
+
+    function globeZoomLimit() {
+      return Math.max(950, homeOverviewDistance(canvas.width / Math.max(1, canvas.height)));
+    }
+
+    function clampGlobeDistance(distance) {
+      const overview = homeOverviewDistance(canvas.width / Math.max(1, canvas.height));
+      return Math.max(overview * 0.82, Math.min(globeZoomLimit(), distance));
+    }
+
     function openVenuePreview(venueId) {
       stopHomeFlight();
       const status = document.getElementById('home-flight-status');
@@ -1624,11 +1651,12 @@
       const anchor = venueId === 'atlantis' ? atlantisGlobeAnchor : homeFlightAnchor;
       if ((venueId === 'atlantis' || venueId === 'home') && anchor) {
         const { lat, lon } = anchor;
-        const [x, y, z] = geoToSpherical(lon, lat, 205);
+        const [x, y, z] = geoToSpherical(lon, lat);
         globeTheta = Math.atan2(x, z);
         globePhi = Math.acos(y / Math.hypot(x, y, z));
-        globeDistance = 205;
+        globeDistance = homeOverviewDistance(canvas.width / Math.max(1, canvas.height));
         setCameraRegime('globe');
+        setGlobeFocus(true);
         updateGlobeCamera();
         atlantisEntry.hidden = anchor !== atlantisGlobeAnchor;
         status.textContent = anchor === atlantisGlobeAnchor ? 'Atlantis · 77034' : 'Home · orbital view';
@@ -1666,6 +1694,7 @@
             sample,
             mesh: buildPlayableSectorTerrainMesh(sample, 700, 100, false),
             frame: createAtlantisFrame(atlantisGlobeAnchor, sample(0, 0)),
+            fortress: buildAtlantisFortress(sample),
           };
         }
         if (entry.hidden || cameraRegime !== 'globe' || xrSession || xrStarting || homeFlight || warehouseApproach) return;
@@ -1676,6 +1705,7 @@
         };
         setGlobeFocus(true);
         status.textContent = 'Approaching Atlantis…';
+        refreshAtlantisWeather();
       } catch (error) {
         status.textContent = 'Atlantis terrain could not load. Try again.';
         console.warn('Atlantis terrain:', error);
@@ -1728,20 +1758,37 @@
       };
     }
 
+    function clearAtlantisCameraTerrain(camera, target, sampleHeight) {
+      // Check between the avatar and the camera as well as directly under the eye.
+      // The height correction is applied after smoothing so the eye never eases through a slope.
+      for (let step = 1; step <= 12; step++) {
+        const t = step / 12;
+        const x = target.x + (camera.x - target.x) * t;
+        const z = target.z + (camera.z - target.z) * t;
+        const minimum = sampleHeight(x, z) + 0.55;
+        const requiredEyeHeight = target.y + (minimum - target.y) / t;
+        camera.y = Math.max(camera.y, requiredEyeHeight);
+      }
+    }
+
     function finishAtlantisApproach(pose) {
       warehouseApproach = undefined;
       atlantisGround = true;
+      lastAtlantisRoom = undefined;
       isDrivingRover = false;
       footmanPos.x = 0;
       footmanPos.z = 0;
       footmanPos.y = terrainHeight(0, 0);
       footmanHeading = Math.PI;
+      atlantisCameraYaw = footmanHeading;
+      atlantisCameraPitch = Math.atan2(pose.position.y - pose.target.y,
+        Math.hypot(pose.position.x - pose.target.x, pose.position.z - pose.target.z));
       setCameraRegime('avatar');
       camPos = pose.position;
       camLook = pose.target;
       setGlobeFocus(true);
       document.getElementById('enter-atlantis').hidden = true;
-      document.getElementById('home-flight-status').textContent = 'Atlantis · USGS terrain · WASD to move';
+      document.getElementById('home-flight-status').textContent = 'Atlantis · drag to look · WASD to walk';
     }
 
     function enterWarehouseTraining() {
@@ -1780,9 +1827,10 @@
     }
 
     function updateGlobeCamera() {
+      if (atlantisGround) return;
       // Clamped polar angle to avoid flipping
       globePhi = Math.max(0.08, Math.min(Math.PI - 0.08, globePhi));
-      globeDistance = Math.max(205.0, Math.min(950.0, globeDistance));
+      globeDistance = clampGlobeDistance(globeDistance);
 
       const cx = globeDistance * Math.sin(globePhi) * Math.sin(globeTheta);
       const cy = globeDistance * Math.cos(globePhi);
@@ -1816,63 +1864,37 @@
     function toggleGlobeFocus() {
       const focused = !document.body.classList.contains('globe-focus');
       setGlobeFocus(focused);
-      if (focused) setCameraRegime('globe');
     }
 
     function setGlobeFocus(focused) {
       document.body.classList.toggle('globe-focus', focused);
       const button = document.getElementById('globe-focus-toggle');
       button.setAttribute('aria-pressed', String(!focused));
-      button.textContent = focused ? 'Tactical HUD' : 'Globe focus';
+      button.textContent = focused ? 'Tactical HUD' : 'Hide HUD';
+      if (focused) setTacticalPanel(null);
     }
 
-    function togglePanel(panelId, btnTrigger) {
+    function setTacticalPanel(openId) {
+      for (const button of document.querySelectorAll('#hud-modular-controls [aria-controls]')) {
+        const id = button.getAttribute('aria-controls');
+        const expanded = id === openId;
+        document.getElementById(id).classList.toggle('is-collapsed', !expanded);
+        button.setAttribute('aria-expanded', String(expanded));
+      }
+    }
+
+    function togglePanel(panelId) {
       const panel = document.getElementById(panelId);
       if (!panel) return;
-      panel.classList.toggle('is-collapsed');
-      const isCollapsed = panel.classList.contains('is-collapsed');
-
-      // Update button trigger appearance
-      if (btnTrigger) {
-        btnTrigger.classList.toggle('minimized', isCollapsed);
-      }
-      // Also update top header buttons & quick dock buttons
-      const btnMap = {
-        'left-telemetry-panel': { top: 'btn-toggle-telemetry', dock: 'dock-btn-telem' },
-        'bottom-left-cluster': { top: 'btn-toggle-radar', dock: 'dock-btn-radar' },
-        'cnc-sidebar': { top: 'btn-toggle-cnc', dock: 'dock-btn-cnc' }
-      };
-      const entry = btnMap[panelId];
-      if (entry) {
-        const topBtn = document.getElementById(entry.top);
-        if (topBtn) topBtn.classList.toggle('minimized', isCollapsed);
-        const dockBtn = document.getElementById(entry.dock);
-        if (dockBtn) dockBtn.classList.toggle('active', !isCollapsed);
+      if (document.querySelector(`#hud-modular-controls [aria-controls="${panelId}"]`)) {
+        setTacticalPanel(panel.classList.contains('is-collapsed') ? panelId : null);
+      } else {
+        panel.classList.toggle('is-collapsed');
       }
     }
 
-    // Auto-adapt modular layout based on window dimensions and aspect ratio
-    function adaptModularLayout() {
-      const w = window.innerWidth, h = window.innerHeight;
-      const isPortrait = h > w;
-      const isNarrow = w < 860;
-
-      // On narrow or portrait screens, auto-collapse telemetry panel by default to maximize 3D viewport
-      const telemPanel = document.getElementById('left-telemetry-panel');
-      const radarPanel = document.getElementById('bottom-left-cluster');
-      if (isNarrow || isPortrait) {
-        if (telemPanel && !telemPanel.hasAttribute('data-user-toggled')) {
-          telemPanel.classList.add('is-collapsed');
-          document.getElementById('btn-toggle-telemetry')?.classList.add('minimized');
-        }
-      }
-    }
-    window.addEventListener('resize', adaptModularLayout);
     window.addEventListener('orientationchange', () => {
-      setTimeout(() => {
-        resizeViewport();
-        adaptModularLayout();
-      }, 100);
+      setTimeout(resizeViewport, 100);
     });
 
     const godsEyeLayerStates = [true, true, true, true, true, true];
@@ -2017,13 +2039,15 @@
     }
 
     function setCameraRegime(mode) {
+      if (tacticalMapOpen) setTacticalMap(false);
       if (warehouseApproach?.atlantis) {
         warehouseApproach = undefined;
         document.getElementById('home-flight-status').textContent = 'Atlantis approach canceled.';
       }
       if (mode !== 'globe') stopHomeFlight();
       if (mode !== 'avatar') atlantisGround = false;
-      if (mode !== 'globe') setGlobeFocus(false);
+      canvas.classList.toggle('atlantis-camera', atlantisGround);
+      if (!atlantisGround) document.getElementById('atlantis-weather-status').hidden = true;
       cameraRegime = mode;
       document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('cam-' + mode)?.classList.add('active');
@@ -2302,7 +2326,10 @@
       if (k === '2') { playerElementalSeal = 'Fire';  notifySealChange(); }
       if (k === '3') { playerElementalSeal = 'Earth'; notifySealChange(); }
       if (k === '4') { playerElementalSeal = 'Air';   notifySealChange(); }
-      if (k === 'e') { toggleRoverVehicleDrive(); }
+      if (k === 'e' && !e.repeat && !tacticalMapOpen) {
+        if (atlantisGround) interactAtlantisFortress();
+        else toggleRoverVehicleDrive();
+      }
       if (k === ' ' || k === 'f') {
         fireElementalProjectile();
       }
@@ -2345,7 +2372,7 @@
     const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
 
     function resizeViewport() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(window.innerWidth * dpr);
       canvas.height = Math.floor(window.innerHeight * dpr);
       if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
@@ -2402,6 +2429,16 @@
         float spec = pow(NdotH, 32.0) * 0.35;
 
         vec3 baseCol = v_color.rgb;
+        bool isAtlantisTerrain = abs(v_color.a - 0.62) < 0.02;
+        if (isAtlantisTerrain) {
+          vec2 ground = v_worldPos.xz;
+          float patches = sin(ground.x * 0.24 + sin(ground.y * 0.19)) * cos(ground.y * 0.17);
+          float grain = sin(ground.x * 13.0 + ground.y * 7.0) * cos(ground.y * 11.0);
+          float detail = 1.0 - smoothstep(0.015, 0.13, length(fwidth(ground)));
+          baseCol = mix(vec3(0.25, 0.29, 0.13), vec3(0.42, 0.39, 0.22), patches * 0.5 + 0.5);
+          baseCol *= 1.0 + grain * 0.12 * detail;
+          spec = 0.0;
+        }
 
         // Realistic Ground / Landscape / Roadway System
         if (abs(v_color.a - 0.5) < 0.05) {
@@ -2488,6 +2525,9 @@
         float fog = clamp((distCam - 280.0) / 900.0, 0.0, 0.85) * u_rayleigh;
         vec3 skyScattering = mix(vec3(0.40, 0.60, 0.85), vec3(0.72, 0.82, 0.92), u_rayleigh) + vec3(0.10, 0.08, 0.05) * u_mie;
         lit = mix(lit, skyScattering, fog);
+        if (isAtlantisTerrain) {
+          lit = mix(lit, vec3(0.72, 0.84, 0.94), smoothstep(90.0, 620.0, distCam) * 0.9);
+        }
 
         fragColor = vec4(lit, 1.0);
       }
@@ -2680,8 +2720,12 @@
         vec3 litDay = surfaceCol * (spaceAmbient + sunColor * max(NdotL, 0.0)) + sunColor * specHighlight * 0.28;
 
         // Night side: Golden incandescent city lights (illuminated only on dark side)
-        vec3 cityLights = lightsTex.rgb * vec3(1.1, 0.95, 0.65) * 1.85 * (1.0 - cloudAlpha * 0.45);
-        vec3 nightCol = surfaceCol * spaceAmbient + cityLights;
+        // Replace magnified global imagery with an atmospheric background as
+        // the local terrain becomes the visible surface during descent.
+        vec2 lightFootprint = fwidth(v_uv) * vec2(textureSize(u_lightsMap, 0));
+        float lightVisibility = smoothstep(0.035, 0.22, min(lightFootprint.x, lightFootprint.y));
+        vec3 cityLights = lightsTex.rgb * vec3(0.85, 0.69, 0.42) * lightVisibility * (1.0 - cloudAlpha * 0.45);
+        vec3 nightCol = surfaceCol * vec3(0.23, 0.28, 0.36) + cityLights;
 
         // Blend Day and Night across the terminator
         vec3 planetCol = mix(nightCol, litDay, dayFactor);
@@ -2693,7 +2737,8 @@
         float sunLitAtmosphere = max(NdotL * 0.65 + 0.35, 0.0);
         vec3 rimGlow = atmosphereBlue * limbAtmosphere * 0.80 * (sunLitAtmosphere * dayFactor + 0.15);
 
-        fragColor = vec4(planetCol + rimGlow, 1.0);
+        vec3 atmosphereFill = mix(vec3(0.09, 0.14, 0.23), vec3(0.34, 0.51, 0.68), dayFactor);
+        fragColor = vec4(mix(atmosphereFill, planetCol + rimGlow, lightVisibility), 1.0);
       }
     `;
 
@@ -2739,6 +2784,9 @@
       uniform vec3 u_sunDir;
       uniform float u_time;
       uniform sampler2D u_cloudsMap;
+      uniform float u_opacity;
+      uniform float u_cloudCover;
+      uniform vec2 u_cloudOffset;
 
       out vec4 fragColor;
 
@@ -2764,14 +2812,16 @@
         // Drifting Cumulus Cloud Deck
         if (dir.y > 0.02) {
           vec2 cloudUv = vec2(dir.x, dir.z) / (dir.y + 0.15) * 0.35;
-          cloudUv += vec2(u_time * 0.008, u_time * 0.003); // Drift with wind
+          cloudUv += u_cloudOffset;
           vec4 cTex = texture(u_cloudsMap, cloudUv);
-          float cloudDensity = smoothstep(0.35, 0.75, cTex.r);
+          float threshold = mix(1.0, 0.0, u_cloudCover);
+          float cloudDensity = smoothstep(threshold - 0.13, threshold + 0.13, cTex.r)
+            * smoothstep(0.0, 0.13, u_cloudCover);
           vec3 cloudCol = mix(vec3(0.85, 0.90, 0.98), vec3(1.05, 1.02, 0.95), cosTheta * 0.5 + 0.5);
           sky = mix(sky, cloudCol, cloudDensity * 0.85 * smoothstep(0.02, 0.15, dir.y));
         }
 
-        fragColor = vec4(sky, 1.0);
+        fragColor = vec4(sky, u_opacity);
       }
     `;
 
@@ -2785,6 +2835,9 @@
     const uSkydomeSunDir = gl.getUniformLocation(skydomeProg, 'u_sunDir');
     const uSkydomeTime = gl.getUniformLocation(skydomeProg, 'u_time');
     const uSkydomeCloudsMap = gl.getUniformLocation(skydomeProg, 'u_cloudsMap');
+    const uSkydomeOpacity = gl.getUniformLocation(skydomeProg, 'u_opacity');
+    const uSkydomeCloudCover = gl.getUniformLocation(skydomeProg, 'u_cloudCover');
+    const uSkydomeCloudOffset = gl.getUniformLocation(skydomeProg, 'u_cloudOffset');
 
     // =========================================================================
     // DYNAMIC PLANAR RIVER WATER SHADER
@@ -3014,7 +3067,7 @@
     }
 
     function terrainHeight(x, z) {
-      if (atlantisGround) return atlantisSurface.sample(x, z);
+      if (atlantisGround) return atlantisSurface.fortress.heightAt(x, z);
       // Natural undulation using multi-frequency sine/cosine octaves
       const h1 = Math.sin(x * 0.005) * Math.cos(z * 0.005) * 16.0;
       const h2 = Math.sin(x * 0.012 + 1.2) * Math.sin(z * 0.012) * 8.0;
@@ -3027,6 +3080,94 @@
     }
 
     // Builds the 3D Playable Sector Terrain with elevation undulation, asphalt roadways, and river canyons
+    function buildAtlantisFortress(sample) {
+      const vertices = [], obstacles = [];
+      const stone = [0.18, 0.23, 0.28], bronze = [0.65, 0.42, 0.20];
+      const plaster = [0.50, 0.49, 0.43], wood = [0.34, 0.21, 0.13];
+      const glass = [0.96, 0.74, 0.40], blue = [0.17, 0.45, 0.55];
+      let floor = -Infinity;
+      for (let x = -15; x <= 15; x += 1) {
+        for (let z = -44; z <= -12; z += 1) floor = Math.max(floor, sample(x, z));
+      }
+      floor += 0.2;
+      const inside = (x, z) => Math.abs(x) <= 15 && z >= -44 && z <= -12;
+      const heightAt = (x, z) => {
+        if (inside(x, z)) return floor;
+        const ground = sample(x, z);
+        if (Math.abs(x) <= 2.4 && z >= -12 && z <= -6) {
+          return ground + (floor - ground) * (-6 - z) / 6;
+        }
+        return ground;
+      };
+      function box(x, y, z, width, height, depth, color, solid = false) {
+        pushBox(vertices, x, floor + y, z, width, height, depth, ...color, 1);
+        if (solid) obstacles.push({ x, z, halfX: width / 2, halfZ: depth / 2 });
+      }
+      box(0, -1.5, -28, 30, 3, 32, stone);
+      box(0, -0.04, -28, 29.6, 0.08, 31.6, plaster);
+      box(0, 4.55, -28, 30.8, 0.5, 32.8, stone);
+      box(0, 4.32, -12, 30, 0.24, 0.55, bronze);
+      for (const side of [-1, 1]) {
+        box(side * 14.75, 2.2, -28, 0.5, 4.4, 32, stone, true);
+        box(side * 8.75, 2.2, -12.25, 12.5, 4.4, 0.5, stone, true);
+        box(side * 2.65, 2.15, -12.0, 0.3, 4.3, 0.65, bronze);
+        for (const x of [5, 8.5, 12]) box(side * x, 2.45, -11.96, 1.8, 1.35, 0.08, glass);
+        // Hall partitions leave an open doorway into each wing.
+        box(side * 4, 2.05, -17.75, 0.32, 4.1, 11, plaster, true);
+        box(side * 4, 2.05, -35.25, 0.32, 4.1, 16.5, plaster, true);
+        box(side * 4, 3.65, -25, 0.32, 0.9, 3.5, bronze);
+      }
+      box(0, 3.8, -12.25, 5, 1.2, 0.5, stone);
+      box(0, 2.2, -43.75, 30, 4.4, 0.5, stone, true);
+      box(0, 6.7, -42, 3.2, 4.2, 3.2, stone);
+      box(0, 9.0, -42, 2.8, 0.65, 2.8, blue);
+      box(-9, 0.55, -31, 4.5, 1.1, 1.7, wood, true); // Home office desk
+      box(-13.5, 2.05, -35, 2.5, 4.1, 0.32, plaster, true);
+      box(-7.0, 2.05, -35, 6, 4.1, 0.32, plaster, true);
+      box(-9, 0.48, -38, 5, 0.96, 2.4, wood, true); // Meeting table
+      box(9, 0.48, -32, 3.8, 0.96, 2.3, blue, true); // Game table
+      box(6.5, 2.05, -35, 5, 4.1, 0.32, plaster, true);
+      box(13.35, 2.05, -35, 2.8, 4.1, 0.32, plaster, true);
+      for (const z of [-37, -39.5, -42]) {
+        box(13, 1.05, z, 1.35, 2.1, 1.5, wood, true);
+        box(12.3, 1.48, z, 0.08, 0.65, 0.85, blue);
+      }
+      box(0, 0.52, -37, 3.5, 1.04, 2.2, blue, true); // Tactical table
+      for (const z of [-19, -27, -36]) box(0, 4.1, z, 2, 0.14, 0.55, glass);
+      for (let z = -12; z < -6; z++) {
+        // Tessellate the approach ramp using the same height function as walking.
+        const a = [-2.4, heightAt(-2.4, z) + 0.02, z], b = [2.4, heightAt(2.4, z) + 0.02, z];
+        const c = [-2.4, heightAt(-2.4, z + 1) + 0.02, z + 1], d = [2.4, heightAt(2.4, z + 1) + 0.02, z + 1];
+        for (const point of [a, c, b, b, c, d]) vertices.push(...point, 0, 1, 0, ...stone, 1);
+      }
+      const blocked = (x, z, radius = 0.3) => obstacles.some(wall =>
+        Math.abs(x - wall.x) < wall.halfX + radius && Math.abs(z - wall.z) < wall.halfZ + radius);
+      function clearPath(fromX, fromZ, toX, toZ, radius) {
+        const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.2));
+        for (let step = 1; step <= steps; step++) {
+          const t = step / steps;
+          if (blocked(fromX + (toX - fromX) * t, fromZ + (toZ - fromZ) * t, radius)) return (step - 1) / steps;
+        }
+        return 1;
+      }
+      function roomAt(x, z) {
+        if (!inside(x, z)) return 'Fortress approach';
+        if (x < -4) return z < -35 ? 'Meeting room' : 'Home Node office';
+        if (x > 4) return z < -35 ? 'Arcade' : 'Game room';
+        return z < -32 ? 'Command room' : 'Main hall';
+      }
+      return { mesh: createMeshVao(vertices), inside, heightAt, clearPath, roomAt };
+    }
+
+    function interactAtlantisFortress() {
+      const { x, z } = footmanPos;
+      if (Math.hypot(x, z + 37) < 4) setTacticalMap(true);
+      else if (Math.hypot(x - 9, z + 32) < 4) {
+        const result = wasmExports?.lemuria_wasm_roll_squad_dice?.(20);
+        if (result > 0) document.getElementById('home-flight-status').textContent = 'Game room · d20: ' + result;
+      }
+    }
+
     function buildPlayableSectorTerrainMesh(sample = terrainHeight, halfSize = 750, steps = 60, roads = true) {
       const v = [];
       const stepSize = (halfSize * 2.0) / steps;
@@ -3054,7 +3195,7 @@
           const len1 = Math.hypot(nx1, normalUp, nz1) || 1;
 
           // Color flag alpha = 0.5 triggers the realistic asphalt road / terrain shader in fragment shader
-          const rCol = 0.22, gCol = 0.35, bCol = 0.18, aCol = roads ? 0.50 : 1.0;
+          const rCol = 0.22, gCol = 0.35, bCol = 0.18, aCol = roads ? 0.50 : 0.62;
 
           // Tri 1
           v.push(x0, y00, z0, nx0/len0, normalUp/len0, nz0/len0, rCol, gCol, bCol, aCol);
@@ -3615,81 +3756,10 @@
 
 
     // Builds SGP4 Orbital Satellite Trails & Snap Map Social Activity Heatmaps
-    function buildOrbitalSatellitesAndHeatmapsMesh() {
-      const v = [];
-      const GLOBE_R = 180.0;
-
-      // 1. Satellite SGP4 Orbital Paths (CSS Tianhe Red Trail & Leopard Cyan Trail)
-      // CSS (Tianhe) Orbit at ~395 km equivalent altitude (alt = 22.0 above GLOBE_R)
-      const cssAlt = GLOBE_R + 18.0;
-      const cssInc = 41.5 * (Math.PI / 180.0); // Inclination 41.5 deg
-      const numCssPoints = 180;
-      for (let i = 0; i < numCssPoints; i++) {
-        const t1 = (i / numCssPoints) * Math.PI * 2;
-        const t2 = ((i + 1) / numCssPoints) * Math.PI * 2;
-
-        const x1 = Math.cos(t1) * cssAlt;
-        const y1 = Math.sin(t1) * Math.sin(cssInc) * cssAlt;
-        const z1 = Math.sin(t1) * Math.cos(cssInc) * cssAlt;
-
-        const x2 = Math.cos(t2) * cssAlt;
-        const y2 = Math.sin(t2) * Math.sin(cssInc) * cssAlt;
-        const z2 = Math.sin(t2) * Math.cos(cssInc) * cssAlt;
-
-        // Draw orbital ribbon segment with red glowing trail
-        pushBox(v, (x1+x2)*0.5, (y1+y2)*0.5, (z1+z2)*0.5, 0.85, 0.85, 2.2, 0.98, 0.22, 0.25, 0.98);
-      }
-
-      // Leopard Polar Orbit at ~480 km equivalent altitude (alt = 28.0, inclination 82 deg)
-      const leoAlt = GLOBE_R + 25.0;
-      const leoInc = 82.0 * (Math.PI / 180.0);
-      for (let i = 0; i < numCssPoints; i++) {
-        const t1 = (i / numCssPoints) * Math.PI * 2;
-        const t2 = ((i + 1) / numCssPoints) * Math.PI * 2;
-
-        const x1 = Math.sin(t1) * Math.cos(leoInc) * leoAlt;
-        const y1 = Math.sin(t1) * Math.sin(leoInc) * leoAlt;
-        const z1 = Math.cos(t1) * leoAlt;
-
-        const x2 = Math.sin(t2) * Math.cos(leoInc) * leoAlt;
-        const y2 = Math.sin(t2) * Math.sin(leoInc) * leoAlt;
-        const z2 = Math.cos(t2) * leoAlt;
-
-        // Draw cyan glowing orbital segment
-        pushBox(v, (x1+x2)*0.5, (y1+y2)*0.5, (z1+z2)*0.5, 0.75, 0.75, 2.2, 0.05, 0.92, 1.0, 0.98);
-      }
-
-      // 2. Snap Map Thermal Social Activity Heatmaps (Image 3)
-      // High-intensity squad clusters over North America, Europe, East Asia, and South America
-      const hotspots = [
-        { lon: -74.0, lat: 40.7, r: 12.0, col: [1.0, 0.25, 0.05] },  // NYC Metro (Red Bloom)
-        { lon: -118.2, lat: 34.0, r: 10.0, col: [1.0, 0.75, 0.08] }, // Los Angeles (Yellow Bloom)
-        { lon: -87.6, lat: 41.8, r: 8.0, col: [0.10, 0.95, 0.45] },  // Chicago (Green Bloom)
-        { lon: -0.12, lat: 51.5, r: 11.0, col: [1.0, 0.22, 0.05] },  // London / UK (Red Bloom)
-        { lon: 2.35, lat: 48.8, r: 9.0, col: [1.0, 0.80, 0.10] },    // Paris / France (Yellow Bloom)
-        { lon: 139.7, lat: 35.6, r: 13.0, col: [1.0, 0.18, 0.08] },  // Tokyo / Japan (Intense Red Bloom)
-        { lon: 121.4, lat: 31.2, r: 11.0, col: [1.0, 0.75, 0.08] },  // Shanghai (Yellow Bloom)
-        { lon: -43.2, lat: -22.9, r: 8.5, col: [0.15, 0.85, 0.95] }  // Rio de Janeiro (Cyan Bloom)
-      ];
-
-      for (const h of hotspots) {
-        // Multi-ring concentric thermal halo
-        for (let ring = 0; ring < 4; ring++) {
-          const ringRad = h.r * (0.35 + ring * 0.28);
-          const ringAlt = 1.2 + ring * 0.35;
-          const alphaFactor = 1.0 - (ring / 4.0);
-          const segs = 18;
-          for (let s = 0; s < segs; s++) {
-            const a1 = (s / segs) * Math.PI * 2;
-            const dLon = (ringRad / (GLOBE_R * Math.cos(h.lat * Math.PI / 180.0))) * (180.0 / Math.PI) * Math.cos(a1);
-            const dLat = (ringRad / GLOBE_R) * (180.0 / Math.PI) * Math.sin(a1);
-            const pt = geoToSpherical(h.lon + dLon, h.lat + dLat, GLOBE_R + ringAlt);
-            pushBox(v, pt[0], pt[1], pt[2], 2.8, 2.8, 2.8, h.col[0], h.col[1], h.col[2], 0.85 * alphaFactor);
-          }
-        }
-      }
-
-      return createMeshVao(v);
+    function buildGlobeMarker(r, g, b) {
+      const vertices = [];
+      pushBox(vertices, 0, 0.5, 0, 1, 1, 1, r, g, b, 1);
+      return createMeshVao(vertices);
     }
 
         function buildTitanColossusMesh(r, g, b) {
@@ -3898,7 +3968,11 @@
       nautilusDart: buildProceduralNautilusDart(0.05, 0.95, 1.0),
       kuroshioTitan: buildProceduralKuroshioTitan(0.12, 0.55, 0.95),
       tacticalRifle: buildTacticalRifleMesh(),
-      orbitalSgp4AndHeatmaps: buildOrbitalSatellitesAndHeatmapsMesh(),
+      globeStormMarker: buildGlobeMarker(0.25, 0.82, 1.0),
+      globeFlameMarker: buildGlobeMarker(1.0, 0.38, 0.22),
+      globeSectorMarker: buildGlobeMarker(1.0, 0.78, 0.32),
+      globeFleetMarker: buildGlobeMarker(0.62, 0.76, 0.98),
+      globeLiveMarker: buildGlobeMarker(0.38, 1.0, 0.72),
       nautilusGlobe: buildPhotorealisticEarthMesh(180.0),
       playableSectorTerrain: buildPlayableSectorTerrainMesh(),
       starfield: buildStarfieldMesh(1400, 3200.0),
@@ -4459,13 +4533,23 @@
     let invertControls = false; // Normal RTS drag vs inverted pan
     let isDragging = false, dragDist = 0, lastPt = { x: 0, y: 0 };
     canvas.addEventListener('pointerdown', e => {
+      if (atlantisGround && (e.button !== 0 || !e.isPrimary || xrSession || tacticalMapOpen)) return;
       isDragging = true; dragDist = 0; lastPt = { x: e.clientX, y: e.clientY };
+      if (atlantisGround) canvas.setPointerCapture(e.pointerId);
     });
     window.addEventListener('pointermove', e => {
       if (!isDragging) return;
       const dx = e.clientX - lastPt.x, dy = e.clientY - lastPt.y;
       dragDist += Math.hypot(dx, dy);
       lastPt = { x: e.clientX, y: e.clientY };
+
+      if (atlantisGround && cameraRegime === 'avatar' && !xrSession && !tacticalMapOpen) {
+        const sign = invertControls ? -1 : 1;
+        atlantisCameraYaw = (atlantisCameraYaw + dx * 0.0055 * sign) % (2 * Math.PI);
+        atlantisCameraPitch = Math.max(-0.18, Math.min(0.85, atlantisCameraPitch - dy * 0.0045 * sign));
+        return;
+      }
+      if (cameraRegime !== 'globe' || homeFlight || warehouseApproach) return;
 
       const sign = invertControls ? -1 : 1;
       // Authentic planetary orbit drag: rotating longitude (theta) and latitude (phi)
@@ -4478,10 +4562,13 @@
       isDragging = false;
       if (dragDist < 10) handleGroundTap(e.clientX, e.clientY);
     });
+    window.addEventListener('pointercancel', () => { isDragging = false; });
+    window.addEventListener('blur', () => { isDragging = false; });
     canvas.addEventListener('wheel', e => {
+      if (cameraRegime !== 'globe' || homeFlight || warehouseApproach) return;
       e.preventDefault();
       // Smooth Planetary Altitude Zoom from orbital space down to low surface orbit
-      globeDistance = Math.max(205.0, Math.min(950.0, globeDistance + e.deltaY * 0.35));
+      globeDistance = clampGlobeDistance(globeDistance + e.deltaY * 0.35);
       updateGlobeCamera();
     }, { passive: false });
 
@@ -4560,6 +4647,7 @@
     }
 
         function handleGroundTap(clientX, clientY) {
+      if (atlantisGround || warehouseApproach?.atlantis) return;
       // In planetary globe field, tap coordinates trigger tactical orders and C&C structure construction
       const nx = (clientX / window.innerWidth) * 2 - 1;
       const ny = 1 - (clientY / window.innerHeight) * 2;
@@ -4589,34 +4677,346 @@
           return;
         }
       }
-      if (pendingBuildingCode !== null) {
-        const bCode = pendingBuildingCode;
-        pendingBuildingCode = null;
-        let ok = 0;
-        if (wasmExports) {
-          ok = wasmExports.lemuria_wasm_construct_building(bCode, worldX, worldZ);
-          readSnapshotFromWasm();
-          updateHudAndTelemetry();
-        }
-        const hintEl = document.getElementById('placement-hint');
-        if (hintEl) {
-          if (ok === 1) {
-            hintEl.textContent = 'STRUCTURE DEPLOYED!';
-            hintEl.style.color = '#00ff9d';
-          } else {
-            hintEl.textContent = 'INSUFFICIENT FUEL!';
-            hintEl.style.color = '#ff471f';
-          }
-          setTimeout(() => { if (hintEl.textContent === 'STRUCTURE DEPLOYED!' || hintEl.textContent === 'INSUFFICIENT FUEL!') { hintEl.textContent = 'READY'; hintEl.style.color = '#00ff9d'; } }, 3000);
-        }
-        return;
-      }
-      if (wasmExports) { wasmExports.lemuria_wasm_issue_order(worldX, worldZ); readSnapshotFromWasm(); }
     }
+
+    const tacticalMap = document.getElementById('tactical-map');
+    const tacticalContext = tacticalMap.getContext('2d');
+    const tacticalMapStatus = document.getElementById('tactical-map-status');
+    const tacticalSelection = new Set();
+    let tacticalMapOpen = false;
+    let tacticalZoom = 1;
+    let tacticalCenter = { x: 0, z: 0 };
+    let tacticalDrag = null;
+
+    function setTacticalMap(open) {
+      if (open && (!matchState || xrSession || xrStarting || warehouseApproach || homeFlight)) {
+        document.getElementById('home-flight-status').textContent = 'Finish the current view before opening the tactical map.';
+        return false;
+      }
+      if (tacticalMapOpen === open) return true;
+      tacticalMapOpen = open;
+      tacticalMap.hidden = !open;
+      document.getElementById('tactical-map-tools').hidden = !open;
+      const toggle = document.getElementById('tactical-map-toggle');
+      toggle.setAttribute('aria-pressed', String(open));
+      toggle.textContent = open ? 'Return to 3D' : 'Tactical map';
+      tacticalSelection.clear();
+      tacticalDrag = null;
+      pendingBuildingCode = null;
+      ionCannonArmed = false;
+      setGlobeFocus(true);
+      if (open) {
+        tacticalZoom = 1;
+        tacticalCenter = { x: 0, z: 0 };
+        tacticalMapStatus.textContent = 'Click or drag over friendly units, then click a destination. Scroll to zoom.';
+        drawTacticalMap();
+      }
+      return true;
+    }
+
+    function openTacticalBuildMenu() {
+      setGlobeFocus(false);
+      setTacticalPanel('cnc-sidebar');
+      tacticalMapStatus.textContent = 'Choose a structure from Command.';
+    }
+
+    function tacticalMapScale() {
+      return Math.max(1, Math.min(tacticalMap.clientWidth, tacticalMap.clientHeight - 150)) * tacticalZoom / 850;
+    }
+
+    function tacticalScreenPoint(x, z) {
+      const scale = tacticalMapScale();
+      return { x: tacticalMap.clientWidth / 2 + (x - tacticalCenter.x) * scale,
+        y: tacticalMap.clientHeight / 2 + (z - tacticalCenter.z) * scale };
+    }
+
+    function tacticalWorldPoint(point) {
+      const scale = tacticalMapScale();
+      return { x: tacticalCenter.x + (point.x - tacticalMap.clientWidth / 2) / scale,
+        z: tacticalCenter.z + (point.y - tacticalMap.clientHeight / 2) / scale };
+    }
+
+    function zoomTacticalMap(factor, anchor = { x: tacticalMap.clientWidth / 2, y: tacticalMap.clientHeight / 2 }) {
+      const before = tacticalWorldPoint(anchor);
+      tacticalZoom = Math.min(5, Math.max(0.55, tacticalZoom * factor));
+      const after = tacticalWorldPoint(anchor);
+      tacticalCenter.x += before.x - after.x;
+      tacticalCenter.z += before.z - after.z;
+      drawTacticalMap();
+    }
+
+    function canCommandUnit(unit) {
+      return unit.health > 0 && unit.faction === matchState.player_faction && unit.unit_type !== 'HarvesterRefineryRover';
+    }
+
+    function drawTacticalMap() {
+      const w = tacticalMap.clientWidth, h = tacticalMap.clientHeight;
+      if (!w || !h || !matchState) return;
+      if (tacticalMap.width !== w || tacticalMap.height !== h) {
+        tacticalMap.width = w;
+        tacticalMap.height = h;
+      }
+      const ctx = tacticalContext;
+      ctx.fillStyle = '#091522';
+      ctx.fillRect(0, 0, w, h);
+      const corner = tacticalScreenPoint(-750, -750);
+      const span = 1500 * tacticalMapScale();
+      ctx.fillStyle = '#122638';
+      ctx.fillRect(corner.x, corner.y, span, span);
+      ctx.strokeStyle = '#273e51';
+      ctx.strokeRect(corner.x, corner.y, span, span);
+      ctx.beginPath();
+      for (let step = -700; step <= 700; step += 100) {
+        const line = tacticalScreenPoint(step, step);
+        ctx.moveTo(line.x, corner.y); ctx.lineTo(line.x, corner.y + span);
+        ctx.moveTo(corner.x, line.y); ctx.lineTo(corner.x + span, line.y);
+      }
+      ctx.stroke();
+      ctx.font = '11px system-ui';
+      ctx.textAlign = 'center';
+      for (const sector of matchState.sectors || []) {
+        const p = tacticalScreenPoint(sector.local_pos[0], sector.local_pos[2]);
+        ctx.strokeStyle = '#537d98';
+        ctx.beginPath(); ctx.arc(p.x, p.y, sector.capture_radius_meters * tacticalMapScale(), 0, 2 * Math.PI); ctx.stroke();
+        ctx.fillStyle = '#b5cedf'; ctx.fillText(sector.code, p.x, p.y - 11);
+      }
+      for (const building of matchState.buildings || []) {
+        const p = tacticalScreenPoint(building.position[0], building.position[2]);
+        ctx.fillStyle = building.faction === matchState.player_faction ? '#6b9ab3' : '#ad7269';
+        ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+      }
+      for (const unit of matchState.units || []) {
+        if (unit.health <= 0) continue;
+        const p = tacticalScreenPoint(unit.position[0], unit.position[2]);
+        const selected = tacticalSelection.has(unit.id);
+        if (selected && unit.target_position) {
+          const goal = tacticalScreenPoint(unit.target_position[0], unit.target_position[2]);
+          ctx.strokeStyle = '#6eaa9c';
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(goal.x, goal.y); ctx.stroke();
+        }
+        ctx.fillStyle = selected ? '#f9e09c' : unit.faction === matchState.player_faction ? '#73e1df' : '#f29485';
+        ctx.beginPath(); ctx.arc(p.x, p.y, selected ? 6 : 4, 0, 2 * Math.PI); ctx.fill();
+      }
+      if (tacticalDrag) {
+        const { start, end } = tacticalDrag;
+        ctx.strokeStyle = '#73e1df';
+        ctx.strokeRect(start.x, start.y, end.x - start.x, end.y - start.y);
+      }
+    }
+
+    function tacticalPointer(event) {
+      const bounds = tacticalMap.getBoundingClientRect();
+      return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    }
+
+    tacticalMap.addEventListener('wheel', event => {
+      event.preventDefault();
+      zoomTacticalMap(event.deltaY < 0 ? 1.15 : 1 / 1.15, tacticalPointer(event));
+    }, { passive: false });
+
+    tacticalMap.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || tacticalDrag) return;
+      const start = tacticalPointer(event);
+      tacticalDrag = { start, end: start, pointerId: event.pointerId };
+      tacticalMap.setPointerCapture(event.pointerId);
+    });
+    tacticalMap.addEventListener('pointermove', event => {
+      if (tacticalDrag?.pointerId !== event.pointerId) return;
+      tacticalDrag.end = tacticalPointer(event);
+      drawTacticalMap();
+    });
+    tacticalMap.addEventListener('pointercancel', () => { tacticalDrag = null; });
+    tacticalMap.addEventListener('pointerup', event => {
+      if (tacticalDrag?.pointerId !== event.pointerId) return;
+      const { start } = tacticalDrag;
+      tacticalDrag = null;
+      const end = tacticalPointer(event);
+      const drag = Math.hypot(end.x - start.x, end.y - start.y) > 7;
+      const point = tacticalWorldPoint(end);
+      const inField = Math.abs(point.x) <= 750 && Math.abs(point.z) <= 750;
+      if (pendingBuildingCode !== null) {
+        if (drag) return;
+        if (!inField) { tacticalMapStatus.textContent = 'Choose a spot inside the build area.'; return; }
+        const placed = wasmExports?.lemuria_wasm_construct_building(pendingBuildingCode, point.x, point.z);
+        if (placed) pendingBuildingCode = null;
+        tacticalMapStatus.textContent = placed ? 'Structure placed.' : 'Construction unavailable. Check your fuel.';
+      } else if (drag) {
+        if (!event.shiftKey) tacticalSelection.clear();
+        for (const unit of (matchState.units || []).filter(canCommandUnit)) {
+          const p = tacticalScreenPoint(unit.position[0], unit.position[2]);
+          if (p.x >= Math.min(start.x, end.x) && p.x <= Math.max(start.x, end.x) &&
+              p.y >= Math.min(start.y, end.y) && p.y <= Math.max(start.y, end.y)) tacticalSelection.add(unit.id);
+        }
+        tacticalMapStatus.textContent = tacticalSelection.size ? tacticalSelection.size + ' selected. Click a destination.' : 'No friendly combat units selected.';
+      } else {
+        let nearest = null, distance = 12;
+        for (const unit of (matchState.units || []).filter(canCommandUnit)) {
+          const p = tacticalScreenPoint(unit.position[0], unit.position[2]);
+          const d = Math.hypot(p.x - end.x, p.y - end.y);
+          if (d < distance) { nearest = unit; distance = d; }
+        }
+        if (nearest) {
+          if (!event.shiftKey) tacticalSelection.clear();
+          if (event.shiftKey && tacticalSelection.has(nearest.id)) tacticalSelection.delete(nearest.id);
+          else tacticalSelection.add(nearest.id);
+          tacticalMapStatus.textContent = tacticalSelection.size + ' selected. Click a destination.';
+        } else if (tacticalSelection.size && inField) {
+          const data = new TextEncoder().encode(JSON.stringify([...tacticalSelection]));
+          const issue = wasmExports?.lemuria_wasm_issue_group_order;
+          if (!issue || data.length > 65536) { tacticalMapStatus.textContent = 'Group orders are unavailable.'; return; }
+          new Uint8Array(wasmMemory.buffer, wasmExports.lemuria_wasm_telemetry_input_ptr(), data.length).set(data);
+          const count = issue(data.length, point.x, point.z);
+          tacticalMapStatus.textContent = count ? 'Move order sent to ' + count + ' unit' + (count === 1 ? '.' : 's.') : 'No selected units are available.';
+        } else if (tacticalSelection.size) {
+          tacticalMapStatus.textContent = 'Choose a destination inside the tactical area.';
+        }
+      }
+      readSnapshotFromWasm();
+      drawTacticalMap();
+    });
+
+    window.addEventListener('keydown', event => {
+      if (!tacticalMapOpen || event.key !== 'Escape') return;
+      if (pendingBuildingCode !== null) {
+        pendingBuildingCode = null;
+        tacticalMapStatus.textContent = 'Building placement canceled.';
+      } else setTacticalMap(false);
+    });
 
     const minimapCanvas = document.getElementById('minimap-canvas');
     const mctx = minimapCanvas.getContext('2d');
     let lastTime = performance.now(), frameCounter = 0;
+
+    const atlantisWeather = {
+      observation: null, nextRequest: 0, cover: 0.45, vx: 0.008, vz: 0.003,
+      offsetX: 0, offsetZ: 0, lastFrame: null,
+    };
+
+    function parseAtlantisObservation(properties, now) {
+      const time = Date.parse(properties?.timestamp);
+      if (!Number.isFinite(time) || time > now + 300000 || now - time > 90 * 60000) return null;
+      const amounts = { CLR: 0, SKC: 0, FEW: 0.19, SCT: 0.44, BKN: 0.75, OVC: 1, VV: 1 };
+      const layers = properties.cloudLayers;
+      if (!Array.isArray(layers)) return null;
+      const covers = layers.map(layer => amounts[layer?.amount]).filter(Number.isFinite);
+      if (!covers.length) return null;
+      const speed = properties.windSpeed?.value;
+      const unit = properties.windSpeed?.unitCode;
+      const heading = properties.windDirection?.value;
+      const metresPerSecond = unit === 'wmoUnit:km_h-1' ? speed / 3.6 : unit === 'wmoUnit:m_s-1' ? speed : NaN;
+      const hasWind = Number.isFinite(speed) && speed >= 0 && Number.isFinite(metresPerSecond) &&
+        (speed === 0 || (Number.isFinite(heading) && heading >= 0 && heading <= 360 &&
+          properties.windDirection.unitCode === 'wmoUnit:degree_(angle)'));
+      const radians = (heading ?? 0) * Math.PI / 180;
+      const drift = hasWind ? Math.min(60, metresPerSecond) * 0.0007 : 0;
+      return { time, cover: Math.max(...covers), hasWind, vx: drift * Math.sin(radians), vz: -drift * Math.cos(radians) };
+    }
+
+    async function refreshAtlantisWeather() {
+      const now = Date.now();
+      if (now < atlantisWeather.nextRequest) return;
+      atlantisWeather.nextRequest = now + 5 * 60000;
+      try {
+        const response = await fetch('https://api.weather.gov/stations/KHOU/observations/latest', {
+          headers: { Accept: 'application/geo+json' }, signal: AbortSignal.timeout(8000),
+        });
+        if (!response.ok) return;
+        const observation = parseAtlantisObservation((await response.json()).properties, Date.now());
+        if (observation && observation.time >= (atlantisWeather.observation?.time ?? 0)) atlantisWeather.observation = observation;
+      } catch {
+        // The renderer uses the labeled simulation when the station feed is unavailable.
+      }
+    }
+
+    function updateAtlantisSky(now) {
+      const weather = atlantisWeather;
+      const wallTime = Date.now();
+      if (wallTime >= weather.nextRequest) refreshAtlantisWeather();
+      const observation = weather.observation;
+      const fresh = observation && wallTime - observation.time <= 90 * 60000;
+      const dt = Math.min(0.1, Math.max(0, (now - (weather.lastFrame ?? now)) / 1000));
+      weather.lastFrame = now;
+      const blend = 1 - Math.exp(-dt / 6);
+      weather.cover += ((fresh ? observation.cover : 0.45) - weather.cover) * blend;
+      weather.vx += ((fresh && observation.hasWind ? observation.vx : 0.008) - weather.vx) * blend;
+      weather.vz += ((fresh && observation.hasWind ? observation.vz : 0.003) - weather.vz) * blend;
+      weather.offsetX = (weather.offsetX + weather.vx * dt) % 1;
+      weather.offsetZ = (weather.offsetZ + weather.vz * dt) % 1;
+      const status = document.getElementById('atlantis-weather-status');
+      const label = fresh ? 'KHOU ' + new Date(observation.time).toISOString().slice(11, 16) + ' UTC' +
+        (observation.hasWind ? '' : ' · simulated wind') : 'Sky simulated · observation unavailable';
+      if (status.textContent !== label) status.textContent = label;
+      status.hidden = false;
+    }
+
+    function drawDaySky(viewProj, eyePosition, now, opacity, atlantis = false) {
+      if (!meshes.daySkydome || opacity <= 0) return;
+      if (atlantis) updateAtlantisSky(now);
+      gl.useProgram(skydomeProg);
+      gl.uniformMatrix4fv(uSkydomeViewProj, false, viewProj);
+      gl.uniform3fv(uSkydomeCamPos, eyePosition);
+      gl.uniform3f(uSkydomeSunDir, 0.52, 0.78, -0.34);
+      gl.uniform1f(uSkydomeTime, now * 0.001);
+      gl.uniform1f(uSkydomeOpacity, opacity);
+      gl.uniform1f(uSkydomeCloudCover, atlantis ? atlantisWeather.cover : 0.45);
+      gl.uniform2f(uSkydomeCloudOffset,
+        atlantis ? atlantisWeather.offsetX : now * 0.000008,
+        atlantis ? atlantisWeather.offsetZ : now * 0.000003);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, earthTextures.cloudsMap);
+      gl.uniform1i(uSkydomeCloudsMap, 0);
+
+      gl.depthMask(false);
+      gl.depthFunc(gl.LEQUAL);
+      if (opacity < 1) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      }
+      gl.bindVertexArray(meshes.daySkydome.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, meshes.daySkydome.count);
+      if (opacity < 1) gl.disable(gl.BLEND);
+      gl.depthFunc(gl.LESS);
+      gl.depthMask(true);
+      gl.useProgram(prog);
+    }
+
+    function drawGlobeMarkers(eyePosition) {
+      gl.useProgram(prog);
+      const metresToGlobe = 180 / 6378137;
+      function marker(mesh, lon, lat, altitude, size, heading = Math.PI / 4) {
+        if (![lon, lat, altitude].every(Number.isFinite)) return;
+        const model = mat4SphericalSurface(lon, lat, altitude, heading);
+        const distance = Math.hypot(model[12] - eyePosition[0], model[13] - eyePosition[1], model[14] - eyePosition[2]);
+        // Keep marks legible through zoom without giving them physical vehicle size.
+        const width = distance * size;
+        for (const index of [0, 1, 2, 4, 5, 6, 8, 9, 10]) model[index] *= width;
+        drawMesh(mesh, model);
+      }
+
+      // A single mark summarizes each sector. Ground assets are shown in the sector view.
+      for (const sector of matchState.sectors || []) {
+        const [lon, lat] = localCartesianToGeo(sector.local_pos[0], sector.local_pos[2], sector.code);
+        const owner = sector.status?.Uncontested;
+        const mesh = owner === 'HouseStorm' ? meshes.globeStormMarker
+          : owner === 'HouseFlame' ? meshes.globeFlameMarker : meshes.globeSectorMarker;
+        marker(mesh, lon, lat, 0.2, 0.011);
+      }
+
+      for (const unit of matchState.units || []) {
+        if (unit.unit_type !== 'NautilusOrbitalDart' && unit.unit_type !== 'KuroshioTitanHauler') continue;
+        const [x, height, z] = unit.position;
+        const [lon, lat] = localCartesianToGeo(x, z);
+        marker(meshes.globeFleetMarker, lon, lat, Math.max(0.2, height * metresToGlobe), 0.008, unit.heading_rad || 0);
+      }
+
+      const godsEye = engineTelemetry?.gods_eye;
+      const activeLayers = new Set(godsEye?.active_layers || []);
+      for (const track of godsEye?.entities || []) {
+        if (!track.geo || !activeLayers.has(track.layer)) continue;
+        const { lon_deg, lat_deg, alt_meters } = track.geo;
+        marker(meshes.globeLiveMarker, lon_deg, lat_deg, alt_meters * metresToGlobe, 0.009);
+      }
+    }
 
     function drawEarth(viewProj, eyePosition, now) {
       gl.useProgram(earthProg);
@@ -4665,7 +5065,7 @@
       }).catch(() => {});
     }
     vrButton.addEventListener('click', async () => {
-      if (xrSession || xrStarting || homeFlight || warehouseApproach || !matchState) return;
+      if (xrSession || xrStarting || homeFlight || warehouseApproach || tacticalMapOpen || !matchState) return;
       xrStarting = true;
       let session;
       try {
@@ -4896,6 +5296,13 @@
         if (frameCounter % 2 === 0) readSnapshotFromWasm();
       }
 
+      if (tacticalMapOpen) {
+        if (frameCounter % 2 === 0) drawTacticalMap();
+        if (frameCounter % 4 === 0) updateHudAndTelemetry();
+        requestAnimationFrame(renderLoop);
+        return;
+      }
+
       if (matchState) {
         // Process player WASD locomotion for SimReady avatar
         let moveX = 0, moveZ = 0;
@@ -4923,7 +5330,9 @@
           footmanHeading = roverYaw;
         } else if (isPlayerMoving) {
           const moveSpeed = curMoveSpeed; // sprint vs run
-          const inputAngle = Math.atan2(moveX, moveZ);
+          const inputAngle = atlantisGround
+            ? atlantisCameraYaw + Math.atan2(-moveX, moveZ)
+            : Math.atan2(moveX, moveZ);
           footmanHeading = inputAngle;
 
           // Kinematic character collision & stair-stepping against terrain slope & boundaries
@@ -4937,8 +5346,20 @@
           // Unclamped coordinates with floating-origin camera & CDLOD step in Wasm
           const withinTerrain = !atlantisGround || (Math.abs(nextX) <= 690 && Math.abs(nextZ) <= 690);
           if (withinTerrain && slopeGrade < 1.8) {
-            footmanPos.x = nextX;
-            footmanPos.z = nextZ;
+            const travel = atlantisGround ? atlantisSurface.fortress.clearPath(footmanPos.x, footmanPos.z, nextX, nextZ, 0.3) : 1;
+            footmanPos.x += (nextX - footmanPos.x) * travel;
+            footmanPos.z += (nextZ - footmanPos.z) * travel;
+          }
+        }
+
+        if (atlantisGround) {
+          const room = atlantisSurface.fortress.roomAt(footmanPos.x, footmanPos.z);
+          if (room !== lastAtlantisRoom) {
+            lastAtlantisRoom = room;
+            const action = room === 'Command room' ? ' · E at the map table'
+              : room === 'Game room' ? ' · E at the game table rolls a d20'
+              : room === 'Fortress approach' ? ' · drag to look · WASD to walk' : '';
+            document.getElementById('home-flight-status').textContent = room + action;
           }
         }
 
@@ -4957,7 +5378,9 @@
         // ---------------------------------------------------------------------
         if (!window._storeModalDebounce) window._storeModalDebounce = 0;
         const nowMs = performance.now();
-        if (nowMs - window._storeModalDebounce > 7000 && !document.getElementById('atlantis-store-modal')?.classList.contains('open')) {
+        if ((cameraRegime === 'avatar' || cameraRegime === 'fps') && !atlantisGround && !warehouseApproach &&
+            nowMs - window._storeModalDebounce > 7000 &&
+            !document.getElementById('atlantis-store-modal')?.classList.contains('open')) {
           for (const sec of (matchState.sectors || [])) {
             const p = sec.local_pos;
             if (p) {
@@ -5096,12 +5519,14 @@
           // Smooth third-person / over-the-shoulder follow camera for SimReady Avatar
           const ty = terrainHeight(footmanPos.x, footmanPos.z);
           const targetCamLook = { x: footmanPos.x, y: ty + 1.8, z: footmanPos.z };
-          const camDist = 5.2;
-          const camElevation = 2.4;
+          const cameraHeading = atlantisGround ? atlantisCameraYaw : footmanHeading;
+          const orbitRadius = Math.hypot(5.2, 0.6);
+          const camDist = atlantisGround ? Math.cos(atlantisCameraPitch) * orbitRadius : 5.2;
+          const camElevation = atlantisGround ? 1.8 + Math.sin(atlantisCameraPitch) * orbitRadius : 2.4;
           const targetCamPos = {
-            x: footmanPos.x - Math.sin(footmanHeading) * camDist,
+            x: footmanPos.x - Math.sin(cameraHeading) * camDist,
             y: ty + camElevation,
-            z: footmanPos.z - Math.cos(footmanHeading) * camDist
+            z: footmanPos.z - Math.cos(cameraHeading) * camDist
           };
           // Gentle camera smoothing
           camLook.x += (targetCamLook.x - camLook.x) * 0.15;
@@ -5110,6 +5535,15 @@
           camPos.x += (targetCamPos.x - camPos.x) * 0.12;
           camPos.y += (targetCamPos.y - camPos.y) * 0.12;
           camPos.z += (targetCamPos.z - camPos.z) * 0.12;
+          if (atlantisGround) {
+            const fortress = atlantisSurface.fortress;
+            camLook = targetCamLook;
+            const fraction = fortress.clearPath(camLook.x, camLook.z, camPos.x, camPos.z, 0.36);
+            camPos.x = camLook.x + (camPos.x - camLook.x) * fraction;
+            camPos.z = camLook.z + (camPos.z - camLook.z) * fraction;
+            clearAtlantisCameraTerrain(camPos, camLook, fortress.heightAt);
+            if (fortress.inside(footmanPos.x, footmanPos.z)) camPos.y = Math.min(camPos.y, ty + 3.8);
+          }
         } else if (cameraRegime === 'mech') {
           const mech = (matchState.units || []).find(u => u.unit_type === 'JulianAssaultMech');
           if (mech) {
@@ -5164,9 +5598,11 @@
           const height = wasmExports.lemuria_wasm_home_flight_altitude(progress);
           // Observer standoff is separate from vehicle altitude; both use WGS84 metres.
           const coordinate = wasmExports.lemuria_wasm_globe_coordinate;
-          const x = coordinate(lat, lon, height + 950000, 0);
-          const y = coordinate(lat, lon, height + 950000, 1);
-          const z = coordinate(lat, lon, height + 950000, 2);
+          const overview = homeOverviewDistance(canvas.width / Math.max(1, canvas.height));
+          const standoff = (overview - 180) * 6378137 / 180;
+          const x = coordinate(lat, lon, height + standoff, 0);
+          const y = coordinate(lat, lon, height + standoff, 1);
+          const z = coordinate(lat, lon, height + standoff, 2);
           const t = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, (now - homeFlight.start) / 1500);
           const blend = t * t * (3 - 2 * t);
           camPos = blendGlobeCamera(homeFlight.from, { x, y, z }, blend);
@@ -5252,8 +5688,19 @@
           }
 
           if (atlantisView) {
+            const altitude = Math.max(0, camPos.y - atlantisSurface.frame.elevation);
+            const atmosphere = 1 - Math.min(1, Math.max(0, (altitude - 1200) / 6800));
+            drawDaySky(viewProj, eyePosition, now, atmosphere * atmosphere * (3 - 2 * atmosphere), true);
             drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
-            if (isGroundRegime) {
+            drawMesh(atlantisSurface.fortress.mesh, mat4Model(0, 0, 0));
+            if (isGroundRegime && meshes.seraphAvatar) {
+              // The shared GLB is normalized to 12 units in the orbital renderer.
+              const scale = 1.85 / 12;
+              const bob = curMoveSpeed > 0 ? Math.abs(Math.sin(now * 0.008)) * 0.045 : 0;
+              drawMesh(meshes.seraphAvatar, mat4Model(footmanPos.x,
+                terrainHeight(footmanPos.x, footmanPos.z) + bob, footmanPos.z,
+                footmanHeading, scale, scale, scale));
+            } else if (isGroundRegime) {
               drawArticulatedCharacter(
                 meshes.rigSeraphStorm,
                 footmanPos.x,
@@ -5271,23 +5718,7 @@
             // PLAYABLE GROUND SURFACE: 3D SECTOR TERRAIN + ROADWAYS + VEGETATION BIOME
             // =========================================================================
             // 1. Render Dynamic Daylight Skydome with Cloud Deck (GTA Atmospheric Lighting)
-            if (meshes.daySkydome) {
-              gl.useProgram(skydomeProg);
-              gl.uniformMatrix4fv(uSkydomeViewProj, false, viewProj);
-              gl.uniform3fv(uSkydomeCamPos, eyePosition);
-              gl.uniform3f(uSkydomeSunDir, 0.52, 0.78, -0.34);
-              gl.uniform1f(uSkydomeTime, now * 0.001);
-
-              gl.activeTexture(gl.TEXTURE0);
-              gl.bindTexture(gl.TEXTURE_2D, earthTextures.cloudsMap);
-              gl.uniform1i(uSkydomeCloudsMap, 0);
-
-              gl.bindVertexArray(meshes.daySkydome.vao);
-              gl.drawArrays(gl.TRIANGLES, 0, meshes.daySkydome.count);
-
-              // Return to terrain PBR shader
-              gl.useProgram(prog);
-            }
+            drawDaySky(viewProj, eyePosition, now, 1);
 
             // 2. Render Playable Sector Terrain Ground
             if (meshes.playableSectorTerrain) {
@@ -5584,195 +6015,7 @@
             drawEarth(viewProj, eyePosition, now);
 
             if (!document.body.classList.contains('globe-focus')) {
-            // Return to standard geometry shader
-            gl.useProgram(prog);
-            if (meshes.orbitalSgp4AndHeatmaps) {
-              drawMesh(meshes.orbitalSgp4AndHeatmaps, mat4Model(0, 0, 0, now * 0.00012, 1.0, 1.0, 1.0));
-            }
-
-            // 3. Draw 3D Quantum Pylon GLB + Gaussian Splat Sector Totems directly on Globe Surface
-            for (const sec of (matchState.sectors || [])) {
-              const p = sec.local_pos;
-              const [lon, lat] = localCartesianToGeo(p[0], p[2], sec.code);
-              const totemMat = mat4SphericalSurface(lon, lat, 0.4, now * 0.0008, 0, 0, 0.35, 0.35, 0.35);
-              if (meshes.quantumPylon) {
-                drawMesh(meshes.quantumPylon, totemMat);
-              }
-              let m = meshes.totemContested;
-              if (sec.status && sec.status.Uncontested) {
-                const fac = sec.status.Uncontested;
-                if (fac === 'HouseStorm') m = meshes.totemStorm;
-                else if (fac === 'HouseFlame') m = meshes.totemFlame;
-                else if (fac === 'HouseTide') m = meshes.totemTide;
-                else if (fac === 'HouseTerra') m = meshes.totemTerra;
-                else if (fac === 'HouseGale') m = meshes.totemGale;
-                else if (fac === 'HouseRadiance') m = meshes.totemRadiance;
-                else if (fac === 'HouseShadow') m = meshes.totemShadow;
-              }
-              const beaconMat = mat4SphericalSurface(lon, lat, 1.2, -now * 0.0014, 0, 0, 0.30, 0.30, 0.30);
-              drawMesh(m, beaconMat);
-            }
-
-            // 4. Draw C&C Base Structures distributed across Planetary Globe surface
-            for (const b of (matchState.buildings || [])) {
-              const p = b.position;
-              const [lon, lat] = localCartesianToGeo(p[0], p[2]);
-              const isStorm = b.faction === 'HouseStorm';
-              const isTurret = b.building_type === 'DefenseTurretPDC' || b.building_type === 'ObeliskOfRadiance';
-              let m = isTurret
-                ? (isStorm ? meshes.stormTurret : meshes.flameTurret)
-                : (isStorm ? meshes.stormBase : meshes.flameBase);
-              if (b.building_type === 'IonCannonBeacon' && meshes.quantumPylon) {
-                m = meshes.quantumPylon;
-              }
-              const bMat = mat4SphericalSurface(lon, lat, 0.2, 0, 0, 0, 0.25, 0.25, 0.25);
-              drawMesh(m, bMat);
-            }
-
-            // 5. Draw the Four Primordial Elemental Titans (Gaia/Lithos, Oceanus/Hydros, Prometheus/Pyros, Astraeus/Stratos)
-            for (const titan of (matchState.titans || [])) {
-              const p = titan.position;
-              const [lon, lat] = localCartesianToGeo(p[0], p[2]);
-              let m = meshes.titanLithos;
-              if (titan.titan_type === 'HydrosWater') m = meshes.titanHydros;
-              else if (titan.titan_type === 'PyrosFire') m = meshes.titanPyros;
-              else if (titan.titan_type === 'StratosWind') m = meshes.titanStratos;
-              const scale = titan.rage_mode ? 2.2 : 1.85;
-              const titanMat = mat4SphericalSurface(lon, lat, 2.5, titan.heading_rad || 0, 0, 0, scale, scale, scale);
-              drawMesh(m, titanMat);
-            }
-
-            // 6. Draw Units, Mechs, Spaceships, Harvesters & Combat Drones with Articulated Kinematics on Globe
-            for (const u of (matchState.units || [])) {
-              const p = u.position;
-              const [lon, lat] = localCartesianToGeo(p[0], p[2]);
-              const isStorm = u.faction === 'HouseStorm';
-              let m = isStorm ? meshes.stormTank : meshes.flameTank;
-              const heading = u.heading_rad || 0;
-              let pitch = 0, roll = 0;
-              let altitude = 1.4;
-              let scaleX = 1.4, scaleY = 1.4, scaleZ = 1.4;
-
-              const velX = u.velocity ? u.velocity[0] : 0;
-              const velZ = u.velocity ? u.velocity[2] : 0;
-              const speed = Math.hypot(velX, velZ);
-              const isMoving = speed > 0.5;
-
-              if (u.unit_type === 'JulianAssaultMech' || u.unit_type === 'SeraphAvatar' || u.unit_type === 'PlayerAvatar') {
-                m = (meshes.seraphAvatar || meshes.julianMech);
-                altitude = 2.0;
-                if (isMoving) {
-                  const walkPhase = now * 0.0085 * (speed / 15.0);
-                  altitude += Math.abs(Math.sin(walkPhase)) * 0.8;
-                  roll = Math.sin(walkPhase) * 0.055;
-                  pitch = Math.cos(walkPhase) * 0.035;
-                } else {
-                  altitude += Math.sin(now * 0.002) * 0.18;
-                }
-              } else if (u.unit_type === 'NautilusOrbitalDart') {
-                m = meshes.nautilusDart;
-                altitude = 18.0 + Math.sin(now * 0.0035) * 2.2;
-                roll = -Math.sin(heading) * 0.22 + Math.sin(now * 0.003) * 0.08;
-                pitch = Math.sin(now * 0.004) * 0.06;
-                scaleX = scaleY = scaleZ = 1.8;
-              } else if (u.unit_type === 'KuroshioTitanHauler') {
-                m = meshes.kuroshioTitan;
-                altitude = 28.0 + Math.sin(now * 0.0015) * 3.0;
-                roll = Math.sin(now * 0.0012) * 0.04;
-                pitch = Math.cos(now * 0.0016) * 0.03;
-                scaleX = scaleY = scaleZ = 2.4;
-              } else if (u.unit_type === 'HeavyTankPaladin') {
-                m = isStorm ? meshes.stormTank : meshes.flameTank;
-                if (isMoving) {
-                  pitch = -0.045;
-                  altitude += (Math.sin(now * 0.02) * 0.12);
-                }
-              } else if (u.unit_type === 'TacticalRocketBattery') {
-                m = (isStorm ? meshes.stormRocket : meshes.flameRocket) || m;
-                if (isMoving) {
-                  pitch = -0.03;
-                  altitude += (Math.sin(now * 0.018) * 0.09);
-                }
-              } else if (u.unit_type === 'HarvesterRefineryRover') {
-                m = isStorm ? meshes.stormHarvester : meshes.flameHarvester;
-                if (isMoving) {
-                  roll = Math.sin(now * 0.012) * 0.04;
-                  altitude += Math.abs(Math.sin(now * 0.014)) * 0.22;
-                }
-              } else if (u.unit_type === 'FrontlineCombatDroneUAV' || u.unit_type === 'EmpStrikeDrone' || u.unit_type === 'MicroGunshipHelo') {
-                m = isStorm ? meshes.stormDrone : meshes.flameDrone;
-                altitude = 12.0 + Math.sin(now * 0.007) * 0.65;
-                roll = Math.sin(now * 0.006) * 0.12;
-                pitch = isMoving ? 0.18 : Math.cos(now * 0.005) * 0.06;
-                scaleX = scaleY = scaleZ = 1.5;
-              }
-
-              const unitMat = mat4SphericalSurface(lon, lat, altitude, heading, pitch, roll, scaleX, scaleY, scaleZ);
-              drawMesh(m, unitMat);
-            }
-
-            // Draw Player Pacejka Hovercar Rover on Globe
-            const roverPos = engineTelemetry?.pacejka_rover_position || [-110, 1.2, -175];
-            const [roverLon, roverLat] = localCartesianToGeo(roverPos[0], roverPos[2]);
-            const roverYaw = engineTelemetry?.pacejka_rover_heading_rad || 0.0;
-            const roverMat = mat4SphericalSurface(roverLon, roverLat, 1.4, roverYaw, 0, 0, 1.35, 1.35, 1.35);
-            drawMesh(meshes.stormHarvester, roverMat);
-
-            // 7. Draw Ballistic Tracers & Orbital Ion Cannon Beams on Globe
-            for (const t of (matchState.tracers || [])) {
-              const s = t.start, e = t.end;
-              const [sLon, sLat] = localCartesianToGeo(s[0], s[2]);
-              const [eLon, eLat] = localCartesianToGeo(e[0], e[2]);
-              if (t.is_superweapon_beam) {
-                // Ion cannon superweapon beam: tight vertical beam descending from low orbit (16m alt) to surface (0.8m alt)
-                const beamMat = mat4SphericalSurface(eLon, eLat, 8.0, 0, 0, 0, 1.2, 16.0, 1.2);
-                drawMesh(meshes.beamBox, beamMat);
-              } else {
-                const midLon = (sLon + eLon) * 0.5;
-                const midLat = (sLat + eLat) * 0.5;
-                const yaw = Math.atan2(e[0] - s[0], e[2] - s[2]);
-                const tracerMat = mat4SphericalSurface(midLon, midLat, 1.8, yaw, 0, 0, 0.45, 0.45, 1.8);
-                drawMesh(meshes.beamBox, tracerMat);
-              }
-            }
-
-            // 8. Draw Mandatory God's-Eye-View Multi-Layer OSINT Telemetry & VR Guild Marketplace Targets on Globe
-            const godsEye = engineTelemetry?.gods_eye;
-            if (godsEye && Array.isArray(godsEye.entities)) {
-              const activeLayers = new Set(godsEye.active_layers || []);
-              for (const ent of godsEye.entities) {
-                if (!activeLayers.has(ent.layer) || !ent.geo) continue;
-                const lon = ent.geo.lon_deg;
-                const lat = ent.geo.lat_deg;
-                const headingRad = (ent.heading_deg || 0) * (Math.PI / 180.0);
-                let m = meshes.stormDrone;
-                let scale = 1.3;
-                if (ent.layer === 'AviationAdsB') {
-                  m = meshes.nautilusDart || meshes.stormDrone;
-                  scale = 1.55;
-                } else if (ent.layer === 'MaritimeAis') {
-                  m = meshes.kuroshioTitan || meshes.stormHarvester;
-                  scale = 1.9;
-                } else if (ent.layer === 'OrbitalSatellites') {
-                  m = meshes.quantumPylon || meshes.nautilusDart;
-                  scale = 1.75;
-                } else if (ent.layer === 'SeismicWildfireWeather') {
-                  m = meshes.totemFlame || meshes.totemContested;
-                  scale = 2.1;
-                } else if (ent.layer === 'SdrSirenRadio') {
-                  m = meshes.totemStorm || meshes.quantumPylon;
-                  scale = 1.6;
-                } else if (ent.layer === 'VrGuildMarketplace') {
-                  m = meshes.totemRadiance || meshes.quantumPylon;
-                  scale = 2.0;
-                }
-                if (m) {
-                  const measuredAltitude = ent.geo.alt_meters * 180.0 / 6378137.0;
-                  const geMat = mat4SphericalSurface(lon, lat, measuredAltitude, headingRad, 0, 0, scale, scale, scale);
-                  drawMesh(m, geMat);
-                }
-              }
-            }
+              drawGlobeMarkers(eyePosition);
             }
           }
 

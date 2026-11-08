@@ -8,6 +8,16 @@ Built purely in **Rust + WebAssembly (`wasm32-unknown-unknown`) + WebGL2/WebGPU*
 ## Live Deployment
 - **Firebase Hosting URL**: `https://heavenlysent-680ac.web.app`
 
+## Play the local web build
+
+On Windows, run `play-local.cmd` from this folder and open
+<http://127.0.0.1:8765/>. The launcher requires Python 3 on `PATH` and serves
+the existing `dist` bundle on your computer only. Press Ctrl+C to stop it.
+
+Opening `dist/index.html` as a `file://` URL causes browsers to block the
+game's WebAssembly, textures, models, and terrain requests. Use the HTTP
+address to test local changes, including the Atlantis descent.
+
 ---
 
 ## Architecture & Engine Capabilities

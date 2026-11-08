@@ -56,7 +56,7 @@ for (const lat of [-90, -45, 0, 29.614699, 90]) {
 assert.ok(Number.isNaN(coordinate(91, 0, 0, 0)));
 console.log('Built WASM and Earth mesh agree; 92km altitude preserves Earth scale at all tested latitudes.');
 
-for (const name of ['createAtlantisTerrainSampler', 'createAtlantisFrame', 'atlantisDescentPose', 'mat4LookAt']) {
+for (const name of ['createAtlantisTerrainSampler', 'createAtlantisFrame', 'atlantisDescentPose', 'clearAtlantisCameraTerrain', 'mat4LookAt']) {
   vm.runInContext(html.match(new RegExp('    function ' + name + '\\([\\s\\S]*?\\n    }'))[0], context);
 }
 const anchor = { lat: 29.614699, lon: -95.19318 };
@@ -85,3 +85,13 @@ assert.equal(touchdown.position.z, 5.2);
 assert.equal(touchdown.position.y, heightAt(0, 0) + 2.4);
 assert.equal(touchdown.target.y, heightAt(0, 0) + 1.8);
 console.log('Atlantis descent starts on the globe, clears the DEM and ends at the walking camera pose.');
+
+const walkingTarget = { x: 0, y: 1.8, z: 0 };
+const walkingEye = { x: 0, y: 2.4, z: 5.2 };
+const ridgeHeight = (_, z) => 3 * Math.max(0, 1 - Math.abs(z - 2.6));
+context.clearAtlantisCameraTerrain(walkingEye, walkingTarget, ridgeHeight);
+assert.ok((walkingEye.y + walkingTarget.y) / 2 >= ridgeHeight(0, 2.6) + 0.55);
+const sunkEye = { ...touchdown.position, y: heightAt(0, 5.2) - 1 };
+context.clearAtlantisCameraTerrain(sunkEye, touchdown.target, heightAt);
+assert.ok(sunkEye.y >= heightAt(sunkEye.x, sunkEye.z) + 0.55);
+console.log('Walking camera clears an intervening ridge and recovers from below the Atlantis DEM.');
