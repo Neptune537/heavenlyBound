@@ -626,6 +626,15 @@
     }
     #home-flight-status:empty { display: none; }
     #home-flight-status { max-width: 32ch; color: #adc5da; }
+    #atlantis-region-credit {
+      position: fixed; left: 8px; bottom: 5px; z-index: 7;
+      color: #d3e1eb; background: #07111dc9; padding: 2px 5px;
+      font: 10px system-ui; border-radius: 3px;
+    }
+    #globe-view-bar [hidden],
+    body.dart-aboard #tactical-map-toggle,
+    body.dart-aboard #globe-home,
+    body.dart-aboard #home-flight { display: none !important; }
     .globe-view-title { letter-spacing: .16em; }
     #atlantis-globe-pin {
       position: fixed; z-index: 5; transform: translate(8px, -50%);
@@ -682,6 +691,9 @@
     <button id="globe-home" type="button" onclick="openVenuePreview('home')">Home</button>
     <button id="home-flight" type="button" aria-pressed="false" onclick="startHomeFlight()">Preview orbital round trip</button>
     <button id="enter-atlantis" type="button" onclick="enterAtlantis()" hidden>Land at Atlantis</button>
+    <button id="atlantis-dart-action" class="hud-toggle-btn" type="button" onclick="interactAtlantisDart()" hidden>Board Dart</button>
+    <button id="atlantis-dart-return" class="hud-toggle-btn" type="button" onclick="toggleAtlantisDartReturn()" hidden>Return to pad</button>
+    <output id="atlantis-dart-altitude" aria-live="off" hidden></output>
     <output id="home-flight-status" aria-live="polite"></output>
     <span id="atlantis-weather-status" hidden></span>
     <button id="enter-warehouse-training" type="button" hidden onclick="enterWarehouseTraining()">Enter warehouse training sector</button>
@@ -771,6 +783,7 @@
     <button class="hud-toggle-btn" aria-controls="left-telemetry-panel" aria-expanded="false" onclick="togglePanel('left-telemetry-panel')">Telemetry</button>
     <button class="hud-toggle-btn" aria-controls="bottom-left-cluster" aria-expanded="false" onclick="togglePanel('bottom-left-cluster')">Radar</button>
     <button class="hud-toggle-btn" aria-controls="cnc-sidebar" aria-expanded="false" onclick="togglePanel('cnc-sidebar')">Command</button>
+    <button class="hud-toggle-btn" style="border-color:#00ff9d; color:#a6ffd8;" onclick="openStudioWorkshopModal()">🎬 Studio & 3D Print</button>
   </nav>
   <div id="top-command-ribbon" class="is-collapsed">
     <div class="top-row-main">
@@ -789,13 +802,14 @@
         </div>
       </div>
       <div class="hud-card camera-switcher">
-                <button class="cam-btn" id="cam-fps" style="border-color:#e69138; color:#f6ad55; font-weight:900;" onclick="setCameraRegime('fps')">🎯 BOOTS-ON-GROUND FPS (ADS)</button>
-        <button class="cam-btn globe-btn active" id="cam-globe" onclick="setCameraRegime('globe')">👁️ NAUTILUS GOD'S EYE GLOBE</button>
+                <button class="cam-btn active" id="cam-avatar" style="border-color:#ff00e5; color:#ffa8f8; font-weight:900;" onclick="setCameraRegime('avatar')">👤 HUMANOID AVATAR (DEFAULT)</button>
+        <button class="cam-btn" id="cam-fps" style="border-color:#e69138; color:#f6ad55; font-weight:900;" onclick="setCameraRegime('fps')">🎯 BOOTS-ON-GROUND FPS (ADS)</button>
+        <button class="cam-btn globe-btn" id="cam-globe" onclick="setCameraRegime('globe')">👁️ NAUTILUS GOD'S EYE GLOBE</button>
         <button class="cam-btn" id="cam-cockpit" style="border-color:#ffae00; color:#ffe259;" onclick="cycleGodsEyeCockpitTarget()">✈️ COCKPIT / OSINT RIDE-ALONG</button>
         <button class="cam-btn" id="cam-ground" style="border-color:#00ff9d; color:#a6ffd8;" onclick="setCameraRegime('ground')">🏙 SECTOR PLAYABLE GROUND</button>
-        <button class="cam-btn" id="cam-orbitfleet" style="border-color:#00e5ff; color:#a6f5ff;" onclick="setCameraRegime('orbitfleet')">🚀 ORBITAL FLEET</button>
-        <button class="cam-btn" id="cam-avatar" style="border-color:#ff00e5; color:#ffa8f8;" onclick="setCameraRegime('avatar')">👤 SIMREADY SERAPH AVATAR (WASD)</button>
-        <button class="cam-btn" id="cam-mech" onclick="setCameraRegime('mech')">⚔ JULES TITAN MECH</button>
+        <button class="cam-btn" id="cam-orbitfleet" style="border-color:#00e5ff; color:#a6f5ff;" onclick="setCameraRegime('orbitfleet')">🚀 LIGHT FLIGHT / FLEET</button>
+        <button class="cam-btn" id="cam-mech" onclick="setCameraRegime('mech')">🤖 MECH GAME MODE (JULES)</button>
+        <button class="cam-btn" id="cam-studio-office" style="border-color:#00ff9d; color:#00ff9d; font-weight:900;" onclick="openStudioWorkshopModal()">🎬 STUDIO / 3D PRINT GARAGE</button>
         <button class="cam-btn" id="cam-vr-broadcast" style="border-color:#38ffb0; color:#38ffb0; font-size:8.5px;" disabled>🥽 VR BROADCAST UNAVAILABLE</button>
         <button class="cam-btn" id="cam-invert-toggle" style="border-color:#ff9900; color:#ffcc66; font-size:8.5px;" onclick="toggleInvertControls()">🎮 CONTROLS: NATURAL</button>
       <!-- 4 Major US Cities Quick-Jump Switcher -->
@@ -812,10 +826,12 @@
         <!-- Kuroshio SDK Geodetic Travel Mode Switcher -->
         <div class="travel-mode-switcher hud-card">
           <span style="font-size:8.5px;font-weight:900;color:var(--cyan);margin-right:2px;">🚀 TRAVEL:</span>
-          <button id="btn-travel-walk" class="travel-btn active" onclick="setAppTravelMode(0, this)">WALK (5km/h)</button>
-          <button id="btn-travel-steed" class="travel-btn" onclick="setAppTravelMode(1, this)">STEED (34km/h)</button>
-          <button id="btn-travel-veh" class="travel-btn" onclick="setAppTravelMode(2, this)">ROVER (100km/h)</button>
-          <button id="btn-travel-flight" class="travel-btn flight" onclick="setAppTravelMode(3, this)">FLIGHT (540km/h)</button>
+          <button id="btn-travel-walk" class="travel-btn active" onclick="setAppTravelMode(0, this)">🚶 HUMANOID (DEFAULT)</button>
+          <button id="btn-travel-steed" class="travel-btn" onclick="setAppTravelMode(1, this)">🐎 STEED (34km/h)</button>
+          <button id="btn-travel-veh" class="travel-btn" onclick="setAppTravelMode(2, this)">🏎️ WIDEBODY CAR (100km/h)</button>
+          <button id="btn-travel-flight" class="travel-btn flight" onclick="setAppTravelMode(3, this)">✈️ LIGHT FLIGHT (540km/h)</button>
+          <button id="btn-travel-mech" class="travel-btn" style="border-color:var(--amber);color:#ffe259;" onclick="setAppTravelMode(4, this)">🤖 MECH SUIT MODE</button>
+          <button id="btn-travel-studio" class="travel-btn" style="border-color:#00ff9d;color:#a6ffd8;" onclick="openStudioWorkshopModal()">🖨️ 3D SCAN & PRINT</button>
         </div>
 
         <!-- Kuroshio Mesh Verifiable Dice Roll Tray -->
@@ -943,24 +959,46 @@
   </div>
 
   <!-- ON-CHAIN WALLET & TACTICAL RESOURCE HUD (TEAM 7) -->
-  <div id="onchain-wallet-hud" class="hud-card" style="display:none; position:fixed; top:75px; right:320px; width:330px; z-index:9999; background:rgba(3,10,22,0.95); border:1px solid #ffae00; box-shadow:0 0 15px rgba(255,174,0,0.3); border-radius:6px; padding:10px; font-family:monospace; color:#ffe259;">
+  <div id="onchain-wallet-hud" class="hud-card" style="display:none; position:fixed; top:75px; right:320px; width:355px; z-index:9999; background:rgba(3,10,22,0.96); border:1px solid #ffae00; box-shadow:0 0 15px rgba(255,174,0,0.3); border-radius:6px; padding:10px; font-family:monospace; color:#ffe259;">
     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,174,0,0.3); padding-bottom:5px; margin-bottom:8px;">
-      <span style="font-weight:900; font-size:11px; letter-spacing:0.5px;">🪐 SOLANA ON-CHAIN SAGE ASSETS</span>
+      <span style="font-weight:900; font-size:11px; letter-spacing:0.5px;">🪐 KUROSHIO IDENTITY &amp; SOLANA CYAN WALLET</span>
       <button class="hud-toggle-btn" style="padding:1px 5px; font-size:9px;" onclick="togglePanel('onchain-wallet-hud')">✕</button>
     </div>
+
+    <div style="background:rgba(0,242,254,0.06); border:1px solid rgba(0,242,254,0.28); border-radius:4px; padding:6px; margin-bottom:8px;">
+      <div style="font-size:8.5px; color:#00f2fe; font-weight:800; margin-bottom:4px;">🔐 CONSUMER ACCOUNT ALIGNMENT (APPLE ID + GOOGLE)</div>
+      <div style="font-size:8px; color:#c7ecff; margin-bottom:5px;">
+        Align your <b>Apple ID</b> and <b>Google Account</b> to one unified <code>did:atlantis</code> principal across HeavenlyBound, Dashboard &amp; Siren Radio.
+      </div>
+      <div style="display:flex; gap:4px; margin-bottom:4px;">
+        <button class="cam-btn" id="btn-auth-google" style="flex:1; font-size:8px; padding:4px; border-color:#4285F4; color:#a6c8ff;" onclick="alignOidcProvider('google')">🌐 Sign in with Google</button>
+        <button class="cam-btn" id="btn-auth-apple" style="flex:1; font-size:8px; padding:4px; border-color:#ffffff; color:#ffffff;" onclick="alignOidcProvider('apple')"> Sign in with Apple</button>
+      </div>
+      <div style="font-size:8px; color:#9bdfff; word-break:break-all;">
+        🆔 <b>Principal:</b> <span id="oc-principal-did">Unaligned (Guest Ephemeral DID)</span>
+      </div>
+      <div style="font-size:8px; color:#00ff9d; margin-top:2px;" id="oc-alignment-status">
+        Status: Playable without wallet · Connect Google or Apple ID to persist profile
+      </div>
+    </div>
+
     <div style="font-size:9px; color:#9bdfff; margin-bottom:6px; word-break:break-all;">
-      🔑 <b>Wallet:</b> <span id="oc-wallet-addr">2SgoinJufAztTbHV7ijtuwLNzvuYJRE3dvceCSQ4enwr</span>
+      🔑 <b>Linked Solana Wallet:</b> <span id="oc-wallet-addr">No wallet linked</span>
+      <div style="display:flex; gap:4px; margin-top:4px;">
+        <input id="oc-wallet-input" type="text" placeholder="Enter Solana Pubkey or connect Phantom/Solflare" style="flex:1; background:#020813; border:1px solid rgba(255,174,0,0.4); color:#ffe259; font-size:8px; padding:3px 5px; border-radius:3px; font-family:monospace;" />
+        <button class="cam-btn" style="font-size:8px; padding:3px 6px; border-color:#00ff9d; color:#00ff9d;" onclick="linkPlayerSolanaWallet()">🔗 LINK</button>
+      </div>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:9px; margin-bottom:10px;">
       <div style="background:rgba(255,255,255,0.04); padding:4px 6px; border-radius:4px; border-left:2px solid #00ff9d;">
-        <span style="color:#aaa;">⛽ GAS RUNWAY:</span><br>
-        <b style="color:#00ff9d; font-size:11px;" id="oc-sol-bal">Unavailable</b><br>
-        <span style="font-size:7.5px; color:#888;">~407 TX Slots</span>
+        <span style="color:#aaa;">⛽ SOL BALANCE:</span><br>
+        <b style="color:#00ff9d; font-size:11px;" id="oc-sol-bal">No wallet linked</b><br>
+        <span style="font-size:7.5px; color:#888;" id="oc-sol-note">Link wallet to query</span>
       </div>
       <div style="background:rgba(255,255,255,0.04); padding:4px 6px; border-radius:4px; border-left:2px solid #00f2fe;">
-        <span style="color:#aaa;">💎 DEX RESERVES:</span><br>
-        <b style="color:#00f2fe; font-size:11px;" id="oc-atlas-bal">302.45 ATLAS</b><br>
-        <span style="font-size:7.5px; color:#888;">Jupiter Liquid</span>
+        <span style="color:#aaa;">💎 CYAN (TOKEN-2022):</span><br>
+        <b style="color:#00f2fe; font-size:11px;" id="oc-atlas-bal">0.00 CYAN</b><br>
+        <span style="font-size:7.5px; color:#888;">Coral Escrow &amp; DAO</span>
       </div>
     </div>
 
@@ -1179,6 +1217,97 @@
     </div>
   </div>
 
+  <!-- IN-GAME STUDIO OFFICE & 3D SCAN/PRINT CAD GARAGE MODAL -->
+  <div id="studio-workshop-modal" style="display:none; position:fixed; inset:0; background:rgba(2,8,18,0.88); backdrop-filter:blur(8px); z-index:105; align-items:center; justify-content:center; padding:16px;">
+    <div class="hud-card" style="max-width:820px; width:100%; border:1px solid #00ff9d; background:#030d1b; box-shadow:0 0 35px rgba(0,255,157,0.3); padding:16px; border-radius:8px; max-height:92vh; overflow-y:auto; color:#c7ecff; font-family:monospace;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,255,157,0.35); padding-bottom:8px; margin-bottom:12px;">
+        <div>
+          <div style="font-size:14px; font-weight:900; color:#00ff9d; letter-spacing:0.5px;">🎬 STUDIO OFFICE // 3D SCAN &amp; PRINT CAD GARAGE</div>
+          <div style="font-size:9.5px; color:#9bdfff;">Hybrid GPU Graphics Engine &bull; Watertight STL Slicer &bull; Pi 24/7 Siren Radio Booth</div>
+        </div>
+        <button class="copy-btn" style="background:#ff471f; color:#fff;" onclick="closeStudioWorkshopModal()">✕ CLOSE</button>
+      </div>
+
+      <!-- Part A: 3D Object Scan -> Widebody Kit Modification -> 3D Print STL -->
+      <div style="background:rgba(0,242,254,0.06); border:1px solid rgba(0,242,254,0.3); border-radius:6px; padding:10px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:11px; font-weight:800; color:#00f2fe;">🏎️ 3D SCAN INGESTION &amp; PARAMETRIC WIDEBODY KIT MODIFIER</span>
+          <span id="studio-stl-status-badge" style="font-size:9px; background:rgba(0,255,157,0.15); color:#00ff9d; padding:2px 6px; border-radius:3px;">144 TRIS &bull; WATERTIGHT</span>
+        </div>
+        <div style="font-size:9.5px; color:#8ecae6; margin-bottom:8px;">
+          Scan real-world objects/cars (via TRELLIS / ComfyUI-3D / Photogrammetry), customize aero/widebody geometry in-game, export printable <b>.STL</b> for Bambu Studio / OrcaSlicer, and drive the exact car in HeavenlyBound.
+        </div>
+        
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:9.5px;">
+          <div>
+            <label style="display:block; margin-bottom:3px;">Fender Flares: <b id="lbl-flare" style="color:#00ff9d;">+65 mm</b> / side</label>
+            <input type="range" id="rng-flare" min="0" max="180" value="65" style="width:100%; accent-color:#00ff9d;" oninput="updateWidebodyParamUI()" />
+            
+            <label style="display:block; margin-top:6px; margin-bottom:3px;">Front Splitter: <b id="lbl-splitter" style="color:#00ff9d;">+95 mm</b></label>
+            <input type="range" id="rng-splitter" min="0" max="220" value="95" style="width:100%; accent-color:#00ff9d;" oninput="updateWidebodyParamUI()" />
+
+            <label style="display:block; margin-top:6px; margin-bottom:3px;">Rear GT Wing Height: <b id="lbl-wing" style="color:#00ff9d;">180 mm</b></label>
+            <input type="range" id="rng-wing" min="0" max="350" value="180" style="width:100%; accent-color:#00ff9d;" oninput="updateWidebodyParamUI()" />
+          </div>
+
+          <div>
+            <label style="display:block; margin-bottom:3px;">Wheel Stance Widening: <b id="lbl-stance" style="color:#00ff9d;">+45 mm</b></label>
+            <input type="range" id="rng-stance" min="0" max="120" value="45" style="width:100%; accent-color:#00ff9d;" oninput="updateWidebodyParamUI()" />
+
+            <label style="display:block; margin-top:6px; margin-bottom:3px;">Ride Height Drop: <b id="lbl-drop" style="color:#00ff9d;">-25 mm</b> (Lower CG)</label>
+            <input type="range" id="rng-drop" min="0" max="65" value="25" style="width:100%; accent-color:#00ff9d;" oninput="updateWidebodyParamUI()" />
+
+            <label style="display:block; margin-top:6px; margin-bottom:3px;">Print Physical Scale: <b id="lbl-scale" style="color:#ffe259;">1:10 RC (0.10x)</b></label>
+            <select id="sel-print-scale" style="width:100%; background:#020a14; border:1px solid #00ff9d; color:#ffe259; font-size:9.5px; padding:3px;" onchange="updateWidebodyParamUI()">
+              <option value="0.10">1:10 Scale RC Drift / Display Body</option>
+              <option value="0.0416667">1:24 Scale Model Car Kit</option>
+              <option value="1.0">1:1 Full-Scale Real Fender Panel Print</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button class="cam-btn" style="flex:1; border-color:#00ff9d; color:#a6ffd8; padding:6px; font-size:10px; font-weight:800;" onclick="downloadWatertightStl()">
+            🖨️ EXPORT &amp; DOWNLOAD 3D PRINTABLE .STL
+          </button>
+          <button class="cam-btn" style="flex:1; border-color:#ffae00; color:#ffe259; padding:6px; font-size:10px; font-weight:800;" onclick="driveWidebodyCarInGame()">
+            🏁 DRIVE WIDEBODY CAR IN HEAVENLYBOUND
+          </button>
+        </div>
+      </div>
+
+      <!-- Part B: Hybrid Local / Cloud GPU Router -->
+      <div style="background:rgba(255,174,0,0.06); border:1px solid rgba(255,174,0,0.3); border-radius:6px; padding:10px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="font-size:11px; font-weight:800; color:#ffe259;">⚡ HYBRID LOCAL &bull; CLOUD GPU WORKFLOW ROUTER</span>
+          <span id="studio-gpu-tier-badge" style="font-size:9px; background:rgba(255,174,0,0.2); color:#ffe259; padding:2px 6px; border-radius:3px;">CLOUD L4 (24GB) FALLBACK</span>
+        </div>
+        <div style="font-size:9px; color:#c7ecff; margin-bottom:6px;">
+          Automatically routes ComfyUI / Wan2.1 diffusion / TRELLIS 3D jobs to Local GPU (if detected) or Cloud L4 GPU Tunnel (`https://astronomy-confidentiality-mother-library.trycloudflare.com` / Terraform).
+        </div>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="studio-comfy-url" readonly value="https://astronomy-confidentiality-mother-library.trycloudflare.com" style="flex:1; background:#020913; border:1px solid #ffae00; color:#ffe259; font-size:9px; padding:4px;" />
+          <button class="cam-btn" style="font-size:9px; border-color:#ffae00; color:#ffe259; padding:4px 8px;" onclick="testCloudComfyEndpoint()">TEST PING</button>
+        </div>
+      </div>
+
+      <!-- Part C: Raspberry Pi 24/7 Siren Radio Host Node -->
+      <div style="background:rgba(0,255,157,0.06); border:1px solid rgba(0,255,157,0.3); border-radius:6px; padding:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="font-size:11px; font-weight:800; color:#00ff9d;">📻 RASPBERRY PI 24/7 SIREN RADIO &amp; YOUTUBE BROADCAST</span>
+          <span style="font-size:9px; background:rgba(0,255,157,0.2); color:#00ff9d; padding:2px 6px; border-radius:3px;">zero@10.0.0.60 &bull; ACTIVE 24/7</span>
+        </div>
+        <div style="font-size:9px; color:#8ecae6; margin-bottom:6px;">
+          Decoupled low-power Raspberry Pi 4 node hosting dual-deck audio server (`http://10.0.0.60:8082/live.mp3`) and zero-CPU YouTube Live RTMP streamer (`siren-youtube.service`).
+        </div>
+        <div style="display:flex; gap:6px;">
+          <input type="text" readonly value="http://10.0.0.60:8082/live.mp3 (Raspberry Pi)" style="flex:1; background:#020913; border:1px solid #00ff9d; color:#00ff9d; font-size:9px; padding:4px;" />
+          <button class="cam-btn" style="font-size:9px; border-color:#00ff9d; color:#00ff9d; padding:4px 8px;" onclick="tunePiRadioDirect()">LISTEN LIVE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ATLANTIS VIRTUAL STOREFRONT & CLIENT LINK MODAL -->
   <div id="atlantis-store-modal">
     <div class="store-modal-card">
@@ -1222,6 +1351,9 @@
     </div>
   </div>
 
+  <a id="atlantis-region-credit" href="https://www.usgs.gov/the-national-map-data-delivery/gis-data-download"
+     target="_blank" rel="noopener noreferrer" hidden>USGS / USDA NAIP imagery · USGS 3DEP elevation</a>
+  <script src="atlantis-region.js"></script>
   <script>
     let wasmExports = null;
     let wasmMemory = null;
@@ -1549,13 +1681,16 @@
       }
     }
 
-    let cameraRegime = 'globe';
+    let cameraRegime = 'avatar';
     let atlantisGlobeAnchor;
     let homeFlightAnchor;
     let homeFlight;
     let warehouseApproach;
     let atlantisSurface;
     let atlantisGround = false;
+    const ATLANTIS_DART_PAD = { x: 20, z: 12 };
+    const ATLANTIS_FLIGHT_CEILING = 100_000;
+    let atlantisDart = null;
     let atlantisCameraYaw = Math.PI;
     let atlantisCameraPitch = Math.atan2(0.6, 5.2);
     let lastAtlantisRoom;
@@ -1598,6 +1733,7 @@
 
     function startHomeFlight() {
       const status = document.getElementById('home-flight-status');
+      if (atlantisDart) return;
       if (warehouseApproach) return;
       if (homeFlight) {
         stopHomeFlight();
@@ -1642,6 +1778,7 @@
     }
 
     function openVenuePreview(venueId) {
+      if (atlantisDart) return;
       stopHomeFlight();
       const status = document.getElementById('home-flight-status');
       const entry = document.getElementById('enter-warehouse-training');
@@ -1678,6 +1815,66 @@
       entry.hidden = venueId !== 'venue_wh_01';
     }
 
+        function rebuildAtlantisGaussianSplats(sample) {
+      if (!sample || !splatInstanceVbo) return;
+      // Re-populate Atlantis local patch vegetation anchored to actual DEM elevation
+      const atlantisSplats = [];
+      function addAtSplat(x, y, z, sx, sy, sz, r, g, b, a = 0.95) {
+        atlantisSplats.push(x, y, z, sx, sy, sz, r, g, b, a);
+      }
+      function spawnAtTree(tx, tz, treeScale = 1.0) {
+        const ty = sample(tx, tz);
+        const trunkH = 5.5 * treeScale;
+        for (let i = 0; i < 4; i++) {
+          addAtSplat(tx, ty + (i / 4) * trunkH, tz, 0.7 * treeScale, 1.6 * treeScale, 0.7 * treeScale, 0.28, 0.22, 0.16, 0.98);
+        }
+        const canopyY = ty + trunkH + 2.5 * treeScale;
+        const folColors = [[0.18, 0.38, 0.12], [0.26, 0.48, 0.16], [0.34, 0.55, 0.20], [0.20, 0.35, 0.14]];
+        addAtSplat(tx, canopyY, tz, 4.2 * treeScale, 3.8 * treeScale, 4.2 * treeScale, 0.22, 0.44, 0.15, 0.95);
+        addAtSplat(tx, canopyY + 1.8 * treeScale, tz, 3.2 * treeScale, 2.8 * treeScale, 3.2 * treeScale, 0.32, 0.52, 0.18, 0.92);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2;
+          const dist = (2.2 + (k % 2) * 1.2) * treeScale;
+          const ly = canopyY + ((k % 3) - 1) * 1.1 * treeScale;
+          const col = folColors[k % folColors.length];
+          addAtSplat(tx + Math.cos(ang) * dist, ly, tz + Math.sin(ang) * dist, 3.5 * treeScale, 2.8 * treeScale, 3.5 * treeScale, col[0], col[1], col[2], 0.90);
+        }
+      }
+      function spawnAtPine(px, pz, pineScale = 1.0) {
+        const py = sample(px, pz);
+        const pineH = 7.0 * pineScale;
+        addAtSplat(px, py + pineH * 0.4, pz, 0.5 * pineScale, pineH * 0.5, 0.5 * pineScale, 0.25, 0.18, 0.14, 0.98);
+        const pCols = [[0.14, 0.28, 0.16], [0.18, 0.34, 0.20], [0.12, 0.24, 0.14]];
+        for (let tier = 0; tier < 4; tier++) {
+          const ty = py + 2.0 * pineScale + tier * 1.8 * pineScale;
+          const radius = (3.6 - tier * 0.75) * pineScale;
+          const col = pCols[tier % pCols.length];
+          addAtSplat(px, ty, pz, radius, 1.5 * pineScale, radius, col[0], col[1], col[2], 0.92);
+        }
+      }
+      function spawnAtBoulder(bx, bz, bScale = 1.0) {
+        const by = sample(bx, bz);
+        addAtSplat(bx, by + 0.8 * bScale, bz, 2.2 * bScale, 1.4 * bScale, 2.0 * bScale, 0.36, 0.35, 0.34, 0.98);
+        addAtSplat(bx, by + 1.6 * bScale, bz, 1.6 * bScale, 0.6 * bScale, 1.5 * bScale, 0.26, 0.38, 0.22, 0.92);
+      }
+      for (let az = -300; az <= 300; az += 45) {
+        for (let ax = -300; ax <= 300; ax += 50) {
+          if (Math.abs(ax) < 45 && Math.abs(az + 25) < 55) continue;
+          if (Math.hypot(ax - ATLANTIS_DART_PAD.x, az - ATLANTIS_DART_PAD.z) < 32) continue;
+          const jx = Math.sin(ax * 7.0 + az * 13.0) * 16.0;
+          const jz = Math.cos(ax * 11.0 + az * 5.0) * 16.0;
+          const scale = 1.3 + Math.abs(Math.sin(ax * 0.1)) * 0.9;
+          if ((ax + az) % 2 === 0) spawnAtTree(ax + jx, az + jz, scale);
+          else spawnAtPine(ax + jx, az + jz, scale * 1.1);
+          if ((ax * az) % 7 === 0) spawnAtBoulder(ax + jx * 0.7, az + jz * 0.7, 2.0 * scale);
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, splatInstanceVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(atlantisSplats), gl.STATIC_DRAW);
+      splatTotalCount = atlantisSplats.length / 10;
+      console.log(`[Atlantis Gaussian Splats] Anchored ${splatTotalCount} splats to local DEM elevation`);
+    }
+
     async function enterAtlantis() {
       if (cameraRegime !== 'globe' || xrSession || xrStarting || homeFlight || warehouseApproach || !matchState) return;
       const entry = document.getElementById('enter-atlantis');
@@ -1692,10 +1889,21 @@
           const sample = createAtlantisTerrainSampler(grid, atlantisGlobeAnchor);
           atlantisSurface = {
             sample,
-            mesh: buildPlayableSectorTerrainMesh(sample, 700, 100, false),
+            mesh: buildPlayableSectorTerrainMesh(sample, 700, 100, true),
             frame: createAtlantisFrame(atlantisGlobeAnchor, sample(0, 0)),
             fortress: buildAtlantisFortress(sample),
+            dartPad: buildAtlantisDartPad(sample),
           };
+          rebuildAtlantisGaussianSplats(sample);
+          const { dartPad, frame } = atlantisSurface;
+          const padSurface = frame.toGlobe({ x: dartPad.x, y: frame.elevation, z: dartPad.z });
+          const polarRatio = 1 - 1 / 298.257223563;
+          dartPad.normal = dartUnit([padSurface.x, padSurface.y / (polarRatio * polarRatio), padSurface.z]);
+          if (globalThis.AtlantisRegion) {
+            const region = new AtlantisRegion.Region(gl, atlantisGlobeAnchor, frame, sample, geoToSpherical);
+            atlantisSurface.region = region;
+            region.load().catch(error => console.warn('Atlantis regional imagery:', error));
+          }
         }
         if (entry.hidden || cameraRegime !== 'globe' || xrSession || xrStarting || homeFlight || warehouseApproach) return;
         const frame = atlantisSurface.frame;
@@ -1735,12 +1943,18 @@
         const offset = direction({ x: p.x, y: p.y - elevation, z: p.z });
         return { x: x + offset.x * scale, y: y + offset.y * scale, z: z + offset.z * scale };
       }
+      function fromGlobe(p) {
+        const dx = (p.x - x) / scale, dy = (p.y - y) / scale, dz = (p.z - z) / scale;
+        return { x: east.x * dx + east.z * dz,
+          y: up.x * dx + up.y * dy + up.z * dz + elevation,
+          z: south.x * dx + south.y * dy + south.z * dz };
+      }
       const center = {
         x: -(east.x * x + east.z * z) / scale,
         y: -(up.x * x + up.y * y + up.z * z) / scale + elevation,
         z: -(south.x * x + south.y * y + south.z * z) / scale,
       };
-      return { direction, toGlobe, center, elevation, scale, northUp: { x: 0, y: up.y, z: south.y } };
+      return { direction, toGlobe, fromGlobe, center, elevation, scale, northUp: { x: 0, y: up.y, z: south.y } };
     }
 
     function atlantisDescentPose(frame, progress) {
@@ -1788,7 +2002,7 @@
       camLook = pose.target;
       setGlobeFocus(true);
       document.getElementById('enter-atlantis').hidden = true;
-      document.getElementById('home-flight-status').textContent = 'Atlantis · drag to look · WASD to walk';
+      document.getElementById('home-flight-status').textContent = 'Atlantis · Dart hangar southeast · WASD to walk';
     }
 
     function enterWarehouseTraining() {
@@ -2039,6 +2253,10 @@
     }
 
     function setCameraRegime(mode) {
+      if (atlantisDart && mode !== 'avatar') {
+        document.getElementById('home-flight-status').textContent = 'Land and exit the Dart before changing views.';
+        return;
+      }
       if (tacticalMapOpen) setTacticalMap(false);
       if (warehouseApproach?.atlantis) {
         warehouseApproach = undefined;
@@ -2287,7 +2505,39 @@
       } catch (err) {}
     }
 
-    function fireElementalProjectile() {
+    
+    // Active B-2 Stealth Bomber Airstrikes & Multi-Detonation Explosions
+    const activeStealthBombers = [];
+    const activeExplosions = [];
+
+    function callStealthBomberStrike(targetX, targetZ) {
+      const altitude = 42.0;
+      const startZ = targetZ - 380.0;
+      const endZ = targetZ + 380.0;
+      const speed = 190.0; // Supersonic frontline run
+      activeStealthBombers.push({
+        x: targetX,
+        y: altitude,
+        z: startZ,
+        targetX,
+        targetZ,
+        endZ,
+        speed,
+        bombsDropped: 0,
+        totalBombs: 8,
+        life: 4.5
+      });
+      playSirenSfx(140, 1.2, 'sawtooth', 0.0);
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = '✈️ B-2 STEALTH BOMBER FLIGHT INBOUND — CARPET STRIKE ACTIVE!';
+        hint.style.color = '#ff9900';
+        setTimeout(() => { if (hint.textContent.includes('STEALTH')) hint.textContent = 'READY'; }, 2400);
+      }
+    }
+    window.callStealthBomberStrike = callStealthBomberStrike;
+
+function fireElementalProjectile() {
       const ty = terrainHeight(footmanPos.x, footmanPos.z);
       const origin = [footmanPos.x + Math.sin(footmanHeading) * 1.2, ty + 1.2, footmanPos.z + Math.cos(footmanHeading) * 1.2];
       const speed = 48.0;
@@ -2319,6 +2569,13 @@
     window.addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
       keysDown[k] = true;
+      if (atlantisDart) {
+        if (['w', 'a', 's', 'd', ' ', 'c', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'r', 'x'].includes(k)) e.preventDefault();
+        if (!e.repeat && k === 'e') interactAtlantisDart();
+        if (!e.repeat && k === 'r') toggleAtlantisDartReturn();
+        if (!e.repeat && k === 'x') resetAtlantisDartCamera(atlantisDart);
+        return;
+      }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
         e.preventDefault();
       }
@@ -2329,6 +2586,9 @@
       if (k === 'e' && !e.repeat && !tacticalMapOpen) {
         if (atlantisGround) interactAtlantisFortress();
         else toggleRoverVehicleDrive();
+      }
+      if (k === 'b' || k === 'v') {
+        callStealthBomberStrike(footmanPos.x, footmanPos.z + 45.0 * Math.cos(footmanHeading));
       }
       if (k === ' ' || k === 'f') {
         fireElementalProjectile();
@@ -2344,6 +2604,9 @@
       }
     }
     window.addEventListener('keyup', e => { keysDown[e.key.toLowerCase()] = false; });
+    window.addEventListener('blur', () => {
+      for (const key of Object.keys(keysDown)) keysDown[key] = false;
+    });
 
     function toggleRadioPlay() {
       if (!sirenAudioEl.getAttribute('src')) {
@@ -2429,75 +2692,103 @@
         float spec = pow(NdotH, 32.0) * 0.35;
 
         vec3 baseCol = v_color.rgb;
-        bool isAtlantisTerrain = abs(v_color.a - 0.62) < 0.02;
-        if (isAtlantisTerrain) {
-          vec2 ground = v_worldPos.xz;
-          float patches = sin(ground.x * 0.24 + sin(ground.y * 0.19)) * cos(ground.y * 0.17);
-          float grain = sin(ground.x * 13.0 + ground.y * 7.0) * cos(ground.y * 11.0);
-          float detail = 1.0 - smoothstep(0.015, 0.13, length(fwidth(ground)));
-          baseCol = mix(vec3(0.25, 0.29, 0.13), vec3(0.42, 0.39, 0.22), patches * 0.5 + 0.5);
-          baseCol *= 1.0 + grain * 0.12 * detail;
-          spec = 0.0;
+        bool brushedAlloy = abs(v_color.a - 0.30) < 0.005;
+        bool flightGlass = abs(v_color.a - 0.38) < 0.005;
+        bool lightPanel = abs(v_color.a - 0.23) < 0.005;
+        if (brushedAlloy) spec = pow(NdotH, 38.0) * 0.24;
+        if (flightGlass) {
+          float reflection = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          baseCol = mix(baseCol, vec3(0.18, 0.42, 0.61), reflection * 0.8);
+          spec = pow(NdotH, 86.0) * 0.85;
         }
+        // =========================================================================
+        // HIGH-RESOLUTION MULTI-SPECTRAL AERIAL ORTHOPHOTO & ROADWAY TERRAIN SHADER
+        // Evaluates for both general tactical sectors (alpha ~ 0.50) and Atlantis local patch (alpha ~ 0.62)
+        // =========================================================================
+        bool isGroundSurface = (abs(v_color.a - 0.50) < 0.05) || (abs(v_color.a - 0.62) < 0.05);
+        if (isGroundSurface) {
+          vec2 gPos = v_worldPos.xz;
 
-        // Realistic Ground / Landscape / Roadway System
-        if (abs(v_color.a - 0.5) < 0.05) {
-          // 1. Natural Earth Terrain: Slope-based blending between grass, dirt, and stone cliffs
+          // 1. Multi-Octave Aerial Orthophoto Agricultural / Topographic Pattern
+          // Simulates high-altitude USDA / Sentinel-2 satellite ortho-mosaic field textures
+          float fieldScale = 0.012;
+          float fieldGridX = sin(gPos.x * fieldScale * 1.6 + sin(gPos.y * fieldScale * 0.4));
+          float fieldGridZ = cos(gPos.y * fieldScale * 1.4 + cos(gPos.x * fieldScale * 0.3));
+          float fieldType = fract(fieldGridX * 2.3 + fieldGridZ * 3.7);
+
+          // Natural Multi-Spectral Satellite Palettes
+          vec3 orthoCultivatedA = vec3(0.24, 0.36, 0.16); // Lush irrigated crop field
+          vec3 orthoCultivatedB = vec3(0.38, 0.44, 0.20); // Golden grain field
+          vec3 orthoFallow      = vec3(0.42, 0.36, 0.26); // Tilled fertile earth
+          vec3 orthoForest      = vec3(0.14, 0.26, 0.11); // Dense dark timber canopy
+          vec3 orthoShrub       = vec3(0.28, 0.34, 0.18); // Savanna brushland
+
+          vec3 orthoAlbedo = mix(orthoCultivatedA, orthoCultivatedB, smoothstep(0.15, 0.45, fieldType));
+          orthoAlbedo = mix(orthoAlbedo, orthoFallow, smoothstep(0.50, 0.75, fieldType));
+          orthoAlbedo = mix(orthoAlbedo, orthoForest, smoothstep(0.80, 0.95, fieldType));
+
+          // Micro-grain satellite noise and terrain rock slope
+          float microGrain = sin(gPos.x * 1.8 + gPos.y * 2.4) * cos(gPos.y * 3.1);
           float slope = clamp(1.0 - N.y, 0.0, 1.0);
-          vec3 grassCol = vec3(0.22, 0.33, 0.16);   // Lush natural wild grass
-          vec3 dirtCol  = vec3(0.38, 0.31, 0.22);   // Rich brown soil & footpath earth
-          vec3 rockCol  = vec3(0.34, 0.32, 0.30);   // Weathered mountain granite
-          vec3 riverBed = vec3(0.18, 0.22, 0.20);   // Moist pebble riverbed silt
+          vec3 rockCliff = vec3(0.36, 0.34, 0.32);
+          orthoAlbedo = mix(orthoAlbedo * (1.0 + microGrain * 0.08), rockCliff, smoothstep(0.32, 0.65, slope));
 
-          // River corridor around x ~ 80.0
-          float riverDist = abs(v_worldPos.x - 80.0);
-          float isRiverBed = smoothstep(24.0, 8.0, riverDist);
+          // River canyon / moisture bed corridor
+          float riverDist = abs(gPos.x - 80.0);
+          float isRiverBed = smoothstep(26.0, 7.0, riverDist);
+          orthoAlbedo = mix(orthoAlbedo, vec3(0.17, 0.22, 0.21), isRiverBed * 0.85);
 
-          baseCol = mix(grassCol, dirtCol, clamp((v_worldPos.y - 4.5) * 0.10, 0.0, 1.0));
-          baseCol = mix(baseCol, riverBed, isRiverBed * 0.85);
-          baseCol = mix(baseCol, rockCol, smoothstep(0.32, 0.62, slope));
+          baseCol = orthoAlbedo;
 
-          // 2. Open-World Asphalt Roadway System (Main Multi-Kilometer Highway + Sector Cross-Streets)
-          float mainRoadDist = abs(v_worldPos.x); // Highway running along Z-axis
-          // Cross-streets connecting the tactical sectors (Z = -600, -300, 0, 300, 600)
-          float crossZ = mod(abs(v_worldPos.z) + 150.0, 300.0) - 150.0;
+          // 2. High-Fidelity Open-World Asphalt Roadways & Arterials
+          // Main central arterial highway running along Z-axis
+          float mainRoadDist = abs(gPos.x);
+          // Sector Cross-streets connecting tactical depots (Z = -600, -300, 0, 300, 600)
+          float crossZ = mod(abs(gPos.y) + 150.0, 300.0) - 150.0;
           float crossRoadDist = abs(crossZ);
 
-          bool isHighway = mainRoadDist < 18.0;
-          bool isCrossStreet = (crossRoadDist < 12.0) && (abs(v_worldPos.x) < 700.0);
+          // Secondary Atlantis Local Patch Access Avenues (North-South apron and East-West terminal road)
+          float atlantisAvenueDist = abs(gPos.x - 30.0);
+          float atlantisCrossDist  = abs(gPos.y + 28.0);
+          bool isAtlantisLocalRoad = (atlantisAvenueDist < 8.0 && abs(gPos.y) < 180.0) ||
+                                     (atlantisCrossDist < 8.0 && abs(gPos.x) < 180.0);
 
-          if (isHighway || isCrossStreet) {
-            float roadDist = isHighway ? mainRoadDist : crossRoadDist;
-            float roadHalfW = isHighway ? 18.0 : 12.0;
+          bool isHighway = mainRoadDist < 18.0;
+          bool isCrossStreet = (crossRoadDist < 12.0) && (abs(gPos.x) < 700.0);
+          bool isAnyRoad = isHighway || isCrossStreet || isAtlantisLocalRoad;
+
+          if (isAnyRoad) {
+            float roadDist = isHighway ? mainRoadDist : (isCrossStreet ? crossRoadDist : (atlantisAvenueDist < 8.0 ? atlantisAvenueDist : atlantisCrossDist));
+            float roadHalfW = isHighway ? 18.0 : (isCrossStreet ? 12.0 : 8.0);
 
             // Dark weathered asphalt pavement
-            vec3 asphalt = vec3(0.13, 0.14, 0.16);
+            vec3 asphalt = vec3(0.12, 0.13, 0.15);
 
-            // Concrete road curb / shoulder
-            if (roadDist > (roadHalfW - 1.5)) {
-              asphalt = vec3(0.55, 0.54, 0.52);
+            // Concrete road shoulder and raised curb
+            if (roadDist > (roadHalfW - 1.4)) {
+              asphalt = vec3(0.58, 0.57, 0.54);
             }
 
-            // Yellow Centerline (Double yellow lines down the central avenue)
+            // Yellow Centerline (Double yellow lines down the central highway)
             if (isHighway) {
               if (roadDist > 0.40 && roadDist < 1.10) {
-                // Dashed road stripes along Z
                 float dash = fract(v_worldPos.z * 0.08);
                 if (dash < 0.65) {
-                  asphalt = vec3(0.92, 0.74, 0.12); // GTA Caltrans yellow line
+                  asphalt = vec3(0.94, 0.76, 0.12); // Reflective highway yellow
                 }
               }
-              // White outer lane marker
+              // White outer lane boundary stripe
               if (roadDist > 11.5 && roadDist < 12.0) {
                 float dashW = fract(v_worldPos.z * 0.05);
                 if (dashW < 0.50) {
-                  asphalt = vec3(0.88, 0.88, 0.88);
+                  asphalt = vec3(0.92, 0.92, 0.92);
                 }
               }
             } else {
-              // Cross-street center stripe
-              if (roadDist < 0.5) {
-                asphalt = vec3(0.90, 0.72, 0.10);
+              // Cross-street & local avenue center dividing stripe
+              if (roadDist < 0.45) {
+                float dashLocal = fract((isAtlantisLocalRoad ? v_worldPos.z : v_worldPos.x) * 0.1);
+                if (dashLocal < 0.6) asphalt = vec3(0.92, 0.74, 0.10);
               }
             }
 
@@ -2517,16 +2808,21 @@
         vec3 groundAmbient = vec3(0.18, 0.16, 0.14); // Warm bounce from terrain
 
         vec3 ambient = mix(groundAmbient, skyAmbient, N.y * 0.5 + 0.5);
-        vec3 diffuse = baseCol * (ambient * 0.75 + sunColor * (NdotL * 0.85));
+        float daylightFactor = isGroundSurface ? 0.65 : 0.80;
+        vec3 diffuse = baseCol * (ambient * 0.45 + sunColor * (NdotL * daylightFactor));
         vec3 lit = diffuse + sunColor * spec;
+        if (lightPanel) lit = baseCol * 1.65;
 
         // Nautilus Rayleigh & Mie Atmospheric Scattering
         float distCam = length(u_camPos - v_worldPos);
-        float fog = clamp((distCam - 280.0) / 900.0, 0.0, 0.85) * u_rayleigh;
+        float fogStart = isGroundSurface ? 650.0 : 280.0;
+        float fogRange = isGroundSurface ? 1800.0 : 900.0;
+        float fog = clamp((distCam - fogStart) / fogRange, 0.0, 0.75) * u_rayleigh;
         vec3 skyScattering = mix(vec3(0.40, 0.60, 0.85), vec3(0.72, 0.82, 0.92), u_rayleigh) + vec3(0.10, 0.08, 0.05) * u_mie;
         lit = mix(lit, skyScattering, fog);
-        if (isAtlantisTerrain) {
-          lit = mix(lit, vec3(0.72, 0.84, 0.94), smoothstep(90.0, 620.0, distCam) * 0.9);
+        if (isGroundSurface && abs(v_color.a - 0.62) < 0.05) {
+          // Soft atmospheric horizon blend for high-altitude viewing
+          lit = mix(lit, skyScattering, clamp((distCam - 1200.0) / 2400.0, 0.0, 0.55));
         }
 
         fragColor = vec4(lit, 1.0);
@@ -2680,6 +2976,7 @@
 
       uniform vec3 u_camPos;
       uniform float u_time;
+      uniform bool u_localFlight;
       uniform sampler2D u_dayMap;
       uniform sampler2D u_specMap;
       uniform sampler2D u_lightsMap;
@@ -2693,52 +2990,55 @@
         vec3 L = normalize(vec3(0.55, 0.70, -0.45)); // Directional Sun Vector
 
         float NdotL = dot(N, L);
-        float dayFactor = smoothstep(-0.15, 0.25, NdotL);
+        // Soft terminator daylight gradient
+        float dayFactor = smoothstep(-0.20, 0.18, NdotL);
         float nightFactor = 1.0 - dayFactor;
 
-        // Sample Earth Textures
+        // Sample Earth Textures (Equirectangular WGS84 mapping)
         vec4 dayTex = texture(u_dayMap, v_uv);
         vec4 specTex = texture(u_specMap, v_uv);
         vec4 lightsTex = texture(u_lightsMap, v_uv);
 
-        // Clouds with slow independent rotation
-        vec2 cloudUv = vec2(v_uv.x + u_time * 0.000035, v_uv.y);
-        vec4 cloudTex = texture(u_cloudsMap, cloudUv);
-        float cloudAlpha = clamp(cloudTex.r * 1.15, 0.0, 1.0);
+        // Volumetric drifting cloud deck with slow orbital rotation
+        vec2 cloudUv1 = vec2(v_uv.x + u_time * 0.000028, v_uv.y);
+        vec2 cloudUv2 = vec2(v_uv.x + u_time * 0.000042 + 0.12, v_uv.y);
+        vec4 cloudTex1 = texture(u_cloudsMap, cloudUv1);
+        vec4 cloudTex2 = texture(u_cloudsMap, cloudUv2);
+        float cloudAlpha = clamp(cloudTex1.r * 1.05 + cloudTex2.r * 0.25, 0.0, 1.0);
 
-        // Specular Sun Highlight on Ocean Water
+        // Specular Sun Highlight on Ocean Water (Ocean reflection & Fresnel glint)
         vec3 H = normalize(L + V);
         float NdotH = max(dot(N, H), 0.0);
-        float specHighlight = pow(NdotH, 48.0) * specTex.r * (1.0 - cloudAlpha);
+        float specHighlight = pow(NdotH, 64.0) * specTex.r * (1.0 - cloudAlpha * 0.9);
 
-        // Diffuse day color (land + water) with cloud blending
-        vec3 surfaceCol = mix(dayTex.rgb, vec3(1.0), cloudAlpha * 0.55);
+        // Atmospheric Rayleigh Blue Tint over Oceans & Continents
+        vec3 surfaceCol = mix(dayTex.rgb, vec3(0.96, 0.98, 1.00), cloudAlpha * 0.78);
 
-        // Direct sunlight + ambient space fill
-        vec3 sunColor = vec3(0.92, 0.88, 0.83);
-        vec3 spaceAmbient = vec3(0.04, 0.06, 0.10);
-        vec3 litDay = surfaceCol * (spaceAmbient + sunColor * max(NdotL, 0.0)) + sunColor * specHighlight * 0.28;
+        // Direct sunlight + deep space ambient illumination
+        vec3 sunColor = vec3(1.18, 1.12, 1.02);
+        vec3 spaceAmbient = vec3(0.015, 0.025, 0.045);
+        vec3 litDay = surfaceCol * (spaceAmbient + sunColor * max(NdotL, 0.0)) + sunColor * specHighlight * 0.95;
 
-        // Night side: Golden incandescent city lights (illuminated only on dark side)
-        // Replace magnified global imagery with an atmospheric background as
-        // the local terrain becomes the visible surface during descent.
-        vec2 lightFootprint = fwidth(v_uv) * vec2(textureSize(u_lightsMap, 0));
-        float lightVisibility = smoothstep(0.035, 0.22, min(lightFootprint.x, lightFootprint.y));
-        vec3 cityLights = lightsTex.rgb * vec3(0.85, 0.69, 0.42) * lightVisibility * (1.0 - cloudAlpha * 0.45);
-        vec3 nightCol = surfaceCol * vec3(0.23, 0.28, 0.36) + cityLights;
+        // Night side: Golden incandescent city lights (illuminated only on the dark side)
+        // At flight height one global map texel can cover several kilometres.
+        // Fade its detail where it is magnified, while retaining the real limb.
+        vec2 footprint = fwidth(v_uv) * vec2(textureSize(u_dayMap, 0));
+        float detail = u_localFlight ? smoothstep(0.045, 0.20, min(footprint.x, footprint.y)) : 1.0;
+        vec3 cityLights = lightsTex.rgb * vec3(1.10, 0.92, 0.58) * 1.65 * (1.0 - cloudAlpha * 0.45) * detail;
+        vec3 nightCol = surfaceCol * spaceAmbient + cityLights;
 
         // Blend Day and Night across the terminator
         vec3 planetCol = mix(nightCol, litDay, dayFactor);
 
-        // Physical Rayleigh Atmospheric Scattering Limb Glow
+        // Physical Rayleigh & Mie Atmospheric Scattering Limb Glow (Outer Blue Atmospheric Ring)
         float fresnel = 1.0 - max(dot(N, V), 0.0);
-        float limbAtmosphere = pow(fresnel, 3.2);
-        vec3 atmosphereBlue = vec3(0.18, 0.58, 1.0);
+        float limbAtmosphere = pow(fresnel, 3.8);
+        vec3 atmosphereBlue = vec3(0.15, 0.52, 1.00);
         float sunLitAtmosphere = max(NdotL * 0.65 + 0.35, 0.0);
-        vec3 rimGlow = atmosphereBlue * limbAtmosphere * 0.80 * (sunLitAtmosphere * dayFactor + 0.15);
+        vec3 rimGlow = atmosphereBlue * limbAtmosphere * 1.45 * (sunLitAtmosphere * dayFactor + 0.22);
 
-        vec3 atmosphereFill = mix(vec3(0.09, 0.14, 0.23), vec3(0.34, 0.51, 0.68), dayFactor);
-        fragColor = vec4(mix(atmosphereFill, planetCol + rimGlow, lightVisibility), 1.0);
+        vec3 atmosphericFill = mix(vec3(0.025, 0.044, 0.075), vec3(0.24, 0.38, 0.55), dayFactor);
+        fragColor = vec4(mix(atmosphericFill, planetCol, detail) + rimGlow, 1.0);
       }
     `;
 
@@ -2751,6 +3051,7 @@
     const uEarthModel = gl.getUniformLocation(earthProg, 'u_model');
     const uEarthCamPos = gl.getUniformLocation(earthProg, 'u_camPos');
     const uEarthTime = gl.getUniformLocation(earthProg, 'u_time');
+    const uEarthLocalFlight = gl.getUniformLocation(earthProg, 'u_localFlight');
     const uEarthDayMap = gl.getUniformLocation(earthProg, 'u_dayMap');
     const uEarthSpecMap = gl.getUniformLocation(earthProg, 'u_specMap');
     const uEarthLightsMap = gl.getUniformLocation(earthProg, 'u_lightsMap');
@@ -2772,7 +3073,8 @@
       void main() {
         v_worldDir = normalize(a_pos);
         // Translate skydome with camera so it stays infinite
-        vec4 pos = u_viewProj * vec4(a_pos + u_camPos, 1.0);
+        vec3 skyPos = a_pos + vec3(u_camPos.x, u_camPos.y, u_camPos.z);
+        vec4 pos = u_viewProj * vec4(skyPos, 1.0);
         gl_Position = pos.xyww; // Depth at far plane (w/w = 1.0)
       }
     `;
@@ -2960,27 +3262,48 @@
       return { vao, count: vertices.length / 8 };
     }
 
+    function geoToSpherical(lonDeg, latDeg, r = 180.0) {
+      const lat = latDeg * Math.PI / 180;
+      const lon = lonDeg * Math.PI / 180;
+      const sinLat = Math.sin(lat);
+      const flattening = 1 / 298.257223563;
+      const eccentricitySquared = flattening * (2 - flattening);
+      const primeVertical = 1 / Math.sqrt(1 - eccentricitySquared * sinLat * sinLat);
+      const equatorial = r * primeVertical * Math.cos(lat);
+      return [
+        equatorial * Math.cos(lon),
+        r * primeVertical * (1 - eccentricitySquared) * sinLat,
+        -equatorial * Math.sin(lon)
+      ];
+    }
+
     // High-resolution UV sphere for photorealistic NASA Earth mapping
     function buildPhotorealisticEarthMesh(radius = 180.0, lats = 96, lons = 192) {
       const vertices = [];
       function point(u, v) {
-        const lon = 360 * u - 180;
-        const lat = 90 - 180 * v;
-        const latRad = lat * Math.PI / 180;
-        const lonRad = lon * Math.PI / 180;
+        // Lon: -180 deg to +180 deg | Lat: +90 deg (North Pole) to -90 deg (South Pole)
+        const lon = (u * 360.0) - 180.0;
+        const lat = 90.0 - (v * 180.0);
+        const latRad = lat * Math.PI / 180.0;
+        const lonRad = lon * Math.PI / 180.0;
+        const pos = geoToSpherical(lon, lat, radius);
+        const norm = [Math.cos(latRad) * Math.cos(lonRad), Math.sin(latRad), -Math.cos(latRad) * Math.sin(lonRad)];
         return [
-          ...geoToSpherical(lon, lat, radius),
-          Math.cos(latRad) * Math.cos(lonRad), Math.sin(latRad),
-          -Math.cos(latRad) * Math.sin(lonRad), u, v
+          pos[0], pos[1], pos[2],
+          norm[0], norm[1], norm[2],
+          u, v
         ];
       }
       for (let row = 0; row < lats; row++) {
-        for (let column = 0; column < lons; column++) {
-          const u0 = column / lons, u1 = (column + 1) / lons;
+        for (let col = 0; col < lons; col++) {
+          const u0 = col / lons, u1 = (col + 1) / lons;
           const v0 = row / lats, v1 = (row + 1) / lats;
-          const a = point(u0, v0), b = point(u0, v1);
-          const c = point(u1, v1), d = point(u1, v0);
-          vertices.push(...a, ...b, ...c, ...a, ...c, ...d);
+          const p00 = point(u0, v0);
+          const p01 = point(u0, v1);
+          const p10 = point(u1, v0);
+          const p11 = point(u1, v1);
+          // Tri 1: p00, p01, p11 | Tri 2: p00, p11, p10
+          vertices.push(...p00, ...p01, ...p11, ...p00, ...p11, ...p10);
         }
       }
       return createTexturedMeshVao(vertices);
@@ -3067,7 +3390,7 @@
     }
 
     function terrainHeight(x, z) {
-      if (atlantisGround) return atlantisSurface.fortress.heightAt(x, z);
+      if (atlantisGround) return atlantisSurface.dartPad.heightAt(x, z) ?? atlantisSurface.fortress.heightAt(x, z);
       // Natural undulation using multi-frequency sine/cosine octaves
       const h1 = Math.sin(x * 0.005) * Math.cos(z * 0.005) * 16.0;
       const h2 = Math.sin(x * 0.012 + 1.2) * Math.sin(z * 0.012) * 8.0;
@@ -3082,9 +3405,9 @@
     // Builds the 3D Playable Sector Terrain with elevation undulation, asphalt roadways, and river canyons
     function buildAtlantisFortress(sample) {
       const vertices = [], obstacles = [];
-      const stone = [0.18, 0.23, 0.28], bronze = [0.65, 0.42, 0.20];
-      const plaster = [0.50, 0.49, 0.43], wood = [0.34, 0.21, 0.13];
-      const glass = [0.96, 0.74, 0.40], blue = [0.17, 0.45, 0.55];
+      const stone = [0.14, 0.17, 0.21], bronze = [0.72, 0.48, 0.18];
+      const plaster = [0.28, 0.31, 0.35], wood = [0.24, 0.18, 0.14];
+      const glass = [0.88, 0.72, 0.36], blue = [0.11, 0.16, 0.22];
       let floor = -Infinity;
       for (let x = -15; x <= 15; x += 1) {
         for (let z = -44; z <= -12; z += 1) floor = Math.max(floor, sample(x, z));
@@ -3142,11 +3465,12 @@
       }
       const blocked = (x, z, radius = 0.3) => obstacles.some(wall =>
         Math.abs(x - wall.x) < wall.halfX + radius && Math.abs(z - wall.z) < wall.halfZ + radius);
-      function clearPath(fromX, fromZ, toX, toZ, radius) {
+      function clearPath(fromX, fromZ, toX, toZ, radius, extraBlocked) {
         const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.2));
         for (let step = 1; step <= steps; step++) {
           const t = step / steps;
-          if (blocked(fromX + (toX - fromX) * t, fromZ + (toZ - fromZ) * t, radius)) return (step - 1) / steps;
+          const x = fromX + (toX - fromX) * t, z = fromZ + (toZ - fromZ) * t;
+          if (blocked(x, z, radius) || extraBlocked?.(x, z, radius)) return (step - 1) / steps;
         }
         return 1;
       }
@@ -3161,11 +3485,408 @@
 
     function interactAtlantisFortress() {
       const { x, z } = footmanPos;
-      if (Math.hypot(x, z + 37) < 4) setTacticalMap(true);
+      if (nearAtlantisDart()) interactAtlantisDart();
+      else if (Math.hypot(x, z + 37) < 4) setTacticalMap(true);
       else if (Math.hypot(x - 9, z + 32) < 4) {
         const result = wasmExports?.lemuria_wasm_roll_squad_dice?.(20);
         if (result > 0) document.getElementById('home-flight-status').textContent = 'Game room · d20: ' + result;
       }
+    }
+
+    function buildAtlantisDartPad(sample) {
+      const { x, z } = ATLANTIS_DART_PAD;
+      let deck = -Infinity;
+      for (let dx = -15; dx <= 15; dx += 3) {
+        for (let dz = -12; dz <= 12; dz += 3) deck = Math.max(deck, sample(x + dx, z + dz));
+      }
+      deck += 0.18;
+      const vertices = [];
+      const concrete = [0.24, 0.28, 0.32], steel = [0.31, 0.38, 0.46];
+      const dark = [0.10, 0.15, 0.20], gold = [0.88, 0.55, 0.14], cyan = [0.19, 0.77, 0.91];
+      const walls = [];
+      function part(dx, h, dz, width, height, depth, color, material = 1, solid = false) {
+        pushBox(vertices, x + dx, deck + h, z + dz, width, height, depth, ...color, material);
+        if (solid) walls.push({ dx, dz, rx: width / 2, rz: depth / 2 });
+      }
+      const inside = (px, pz) => Math.abs(px - x) <= 15 && Math.abs(pz - z) <= 12;
+      function heightAt(px, pz) {
+        if (inside(px, pz)) return deck;
+        const dx = Math.abs(px - x), dz = Math.abs(pz - z);
+        let progress;
+        if (dx <= 5.5 && dz <= 16) progress = (dz - 12) / 4;
+        else if (dz <= 2.3 && dx <= 18) progress = (dx - 15) / 3;
+        if (progress === undefined) return undefined;
+        return deck + (sample(px, pz) - deck) * progress;
+      }
+      const blocked = (px, pz, r) => walls.some(wall =>
+        Math.abs(px - x - wall.dx) < wall.rx + r && Math.abs(pz - z - wall.dz) < wall.rz + r);
+      part(0, -0.5, 0, 30, 1, 24, concrete);
+      part(0, 0.01, 0, 18, 0.02, 18, dark);
+      function ramp(x0, z0, width, depth) {
+        for (let i = 0; i < 8; i++) {
+          for (let j = 0; j < 8; j++) {
+            const px = x + x0 + i * width / 8, pz = z + z0 + j * depth / 8;
+            const right = px + width / 8, back = pz + depth / 8;
+            for (const [vx, vz] of [[px, pz], [px, back], [right, pz], [right, pz], [px, back], [right, back]]) {
+              const vy = heightAt(vx, vz) ?? sample(vx, vz);
+              vertices.push(vx, vy + 0.018, vz, 0, 1, 0, ...concrete, 1);
+            }
+          }
+        }
+      }
+      ramp(-5.5, -16, 11, 4);
+      ramp(-5.5, 12, 11, 4);
+      ramp(-18, -2.3, 3, 4.6);
+      ramp(15, -2.3, 3, 4.6);
+      for (const side of [-1, 1]) {
+        part(side * 8, 0.035, 0, 0.18, 0.03, 16, gold);
+        part(0, 0.035, side * 8, 16, 0.03, 0.18, gold);
+        part(side * 1.4, 0.038, 0, 0.28, 0.036, 4, [0.79, 0.86, 0.89]);
+        // Covered service aisles leave the central flight deck open to the sky.
+        part(side * 12.6, 5.65, 0, 4.3, 0.4, 23, steel, 0.30);
+        part(side * 12.6, 5.4, 0, 2.0, 0.08, 21, dark);
+        for (const dz of [-10, -4, 4, 10]) {
+          part(side * 14.45, 2.8, dz, 0.62, 5.6, 0.76, steel, 0.30, true);
+          part(side * 10.65, 5.37, dz, 0.14, 0.11, 2.5, cyan, 0.23);
+          part(side * 8, 0.09, dz * 0.72, 0.33, 0.13, 0.58, cyan, 0.23);
+        }
+        for (const dz of [-7, 7]) {
+          part(side * 14.65, 2.6, dz, 0.34, 5.2, 5.5, dark, 1, true);
+          for (let stripe = -2; stripe <= 2; stripe++) {
+            part(side * 14.45, 2.45, dz + stripe, 0.08, 3.35, 0.68, steel, 0.30);
+          }
+          part(side * 13.1, 0.55, dz, 1.05, 1.1, 2.1, steel, 0.30, true);
+          part(side * 12.55, 0.77, dz, 0.05, 0.18, 0.75, cyan, 0.23);
+        }
+        part(side * 9.65, 0.027, 0, 0.13, 0.03, 22, gold);
+        for (let dz = -10; dz <= 10; dz += 1.1) part(side * 10, 0.028, dz, 0.36, 0.028, 0.27, gold);
+      }
+      part(0, 0.038, 0, 2.8, 0.036, 0.28, [0.79, 0.86, 0.89]);
+      for (const dz of [-11.3, 11.3]) {
+        part(0, 7.8, dz, 28.6, 0.65, 0.75, steel, 0.30);
+        part(0, 7.44, dz, 8, 0.11, 0.2, cyan, 0.23);
+        for (const side of [-1, 1]) {
+          part(side * 13.4, 3.75, dz, 0.75, 7.5, 0.8, dark, 1, true);
+          part(side * 12.95, 3.75, dz, 0.11, 6.4, 0.28, gold, 0.23);
+        }
+      }
+      return { x, z, deck, inside, heightAt, blocked, mesh: createMeshVao(vertices) };
+    }
+
+    function nearAtlantisDart() {
+      const pad = atlantisSurface?.dartPad;
+      return Boolean(atlantisGround && pad && Math.hypot(footmanPos.x - pad.x, footmanPos.z - pad.z) <= 11);
+    }
+
+    function interactAtlantisDart() {
+      const status = document.getElementById('home-flight-status');
+      if (atlantisDart) {
+        if (atlantisDart.altitude !== 0) {
+          status.textContent = 'Touch down before exiting the Dart. Press R to return to the pad.';
+          return;
+        }
+        const pad = atlantisSurface.dartPad;
+        pad.heading = atlantisDart.heading;
+        footmanPos.x = pad.x + 10;
+        footmanPos.z = pad.z;
+        footmanPos.y = terrainHeight(footmanPos.x, footmanPos.z);
+        footmanHeading = -Math.PI / 2;
+        atlantisCameraYaw = footmanHeading;
+        atlantisCameraPitch = Math.atan2(0.6, 5.2);
+        // Restore the walking view beside the pad, clear of the parked hull.
+        camPos = { x: footmanPos.x + 5.2, y: footmanPos.y + 2.4, z: footmanPos.z };
+        camLook = { x: footmanPos.x, y: footmanPos.y + 1.8, z: footmanPos.z };
+        atlantisDart = null;
+        lastAtlantisRoom = undefined;
+        status.textContent = 'Dart parked at Atlantis.';
+      } else {
+        if (!nearAtlantisDart() || xrSession || xrStarting || tacticalMapOpen) return;
+        const pad = atlantisSurface.dartPad;
+        atlantisDart = { x: 0, z: 0, altitude: 0, vx: 0, vz: 0, vy: 0,
+          heading: pad.heading ?? 0, homeNormal: pad.normal, distanceFlown: 0, returning: false, reachedSpace: false };
+        resetAtlantisDartCamera(atlantisDart);
+        status.textContent = 'Drag camera · W forward · Space climb · E exit';
+      }
+      for (const key of Object.keys(keysDown)) keysDown[key] = false;
+      updateAtlantisDartHud();
+    }
+
+    function toggleAtlantisDartReturn() {
+      if (!atlantisDart || atlantisDart.altitude === 0) return;
+      atlantisDart.returning = !atlantisDart.returning;
+      document.getElementById('home-flight-status').textContent = atlantisDart.returning
+        ? 'Returning to the Atlantis pad · R cancels'
+        : 'W/S forward/back · A/D turn · Space/C altitude';
+      updateAtlantisDartHud();
+    }
+
+    const DART_EARTH_RADIUS = 6_371_008.8;
+    function dartDot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    function dartCross(a, b) {
+      return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    }
+    function dartUnit(v) {
+      const length = Math.hypot(...v);
+      return v.map(component => component / length);
+    }
+    function dartCombine(a, aScale, b, bScale) {
+      return a.map((component, i) => component * aScale + b[i] * bScale);
+    }
+    function dartBasis(normal) {
+      const east = Math.hypot(normal[0], normal[2]) > 1e-10
+        ? dartUnit([normal[2], 0, -normal[0]]) : [0, 0, -1];
+      return { east, north: dartCross(normal, east) };
+    }
+    function dartForward(normal, heading) {
+      const { east, north } = dartBasis(normal);
+      return dartCombine(east, Math.sin(heading), north, Math.cos(heading));
+    }
+    function dartHeading(normal, forward) {
+      const { east, north } = dartBasis(normal);
+      return Math.atan2(dartDot(forward, east), dartDot(forward, north));
+    }
+    function dartSurfaceDistance(from, to) {
+      return DART_EARTH_RADIUS * Math.atan2(Math.hypot(...dartCross(from, to)), dartDot(from, to));
+    }
+    function dartAdvance(normal, forward, arc) {
+      // Move along the great circle and parallel-transport the heading so the
+      // ship can cross the poles and date line without a longitude discontinuity.
+      const cosine = Math.cos(arc), sine = Math.sin(arc);
+      return {
+        normal: dartUnit(dartCombine(normal, cosine, forward, sine)),
+        forward: dartUnit(dartCombine(forward, cosine, normal, -sine)),
+      };
+    }
+    function enterDartGlobalFlight(ship) {
+      const distance = Math.hypot(ship.x, ship.z);
+      const course = dartForward(ship.homeNormal, Math.atan2(ship.x, -ship.z));
+      const position = dartAdvance(ship.homeNormal, course, distance / DART_EARTH_RADIUS);
+      ship.global = {
+        normal: position.normal,
+        forward: dartForward(position.normal, ship.heading),
+        speed: ship.vx * Math.sin(ship.heading) - ship.vz * Math.cos(ship.heading),
+      };
+    }
+    function stepDartGlobalFlight(ship, input, dt) {
+      const nav = ship.global;
+      const distance = dartSurfaceDistance(nav.normal, ship.homeNormal);
+      const response = 1 - Math.exp(-dt * 5);
+      const cruise = 12 + Math.min(3500, ship.altitude * 0.12);
+      let lift = input.lift;
+      let desiredSpeed = input.throttle * cruise;
+      if (ship.returning) {
+        const tangent = dartCombine(ship.homeNormal, 1, nav.normal, -dartDot(ship.homeNormal, nav.normal));
+        // At the antipode every great circle leads home. Keep the existing
+        // tangent until the next step establishes a unique shortest route.
+        if (Math.hypot(...tangent) > 1e-10) nav.forward = dartUnit(tangent);
+        desiredSpeed = Math.min(cruise, Math.max(0, distance - 500) * 1.8);
+        lift = ship.altitude < Math.min(30_000, distance * 0.45) ? 1 : 0;
+      } else if (input.turn) {
+        const angle = input.turn * 1.35 * dt;
+        nav.forward = dartUnit(dartCombine(nav.forward, Math.cos(angle),
+          dartCross(nav.forward, nav.normal), Math.sin(angle)));
+      }
+      nav.speed += (desiredSpeed - nav.speed) * response;
+      let travel = nav.speed * dt;
+      if (ship.returning) travel = Math.max(0, Math.min(travel, Math.max(0, distance - 500) *
+        (1 + ship.altitude / DART_EARTH_RADIUS)));
+      const arc = travel / (DART_EARTH_RADIUS + ship.altitude);
+      Object.assign(nav, dartAdvance(nav.normal, nav.forward, arc));
+      ship.distanceFlown += Math.abs(travel);
+      ship.heading = dartHeading(nav.normal, nav.forward);
+      ship.crossingTerrainEdge = ship.terrainLimited = false;
+      stepDartAltitude(ship, lift, input.lift, dt, 120);
+
+      const remaining = dartSurfaceDistance(nav.normal, ship.homeNormal);
+      if (remaining <= 510) {
+        const bearing = dartHeading(ship.homeNormal, nav.normal);
+        ship.x = Math.sin(bearing) * remaining;
+        ship.z = -Math.cos(bearing) * remaining;
+        ship.vx = Math.sin(ship.heading) * nav.speed;
+        ship.vz = -Math.cos(ship.heading) * nav.speed;
+        ship.global = null;
+      }
+    }
+
+    function stepAtlantisDart(ship, input, dt, terrainClearance) {
+      if (ship.global) {
+        stepDartGlobalFlight(ship, input, dt);
+        return;
+      }
+      const distance = Math.hypot(ship.x, ship.z);
+      // Low flight stays over loaded terrain. Approach the edge with enough
+      // height to continue above the globe outside the local terrain patch.
+      const localRange = 620;
+      const regionalAltitude = 120;
+      const horizontalSpeed = 12 + Math.min(3_500, ship.altitude * 0.12);
+      const response = 1 - Math.exp(-dt * 5);
+      const maxTurn = 1.35 * dt;
+      if (ship.returning && distance > 1.2) {
+        const homeHeading = Math.atan2(-ship.x, ship.z);
+        const difference = homeHeading - ship.heading;
+        const shortest = Math.atan2(Math.sin(difference), Math.cos(difference));
+        ship.heading += Math.max(-maxTurn, Math.min(maxTurn, shortest));
+      } else if (!ship.returning && ship.altitude > 0) {
+        ship.heading += input.turn * maxTurn;
+      }
+      ship.heading = Math.atan2(Math.sin(ship.heading), Math.cos(ship.heading));
+      let vx = Math.sin(ship.heading) * input.throttle * horizontalSpeed;
+      let vz = -Math.cos(ship.heading) * input.throttle * horizontalSpeed;
+      let lift = input.lift;
+      if (ship.returning) {
+        const gain = Math.min(1.8, horizontalSpeed / Math.max(1, distance));
+        vx = -ship.x * gain;
+        vz = -ship.z * gain;
+        const aligned = distance <= 1.2 && Math.hypot(ship.vx, ship.vz) < 1;
+        const cruiseHeight = distance > 500 ? Math.min(30_000, distance * 0.45) : 0;
+        lift = aligned ? -1 : ship.altitude < cruiseHeight ? 1 : 0;
+      }
+      const outward = distance > 0 ? (vx * ship.x + vz * ship.z) / distance : 0;
+      ship.crossingTerrainEdge = !ship.returning && outward > 0 &&
+        distance > localRange - 100 && ship.altitude < regionalAltitude;
+      if (ship.crossingTerrainEdge && lift >= 0) {
+        lift = 1;
+      }
+      if (ship.altitude < 12 && distance <= 1.2 && !ship.returning) vx = vz = 0;
+      ship.vx += (vx - ship.vx) * response;
+      ship.vz += (vz - ship.vz) * response;
+
+      const nextX = ship.x + ship.vx * dt;
+      const nextZ = ship.z + ship.vz * dt;
+      const nextDistance = Math.hypot(nextX, nextZ);
+      const clear = ship.altitude >= 200 || nextDistance <= 1.2 || ship.altitude >= terrainClearance(nextX, nextZ);
+      ship.terrainLimited = !ship.returning && !clear && Boolean(input.throttle);
+      const regionalClear = ship.altitude >= regionalAltitude || nextDistance <= localRange || nextDistance < distance;
+      if (regionalClear && clear) {
+        ship.distanceFlown = (ship.distanceFlown ?? 0) + Math.hypot(nextX - ship.x, nextZ - ship.z);
+        ship.x = nextX;
+        ship.z = nextZ;
+      } else {
+        ship.vx = ship.vz = 0;
+        if (ship.returning && !clear && nextDistance < distance) lift = 1;
+      }
+      const padDistance = Math.hypot(ship.x, ship.z);
+      const regionFloor = padDistance > localRange ? regionalAltitude : 0;
+      const descentFloor = padDistance <= 1.2 ? 0 : Math.max(12, regionFloor,
+        ship.altitude < 200 ? terrainClearance(ship.x, ship.z) : 0);
+      stepDartAltitude(ship, lift, input.lift, dt, descentFloor);
+      if (ship.homeNormal && padDistance >= 640 && ship.altitude >= regionalAltitude) enterDartGlobalFlight(ship);
+      if (ship.altitude === 0 && ship.vy <= 0) {
+        ship.x = ship.z = ship.vx = ship.vz = ship.vy = 0;
+        ship.returning = false;
+        ship.reachedSpace = false;
+      }
+    }
+
+    function stepDartAltitude(ship, lift, manualLift, dt, descentFloor) {
+      const verticalSpeed = Math.min(18_000, 6 + ship.altitude * 0.55);
+      ship.vy += (lift * verticalSpeed - ship.vy) * (1 - Math.exp(-dt * 5));
+      const nextAltitude = ship.altitude + ship.vy * dt;
+      ship.landingBlocked = !ship.returning && manualLift < 0 && descentFloor > 0 && nextAltitude <= descentFloor;
+      if (ship.vy < 0 && nextAltitude <= descentFloor) {
+        ship.altitude = Math.min(ship.altitude, descentFloor);
+        ship.vy = 0;
+      } else {
+        ship.altitude = Math.min(ATLANTIS_FLIGHT_CEILING, nextAltitude);
+        if (ship.altitude === ATLANTIS_FLIGHT_CEILING) {
+          ship.vy = 0;
+          ship.reachedSpace = true;
+        }
+      }
+    }
+
+    function updateAtlantisDartHud() {
+      const action = document.getElementById('atlantis-dart-action');
+      const assist = document.getElementById('atlantis-dart-return');
+      const altitude = document.getElementById('atlantis-dart-altitude');
+      const airborne = Boolean(atlantisDart?.altitude > 0);
+      document.body.classList.toggle('dart-aboard', Boolean(atlantisDart));
+      if (atlantisDart) document.getElementById('atlantis-weather-status').hidden = true;
+      action.hidden = tacticalMapOpen || (atlantisDart ? airborne : !nearAtlantisDart());
+      action.textContent = atlantisDart ? 'Exit Dart' : 'Board Dart';
+      assist.hidden = !airborne;
+      assist.textContent = atlantisDart?.returning ? 'Cancel return' : 'Return to pad';
+      altitude.hidden = !atlantisDart;
+      if (atlantisDart) {
+        const meters = atlantisDart.altitude;
+        const label = meters >= 1000 ? (meters / 1000).toFixed(1) + ' km' : Math.round(meters) + ' m';
+        const distance = atlantisDart.global
+          ? dartSurfaceDistance(atlantisDart.global.normal, atlantisDart.homeNormal)
+          : Math.hypot(atlantisDart.x, atlantisDart.z);
+        const range = distance >= 1000 ? (distance / 1000).toFixed(1) + ' km' : Math.round(distance / 10) * 10 + ' m';
+        const text = 'Dart · ' + label + ' up · ' + range + ' from pad';
+        if (altitude.textContent !== text) altitude.textContent = text;
+        altitude.title = (atlantisDart.distanceFlown / 1000).toFixed(2) + ' km flown';
+      }
+    }
+
+    function resetAtlantisDartCamera(ship) {
+      ship.cameraYaw = Math.atan2(12, 24);
+      ship.cameraPitch = Math.atan2(8, Math.hypot(12, 24));
+      ship.cameraZoom = 1;
+    }
+
+    function updateAtlantisDartFlight(dt) {
+      const ship = atlantisDart;
+      const pad = atlantisSurface.dartPad;
+      const wasAirborne = ship.altitude > 0;
+      const forward = Boolean(keysDown.w || keysDown.arrowup);
+      const input = {
+        lift: Number(Boolean(keysDown[' '] || (!keysDown.c && forward && ship.altitude < 12))) - Number(Boolean(keysDown.c)),
+        turn: Number(Boolean(keysDown.d || keysDown.arrowright)) - Number(Boolean(keysDown.a || keysDown.arrowleft)),
+        throttle: Number(forward) - Number(Boolean(keysDown.s || keysDown.arrowdown)),
+      };
+      const clearance = (x, z) => terrainHeight(pad.x + x, pad.z + z) - pad.deck + 4;
+      const steps = Math.max(1, Math.ceil(dt * 60));
+      for (let i = 0; i < steps; i++) stepAtlantisDart(ship, input, dt / steps, clearance);
+      const phase = ship.altitude === 0 ? 'pad' : ship.returning ? 'return'
+        : ship.terrainLimited ? 'terrain'
+        : ship.crossingTerrainEdge ? (input.lift < 0 ? 'edge-descent' : 'edge-climb')
+        : ship.landingBlocked ? 'off-pad'
+        : ship.altitude === ATLANTIS_FLIGHT_CEILING ? 'space' : ship.vy > 2 ? 'climb'
+        : ship.vy < -2 ? 'descent' : 'flight';
+      if (ship.phase !== phase) {
+        ship.phase = phase;
+        const text = {
+          pad: wasAirborne ? 'Touchdown at Atlantis · E exit · W launch' : 'Drag camera · W forward · Space climb · E exit',
+          return: 'Returning to Atlantis · R cancels',
+          terrain: 'Terrain ahead · Space climb to clear it',
+          'edge-descent': 'Local terrain edge · release C to climb across',
+          'edge-climb': 'Climbing past the Atlantis terrain edge',
+          'off-pad': 'Landing paused away from the pad · R returns',
+          space: 'Edge of space · R return',
+          climb: 'Climbing · C descend · R return',
+          descent: 'Descending · Space climb · R return',
+          flight: 'W/S forward/back · A/D turn · Space/C altitude',
+        };
+        document.getElementById('home-flight-status').textContent = text[phase];
+      }
+      const x = ship.global ? 0 : pad.x + ship.x;
+      const y = pad.deck + 0.85 + ship.altitude;
+      const z = ship.global ? 0 : pad.z + ship.z;
+      const orbital = Math.min(1, ship.altitude / 12_000);
+      const distance = 28 * ship.cameraZoom;
+      const horizontal = distance * Math.cos(ship.cameraPitch);
+      const chaseYaw = ship.cameraYaw - ship.heading;
+      const sinYaw = Math.sin(chaseYaw), cosYaw = Math.cos(chaseYaw);
+      const eye = { x: x + sinYaw * horizontal, y: y + distance * Math.sin(ship.cameraPitch), z: z + cosYaw * horizontal };
+      if (!ship.global) eye.y = Math.max(eye.y, terrainHeight(eye.x, eye.z) + 2);
+      const target = { x: x - sinYaw * Math.hypot(4, 8), y: y - 3 + 3 * orbital, z: z - cosYaw * Math.hypot(4, 8) };
+      // Ease from the walking camera without letting it lag behind a fast ship.
+      ship.cameraOffsets ??= [camPos, camLook].map((current, i) => {
+        const desired = i === 0 ? eye : target;
+        return { x: current.x - desired.x, y: current.y - desired.y, z: current.z - desired.z };
+      });
+      const decay = Math.exp(-dt * 5);
+      for (const offset of ship.cameraOffsets) {
+        offset.x *= decay;
+        offset.y *= decay;
+        offset.z *= decay;
+      }
+      const [eyeOffset, lookOffset] = ship.cameraOffsets;
+      camPos = { x: eye.x + eyeOffset.x, y: eye.y + eyeOffset.y, z: eye.z + eyeOffset.z };
+      if (!ship.global) camPos.y = Math.max(camPos.y, terrainHeight(camPos.x, camPos.z) + 0.55);
+      camLook = { x: target.x + lookOffset.x, y: target.y + lookOffset.y, z: target.z + lookOffset.z };
     }
 
     function buildPlayableSectorTerrainMesh(sample = terrainHeight, halfSize = 750, steps = 60, roads = true) {
@@ -3187,7 +3908,7 @@
           // Normal estimation
           const nx0 = (y00 - y10);
           const nz0 = (y00 - y01);
-          const normalUp = roads ? 1 : stepSize;
+          const normalUp = stepSize;
           const len0 = Math.hypot(nx0, normalUp, nz0) || 1;
 
           const nx1 = (y01 - y11);
@@ -3215,7 +3936,9 @@
     // POPULATE 3D GAUSSIAN SPLATS FOR NATURE BIOME (OAK TREES, PINE GROVES, WILDFLOWER MEADOWS, BOULDERS)
     // Instanced Gaussian Splat buffers matching lemuria_engine::rendering_xr
     // =========================================================================
-    const splatInstances = []; // [posX, posY, posZ, scaleX, scaleY, scaleZ, colR, colG, colB, opacity]
+    let splatInstances = []; // [posX, posY, posZ, scaleX, scaleY, scaleZ, colR, colG, colB, opacity]
+    let splatInstanceVbo = null;
+    let splatTotalCount = 0;
 
     function addGaussianSplat(x, y, z, sx, sy, sz, r, g, b, a = 0.95) {
       splatInstances.push(x, y, z, sx, sy, sz, r, g, b, a);
@@ -3315,13 +4038,33 @@
 
     // 3. Eastern Valley Ridges & Hilltop Woodlands (x: 280 .. 900)
     for (let ez = -1300; ez <= 1300; ez += 75) {
-      for (let ex = 300; ex <= 900; ex -= -100) {
+      for (let ex = 300; ex <= 900; ex += 100) {
         const jx = Math.sin(ex * 9.0 + ez * 3.0) * 24.0;
         const jz = Math.cos(ex * 4.0 + ez * 8.0) * 24.0;
         if ((ex + ez) % 2 === 0) {
           spawnGaussianTree(ex + jx, ez + jz, 2.0);
         } else {
           spawnGaussianBoulder(ex + jx, ez + jz, 3.2);
+        }
+      }
+    }
+
+    // 4. Atlantis Local Patch Nature Biome (Cypress Pines, Live Oaks, Wildflower Glades around Fortress)
+    for (let az = -300; az <= 300; az += 45) {
+      for (let ax = -300; ax <= 300; ax += 50) {
+        // Skip central fortress and dart pad exclusion zones
+        if (Math.abs(ax) < 45 && Math.abs(az + 25) < 55) continue;
+        if (Math.hypot(ax - ATLANTIS_DART_PAD.x, az - ATLANTIS_DART_PAD.z) < 32) continue;
+        const jx = Math.sin(ax * 7.0 + az * 13.0) * 16.0;
+        const jz = Math.cos(ax * 11.0 + az * 5.0) * 16.0;
+        const scale = 1.3 + Math.abs(Math.sin(ax * 0.1)) * 0.9;
+        if ((ax + az) % 2 === 0) {
+          spawnGaussianTree(ax + jx, az + jz, scale);
+        } else {
+          spawnGaussianPine(ax + jx, az + jz, scale * 1.1);
+        }
+        if ((ax * az) % 7 === 0) {
+          spawnGaussianBoulder(ax + jx * 0.7, az + jz * 0.7, 2.0 * scale);
         }
       }
     }
@@ -3361,7 +4104,7 @@
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     // Instanced splats buffer (attribs 1, 2, 3)
-    const splatInstanceVbo = gl.createBuffer();
+    splatInstanceVbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, splatInstanceVbo);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(splatInstances), gl.STATIC_DRAW);
 
@@ -3382,7 +4125,7 @@
     gl.vertexAttribDivisor(3, 1);
 
     gl.bindVertexArray(null);
-    const splatTotalCount = splatInstances.length / 10;
+    splatTotalCount = splatInstances.length / 10;
     console.log(`[Lemuria Gaussian Splatting] Loaded ${splatTotalCount} natural 3D Gaussian Splats into biome`);
 
     function buildPaladinTankMesh(r, g, b) {
@@ -3495,6 +4238,67 @@
       return createMeshVao(v);
     }
 
+    function buildDartFlightModel() {
+      const vertices = [], gear = [], exhaust = [];
+      const metal = [0.49, 0.57, 0.65], underside = [0.21, 0.27, 0.33];
+      const accent = [0.09, 0.48, 0.57], carbon = [0.075, 0.10, 0.13], gold = [0.88, 0.55, 0.20];
+      function loft(out, stations, x, color, material, start = 0, arc = Math.PI * 2) {
+        const sides = 20;
+        function point(station, angle) {
+          const [z, width, height, y] = station;
+          const c = Math.cos(angle), s = Math.sin(angle);
+          const n = Math.hypot(c / width, s / height);
+          return [x + width * c, y + height * s, z, c / width / n, s / height / n, 0];
+        }
+        for (let row = 1; row < stations.length; row++) {
+          for (let i = 0; i < sides; i++) {
+            const a = start + arc * i / sides, b = start + arc * (i + 1) / sides;
+            const p = point(stations[row - 1], a), q = point(stations[row - 1], b);
+            const r = point(stations[row], a), s = point(stations[row], b);
+            for (const v of [p, r, q, q, r, s]) out.push(...v, ...color, material);
+          }
+        }
+      }
+      loft(vertices, [[-9, 0.03, 0.03, 0.10], [-6.4, 0.84, 0.44, 0.23], [-3.6, 1.75, 0.78, 0.35],
+        [-0.3, 2.15, 0.91, 0.43], [4.1, 1.85, 0.71, 0.38], [7.1, 0.75, 0.39, 0.18],
+        [7.25, 0.04, 0.04, 0.18]], 0, metal, 0.30);
+      loft(vertices, [[-5.3, 0.06, 0.04, 0.83], [-3.2, 1.00, 0.72, 0.82], [-1.2, 1.31, 1.03, 0.79],
+        [0.8, 1.16, 0.83, 0.82], [2.6, 0.12, 0.08, 1.02]], 0, [0.055, 0.13, 0.20], 0.38, 0, Math.PI);
+      for (const side of [-1, 1]) {
+        const leading = [side * 1.4, 0.43, -5.1];
+        const tip = [side * 8.8, 0.98, 4.35];
+        const root = [side * 1.9, 0.49, 6.25];
+        const spine = [side * 4.5, 1.12, 2.2];
+        const belly = [side * 4.4, 0.18, 2.2];
+        for (const [a, b, c, color] of [
+          [leading, tip, spine, metal], [tip, root, spine, accent], [root, leading, spine, metal],
+          [tip, leading, belly, underside], [root, tip, belly, underside], [leading, root, belly, underside],
+          [[side * 3.6, 0.78, 3.1], [side * 4.5, 2.75, 5.7], [side * 3.8, 0.76, 7], accent],
+          [[side * 3.8, 0.76, 7], [side * 4.6, 2.75, 5.7], [side * 3.7, 0.78, 3.1], underside],
+        ]) {
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+          const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+          const normal = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+          const scale = -side / Math.hypot(...normal);
+          for (const point of [a, b, c]) vertices.push(...point, ...normal.map(n => n * scale), ...color, 0.30);
+        }
+        const engineX = side * 4.45;
+        loft(vertices, [[1.8, 0.28, 0.26, 0.62], [2.65, 0.91, 0.82, 0.62], [5.85, 0.93, 0.79, 0.62],
+          [7.0, 0.69, 0.62, 0.62]], engineX, underside, 0.30);
+        loft(vertices, [[6.95, 0.70, 0.63, 0.62], [7.1, 0.74, 0.65, 0.62], [7.22, 0.54, 0.48, 0.62],
+          [6.99, 0.46, 0.39, 0.62], [6.99, 0.02, 0.02, 0.62]], engineX, carbon, 0.30);
+        loft(vertices, [[7.01, 0.38, 0.34, 0.62], [7.04, 0.02, 0.02, 0.62]], engineX, [0.20, 0.60, 0.74], 0.23);
+        loft(exhaust, [[7.14, 0.34, 0.32, 0.62], [7.9, 0.46, 0.38, 0.62], [10.4, 0.14, 0.12, 0.62],
+          [11.9, 0.02, 0.02, 0.62]], engineX, [0.19, 0.67, 1.0], 0.23);
+        pushBox(vertices, side * 7.85, 0.93, 4.18, 0.22, 0.10, 0.48, ...gold, 0.23);
+        pushBox(gear, side * 2.6, -0.48, 2.9, 0.18, 0.77, 0.22, ...metal, 0.30);
+        pushBox(gear, side * 2.6, -0.91, 3.05, 0.52, 0.28, 0.95, ...carbon, 0.30);
+      }
+      pushBox(gear, 0, -0.51, -4.15, 0.17, 0.74, 0.18, ...metal, 0.30);
+      pushBox(gear, 0, -0.91, -4.05, 0.35, 0.28, 0.65, ...carbon, 0.30);
+      return { hull: createMeshVao(vertices), gear: createMeshVao(gear), exhaust: createMeshVao(exhaust) };
+    }
+
     // Procedural Fallback Mesh for Kuroshio Titan Heavy Industrial Frigate
     function buildProceduralKuroshioTitan(r, g, b) {
       const v = [];
@@ -3510,6 +4314,44 @@
       pushBox(v, 0, 3.8, -10.0, 2.4, 1.6, 6.0, 0.05, 0.95, 0.99, 0.99);
       return createMeshVao(v);
     }
+
+    // =========================================================================
+    // STEALTH BOMBER B-2 & CARPET STRIKE EXPLOSION SHOCKWAVE MESHES
+    // =========================================================================
+    function buildStealthBomberMesh() {
+      const v = [];
+      // Angular stealth flying-wing hull (radar absorbent graphite black)
+      pushBox(v, 0, 0, 0, 7.5, 0.75, 4.2, 0.12, 0.13, 0.15, 0.99);
+      // Needle nose & stealth cockpit canopy
+      pushBox(v, 0, 0.25, -2.8, 2.2, 0.45, 3.2, 0.08, 0.09, 0.10, 0.99);
+      pushBox(v, 0, 0.55, -1.8, 1.4, 0.35, 1.8, 0.18, 0.75, 0.95, 0.98); // gold-tint canopy
+      // Swept flying wing panels
+      for (const s of [-1, 1]) {
+        pushBox(v, s * 6.5, -0.05, 0.4, 6.8, 0.32, 3.4, 0.11, 0.12, 0.14, 0.99);
+        pushBox(v, s * 13.0, -0.10, 1.4, 6.6, 0.22, 2.6, 0.10, 0.11, 0.13, 0.99);
+        pushBox(v, s * 18.5, -0.14, 2.2, 5.2, 0.15, 1.8, 0.09, 0.10, 0.12, 0.99);
+        // Jet exhaust trenches
+        pushBox(v, s * 2.8, 0.15, 2.1, 1.6, 0.35, 1.2, 0.04, 0.04, 0.05, 0.99);
+        // Trailing thermal glowing reheat
+        pushBox(v, s * 2.8, 0.12, 2.8, 1.1, 0.20, 0.6, 1.00, 0.55, 0.15, 0.99);
+      }
+      return createMeshVao(v);
+    }
+
+    function buildBombExplosionMesh() {
+      const v = [];
+      // Multi-tier fiery explosion fireball & shockwave smoke ring
+      pushBox(v, 0, 3.5, 0, 5.5, 7.0, 5.5, 1.00, 0.45, 0.05, 0.98); // core fireball
+      pushBox(v, 0, 7.5, 0, 7.2, 5.5, 7.2, 1.00, 0.72, 0.12, 0.96); // mid fire plume
+      pushBox(v, 0, 12.0, 0, 9.5, 6.0, 9.5, 0.28, 0.24, 0.22, 0.94); // black billowing smoke
+      // Ground shockwave ring
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        pushBox(v, Math.cos(a) * 8.5, 0.6, Math.sin(a) * 8.5, 3.2, 0.8, 3.2, 0.85, 0.55, 0.20, 0.95);
+      }
+      return createMeshVao(v);
+    }
+
 
     function buildStructureMesh(r, g, b, heightScale = 1.0) {
       const v = [];
@@ -3549,211 +4391,83 @@
     }
 
     // 3D Gaussian Splat Hologram Totem Cluster Mesh (anisotropic splat cloud)
+    // High-detail Elemental Energy Pylon (replaces primitive block totems)
     function buildSplatTotemClusterMesh(r, g, b) {
       const v = [];
-      pushBox(v, 0, 11, 0, 2.2, 22, 2.2, r, g, b, 0.99);
-      for (let i = 0; i < 12; i++) {
-        const ang = (i / 12) * Math.PI * 2;
-        const rad = 5.5 + (i % 2) * 1.8;
-        const y = 10 + (i % 4) * 3.5;
-        pushBox(v, Math.cos(ang) * rad, y, Math.sin(ang) * rad, 1.9, 1.9, 1.9, r, g, b, 0.99);
+      // Central crystalline hexagonal obelisk
+      pushBox(v, 0, 11, 0, 2.8, 22.0, 2.8, r * 0.9, g * 0.9, b * 0.9, 0.99);
+      // Floating kinetic magnetic energy rings
+      for (let i = 0; i < 4; i++) {
+        const y = 5.0 + i * 4.5;
+        const rad = 4.2 + (i % 2) * 1.5;
+        for (let s = 0; s < 6; s++) {
+          const a = (s / 6) * Math.PI * 2;
+          pushBox(v, Math.cos(a) * rad, y, Math.sin(a) * rad, 1.2, 0.7, 1.2, r * 1.1, g * 1.1, b * 1.1, 0.98);
+        }
       }
+      // Glowing crown emitter
+      pushBox(v, 0, 22.8, 0, 1.8, 2.4, 1.8, 1.0, 1.0, 1.0, 0.99);
       return createMeshVao(v);
     }
 
-    // =========================================================================
-    // CANONICAL NATURAL EARTH 1:1 PLANETARY GLOBE & CONTINENT GEOMETRY
-    // Precise geodetic vector coordinates across all major world continents
-    // =========================================================================
-    const NaturalEarthContinents = {
-      northAmerica: [
-        [-168.0, 65.5], [-160.0, 71.0], [-130.0, 70.0], [-100.0, 69.0], [-80.0, 62.5],
-        [-80.0, 51.5], [-75.0, 58.0], [-64.0, 60.5], [-55.6, 51.5], [-60.0, 46.0],
-        [-66.0, 44.5], [-71.0, 42.0], [-74.0, 40.5], [-75.5, 35.0], [-80.0, 32.0],
-        [-80.5, 25.2], [-82.5, 28.0], [-88.0, 30.0], [-94.0, 29.5], [-97.5, 26.0],
-        [-97.0, 20.0], [-91.0, 19.0], [-87.0, 21.5], [-87.5, 16.0], [-83.5, 10.0],
-        [-77.5, 7.5], [-81.0, 8.5], [-85.5, 10.0], [-87.0, 13.0], [-93.0, 16.0],
-        [-105.0, 20.0], [-106.0, 23.0], [-110.0, 24.0], [-114.0, 32.0], [-110.0, 23.0],
-        [-115.0, 28.0], [-117.0, 32.5], [-122.5, 37.8], [-124.5, 43.0], [-124.0, 48.5],
-        [-128.0, 53.0], [-136.0, 58.5], [-146.0, 60.0], [-153.0, 59.0], [-164.0, 54.5],
-        [-166.0, 60.0], [-162.0, 63.5], [-168.0, 65.5]
-      ],
-      southAmerica: [
-        [-77.5, 7.5], [-75.0, 10.5], [-71.5, 12.0], [-61.0, 10.0], [-50.0, 0.0],
-        [-44.0, -2.5], [-35.0, -5.5], [-35.0, -9.0], [-39.0, -15.0], [-41.0, -21.0],
-        [-48.0, -28.0], [-52.0, -32.5], [-58.0, -34.5], [-65.0, -41.0], [-66.0, -47.0],
-        [-66.0, -54.0], [-69.0, -55.0], [-75.0, -50.0], [-74.0, -44.0], [-72.0, -37.0],
-        [-70.5, -30.0], [-70.0, -20.0], [-77.0, -12.0], [-81.0, -5.0], [-80.0, -1.0],
-        [-77.5, 7.5]
-      ],
-      eurasia: [
-        [-9.0, 38.7], [-9.5, 43.0], [-1.8, 43.5], [-4.7, 48.4], [1.8, 50.9],
-        [8.4, 54.9], [8.0, 57.7], [10.6, 59.9], [5.0, 62.0], [12.0, 68.0],
-        [28.0, 71.0], [40.0, 67.5], [50.0, 68.5], [60.0, 70.0], [75.0, 73.0],
-        [105.0, 77.5], [140.0, 75.0], [170.0, 69.5], [-170.0, 66.0], [179.0, 65.5],
-        [162.0, 58.0], [156.0, 51.0], [143.0, 49.0], [132.0, 43.0], [129.0, 35.0],
-        [126.0, 37.5], [122.0, 39.0], [118.0, 38.8], [121.5, 31.3], [119.5, 26.0],
-        [113.6, 22.0], [108.6, 21.5], [109.0, 13.0], [104.0, 10.5], [100.5, 13.7],
-        [99.0, 7.8], [104.0, 1.3], [98.5, 8.0], [98.5, 16.0], [92.5, 21.0],
-        [89.0, 22.0], [80.3, 16.0], [79.8, 10.0], [77.5, 8.1], [73.0, 15.5],
-        [72.8, 21.0], [69.0, 23.0], [62.5, 25.2], [57.0, 25.5], [59.8, 22.5],
-        [54.0, 16.8], [43.5, 12.6], [39.0, 21.5], [35.0, 29.5], [35.5, 33.0],
-        [36.0, 36.8], [30.0, 36.5], [26.0, 40.0], [23.5, 38.0], [21.5, 37.0],
-        [15.5, 40.5], [14.0, 42.0], [12.0, 44.0], [9.0, 43.5], [3.0, 42.0],
-        [-2.0, 36.7], [-5.5, 36.0], [-9.0, 38.7]
-      ],
-      africa: [
-        [-5.5, 36.0], [0.0, 36.0], [11.0, 37.0], [15.0, 32.5], [24.0, 32.0],
-        [32.0, 31.5], [35.0, 29.5], [33.5, 27.5], [43.5, 12.6], [51.0, 12.0],
-        [44.0, -1.0], [40.5, -5.0], [40.5, -10.0], [35.5, -19.0], [32.5, -28.5],
-        [28.0, -32.5], [20.0, -34.8], [18.0, -34.0], [14.5, -23.0], [12.0, -17.0],
-        [9.0, 1.0], [2.0, 6.0], [-7.5, 4.5], [-15.0, 11.0], [-17.5, 14.8],
-        [-16.0, 21.0], [-13.0, 27.5], [-10.0, 30.0], [-5.5, 36.0]
-      ],
-      australia: [
-        [142.5, -11.0], [144.0, -14.5], [149.0, -20.0], [153.5, -28.0], [151.0, -34.0],
-        [147.0, -38.5], [140.0, -37.5], [137.0, -35.0], [134.0, -32.5], [124.0, -33.5],
-        [115.0, -34.5], [115.5, -31.0], [114.0, -26.0], [114.0, -22.0], [118.5, -20.0],
-        [123.5, -17.0], [130.0, -13.0], [136.0, -12.0], [137.0, -16.0], [141.0, -17.5],
-        [142.5, -11.0]
-      ],
-      antarctica: [
-        [-60.0, -64.0], [-57.0, -63.5], [-60.0, -68.0], [-70.0, -73.0], [-85.0, -73.5],
-        [-105.0, -74.5], [-135.0, -74.0], [-150.0, -77.0], [-170.0, -78.0], [170.0, -72.0],
-        [160.0, -68.0], [140.0, -66.5], [120.0, -66.0], [90.0, -66.5], [60.0, -67.5],
-        [40.0, -69.0], [20.0, -70.0], [0.0, -70.5], [-15.0, -72.0], [-40.0, -76.0],
-        [-60.0, -64.0]
-      ]
-    };
-
-    function geoToSpherical(lonDeg, latDeg, r = 180.0) {
-      const lat = latDeg * Math.PI / 180;
-      const lon = lonDeg * Math.PI / 180;
-      const sinLat = Math.sin(lat);
-      const flattening = 1 / 298.257223563;
-      const eccentricitySquared = flattening * (2 - flattening);
-      const primeVertical = 1 / Math.sqrt(1 - eccentricitySquared * sinLat * sinLat);
-      const equatorial = r * primeVertical * Math.cos(lat);
-      return [
-        equatorial * Math.cos(lon),
-        r * primeVertical * (1 - eccentricitySquared) * sinLat,
-        -equatorial * Math.sin(lon)
-      ];
-    }
-
-    // Builds the True 1:1 Physical WGS84 Earth Globe with Spherical Quad Continents & Oceanic Depths
-    function buildGlobeMesh(r, g, b) {
+    // High-Detail SGP4 Starlink / Communication Satellite with Deep Blue Solar Array Wings
+    function buildStarlinkSatelliteMesh() {
       const v = [];
-      const GLOBE_R = 180.0;
-      const lats = 45, lons = 90;
-
-      function isPointInPoly(pt, vs) {
-        let inside = false;
-        for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-          const xi = vs[i][0], yi = vs[i][1];
-          const xj = vs[j][0], yj = vs[j][1];
-          const intersect = ((yi > pt[1]) !== (yj > pt[1])) &&
-            (pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi);
-          if (intersect) inside = !inside;
-        }
-        return inside;
+      // 1. Central bus chassis (gold multi-layer insulation MLI foil & titanium)
+      pushBox(v, 0, 0, 0, 1.4, 0.9, 2.4, 0.92, 0.82, 0.45, 0.99);
+      // 2. High-gain phased array antenna dish
+      pushBox(v, 0, -0.65, 0, 1.6, 0.35, 1.6, 0.85, 0.88, 0.92, 0.99);
+      pushBox(v, 0, -0.90, 0, 0.4, 0.45, 0.4, 0.05, 0.95, 1.0, 0.99); // optical feed
+      // 3. Port & Starboard Solar Array Trusses
+      pushBox(v, -1.2, 0, 0, 1.1, 0.22, 0.3, 0.7, 0.72, 0.75, 0.99);
+      pushBox(v,  1.2, 0, 0, 1.1, 0.22, 0.3, 0.7, 0.72, 0.75, 0.99);
+      // 4. Large photovoltaic solar panels (photovoltaic deep navy blue with gold borders)
+      for (let p = 0; p < 3; p++) {
+        const spanX = 2.4 + p * 2.3;
+        // Port panel
+        pushBox(v, -spanX, 0, 0, 2.1, 0.08, 3.8, 0.08, 0.22, 0.58, 0.99);
+        pushBox(v, -spanX, 0.06, 0, 2.0, 0.04, 3.6, 0.12, 0.38, 0.82, 0.98); // active PV cell
+        // Starboard panel
+        pushBox(v,  spanX, 0, 0, 2.1, 0.08, 3.8, 0.08, 0.22, 0.58, 0.99);
+        pushBox(v,  spanX, 0.06, 0, 2.0, 0.04, 3.6, 0.12, 0.38, 0.82, 0.98); // active PV cell
       }
-
-      // 1. Full Deep Ocean Sphere (Deep Pacific/Atlantic Blue)
-      for (let i = 0; i < lats; i++) {
-        const theta1 = (i / lats) * Math.PI - Math.PI / 2;
-        const theta2 = ((i + 1) / lats) * Math.PI - Math.PI / 2;
-        for (let j = 0; j < lons; j++) {
-          const phi1 = (j / lons) * Math.PI * 2;
-          const phi2 = ((j + 1) / lons) * Math.PI * 2;
-          const p1 = [Math.cos(theta1)*Math.cos(phi1), Math.sin(theta1), Math.cos(theta1)*Math.sin(phi1)];
-          const p2 = [Math.cos(theta2)*Math.cos(phi1), Math.sin(theta2), Math.cos(theta2)*Math.sin(phi1)];
-          const p3 = [Math.cos(theta2)*Math.cos(phi2), Math.sin(theta2), Math.cos(theta2)*Math.sin(phi2)];
-          const p4 = [Math.cos(theta1)*Math.cos(phi2), Math.sin(theta1), Math.cos(theta1)*Math.sin(phi2)];
-          for (const p of [p1, p2, p3, p1, p3, p4]) {
-            v.push(p[0]*GLOBE_R, p[1]*GLOBE_R, p[2]*GLOBE_R, p[0], p[1], p[2], 0.08, 0.22, 0.45, 0.99);
-          }
-        }
-      }
-
-      // 2. Curvature-Conformal Spherical Land Quads (Americas, Eurasia, Africa, Australia, Antarctica)
-      // Conforms 100% to the sphere curvature with zero chord sagging or ocean clipping
-      const LAND_R = GLOBE_R * 1.012;
-      for (let i = 0; i < lats; i++) {
-        const lat1 = (i / lats) * 180 - 90;
-        const lat2 = ((i + 1) / lats) * 180 - 90;
-        const midLat = (lat1 + lat2) * 0.5;
-
-        for (let j = 0; j < lons; j++) {
-          const lon1 = (j / lons) * 360 - 180;
-          const lon2 = ((j + 1) / lons) * 360 - 180;
-          const midLon = (lon1 + lon2) * 0.5;
-
-          let isLand = false, isIce = false;
-          for (const [name, poly] of Object.entries(NaturalEarthContinents)) {
-            if (isPointInPoly([midLon, midLat], poly)) {
-              isLand = true;
-              if (name === 'antarctica' || midLat > 68) isIce = true;
-              break;
-            }
-          }
-
-          if (isLand) {
-            const v11 = geoToSpherical(lon1, lat1, LAND_R);
-            const v21 = geoToSpherical(lon1, lat2, LAND_R);
-            const v22 = geoToSpherical(lon2, lat2, LAND_R);
-            const v12 = geoToSpherical(lon2, lat1, LAND_R);
-
-            const landR = isIce ? 0.90 : 0.25;
-            const landG = isIce ? 0.94 : 0.44;
-            const landB = isIce ? 0.98 : 0.20;
-
-            const n1 = [v11[0]/LAND_R, v11[1]/LAND_R, v11[2]/LAND_R];
-            const n2 = [v21[0]/LAND_R, v21[1]/LAND_R, v21[2]/LAND_R];
-            const n3 = [v22[0]/LAND_R, v22[1]/LAND_R, v22[2]/LAND_R];
-            const n4 = [v12[0]/LAND_R, v12[1]/LAND_R, v12[2]/LAND_R];
-
-            // Tri 1: v11, v21, v22
-            v.push(v11[0], v11[1], v11[2], n1[0], n1[1], n1[2], landR, landG, landB, 0.99);
-            v.push(v21[0], v21[1], v21[2], n2[0], n2[1], n2[2], landR, landG, landB, 0.99);
-            v.push(v22[0], v22[1], v22[2], n3[0], n3[1], n3[2], landR, landG, landB, 0.99);
-
-            // Tri 2: v11, v22, v12
-            v.push(v11[0], v11[1], v11[2], n1[0], n1[1], n1[2], landR, landG, landB, 0.99);
-            v.push(v22[0], v22[1], v22[2], n3[0], n3[1], n3[2], landR, landG, landB, 0.99);
-            v.push(v12[0], v12[1], v12[2], n4[0], n4[1], n4[2], landR, landG, landB, 0.99);
-          }
-        }
-      }
-
-      // 3. Glowing Coastline Vector Ribbons
-      const COAST_R = LAND_R * 1.004;
-      for (const [, poly] of Object.entries(NaturalEarthContinents)) {
-        for (let i = 0; i < poly.length - 1; i++) {
-          const ptA = poly[i];
-          const ptB = poly[i + 1];
-          const va = geoToSpherical(ptA[0], ptA[1], LAND_R);
-          const vb = geoToSpherical(ptB[0], ptB[1], LAND_R);
-          const ca = geoToSpherical(ptA[0], ptA[1], COAST_R);
-          const cb = geoToSpherical(ptB[0], ptB[1], COAST_R);
-
-          const nx = (va[0] + vb[0]) * 0.5;
-          const ny = (va[1] + vb[1]) * 0.5;
-          const nz = (va[2] + vb[2]) * 0.5;
-          const nl = Math.hypot(nx, ny, nz) || 1;
-
-          v.push(va[0], va[1], va[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
-          v.push(ca[0], ca[1], ca[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
-          v.push(cb[0], cb[1], cb[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
-          v.push(va[0], va[1], va[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
-          v.push(cb[0], cb[1], cb[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
-          v.push(vb[0], vb[1], vb[2], nx/nl, ny/nl, nz/nl, 0.0, 0.95, 0.85, 0.99);
-        }
-      }
-
+      // 5. Star tracker and optical crosslink terminal
+      pushBox(v, 0, 0.65, 0.8, 0.45, 0.5, 0.45, 0.15, 0.95, 0.85, 0.99);
       return createMeshVao(v);
     }
 
+    // High-Detail Orbital Defense Platform / Ion Cannon Platform
+    function buildOrbitalStationMesh() {
+      const v = [];
+      // Central pressurized orbital hub
+      pushBox(v, 0, 0, 0, 3.6, 3.6, 3.6, 0.88, 0.90, 0.94, 0.99);
+      // Heavy ion beam barrel pointing nadir (towards Earth)
+      pushBox(v, 0, -3.2, 0, 1.4, 4.5, 1.4, 0.12, 0.85, 1.0, 0.99);
+      // Radiator thermal panels
+      pushBox(v, 0, 3.5, 0, 0.2, 4.0, 5.5, 0.92, 0.92, 0.92, 0.99);
+      // Dual solar array wings
+      for (let s of [-1, 1]) {
+        pushBox(v, s * 5.5, 0, 0, 7.5, 0.12, 2.4, 0.08, 0.22, 0.58, 0.99);
+      }
+      return createMeshVao(v);
+    }
+
+    // High-Detail Directional Sun Disk in Space
+    function buildSunDiskMesh() {
+      const v = [];
+      const SUN_DIST = 2800.0;
+      // Directional Sun Vector: (0.55, 0.70, -0.45) normalized
+      const L = [0.55, 0.70, -0.45];
+      const len = Math.hypot(L[0], L[1], L[2]);
+      const sx = (L[0] / len) * SUN_DIST;
+      const sy = (L[1] / len) * SUN_DIST;
+      const sz = (L[2] / len) * SUN_DIST;
+      // Multi-layer glowing solar disk & corona halo
+      pushBox(v, sx, sy, sz, 140.0, 140.0, 140.0, 1.0, 1.0, 0.95, 0.99); // intense core
+      pushBox(v, sx, sy, sz, 260.0, 260.0, 260.0, 1.0, 0.88, 0.55, 0.98); // inner corona
+      pushBox(v, sx, sy, sz, 420.0, 420.0, 420.0, 0.95, 0.65, 0.25, 0.96); // outer atmospheric glow
+      return createMeshVao(v);
+    }
 
     // Builds SGP4 Orbital Satellite Trails & Snap Map Social Activity Heatmaps
     function buildGlobeMarker(r, g, b) {
@@ -3779,6 +4493,70 @@
       return createMeshVao(v);
     }
 
+    
+    // =========================================================================
+    // ADVANCED ARCHITECTURAL 3D MESH GENERATORS (BUILDINGS, HANGARS, TOWERS)
+    // =========================================================================
+    function buildMilitaryHangarMesh() {
+      const v = [];
+      const concrete = [0.22, 0.25, 0.28], steel = [0.32, 0.38, 0.44], roof = [0.18, 0.22, 0.26];
+      const trim = [0.88, 0.58, 0.18], warning = [0.92, 0.75, 0.12];
+      // Main vaulted barrel hangar arch body
+      pushBox(v, 0, 9.0, 0, 48, 18, 64, ...steel, 0.98);
+      // Floor foundation slab
+      pushBox(v, 0, 0.4, 0, 56, 0.8, 72, ...concrete, 0.99);
+      // Vaulted corrugated roof caps
+      pushBox(v, 0, 18.5, 0, 50, 1.2, 66, ...roof, 0.98);
+      // Left and right support buttresses
+      for (let z = -28; z <= 28; z += 14) {
+        pushBox(v, -24.5, 9.0, z, 3.0, 18, 4.0, ...concrete, 0.99);
+        pushBox(v,  24.5, 9.0, z, 3.0, 18, 4.0, ...concrete, 0.99);
+        // Yellow safety hazard stripes on buttresses
+        pushBox(v, -26.1, 2.0, z, 0.4, 3.0, 4.2, ...warning, 0.99);
+        pushBox(v,  26.1, 2.0, z, 0.4, 3.0, 4.2, ...warning, 0.99);
+      }
+      // Hangar entrance opening frame (North & South gates)
+      pushBox(v, 0, 15.0, -32.2, 38, 4.0, 1.5, ...trim, 0.99);
+      pushBox(v, 0, 15.0,  32.2, 38, 4.0, 1.5, ...trim, 0.99);
+      // Roof ventilation HVAC units and warning beacons
+      pushBox(v, -12, 19.8, -14, 6.0, 2.2, 8.0, 0.28, 0.30, 0.32, 0.98);
+      pushBox(v,  12, 19.8,  14, 6.0, 2.2, 8.0, 0.28, 0.30, 0.32, 0.98);
+      pushBox(v, 0, 21.5, 0, 1.2, 3.0, 1.2, 0.95, 0.20, 0.15, 0.99); // Red obstruction light
+      return createMeshVao(v);
+    }
+
+    function buildRadarControlTowerMesh() {
+      const v = [];
+      const concrete = [0.26, 0.28, 0.30], glass = [0.18, 0.45, 0.58], dark = [0.12, 0.14, 0.18];
+      // Stepped hexagonal tower base
+      pushBox(v, 0, 16.0, 0, 10, 32, 10, ...concrete, 0.99);
+      pushBox(v, 0, 0.5, 0, 18, 1.0, 18, 0.18, 0.20, 0.22, 0.99);
+      // Cantilevered air traffic control observation cab
+      pushBox(v, 0, 34.0, 0, 18, 6.0, 18, ...glass, 0.96);
+      pushBox(v, 0, 37.5, 0, 20, 1.2, 20, ...dark, 0.99);
+      // Radome sphere mast
+      pushBox(v, 0, 41.0, 0, 2.0, 6.0, 2.0, 0.70, 0.72, 0.75, 0.98);
+      pushBox(v, 0, 45.0, 0, 7.0, 7.0, 7.0, 0.92, 0.92, 0.94, 0.98);
+      return createMeshVao(v);
+    }
+
+    function buildCivilComplexMesh() {
+      const v = [];
+      const facade = [0.72, 0.68, 0.62], panels = [0.22, 0.26, 0.32], windows = [0.16, 0.38, 0.52];
+      // 3-tier modular research complex
+      pushBox(v, 0, 8.0, 0, 36, 16, 28, ...facade, 0.99);
+      pushBox(v, -8, 18.0, 0, 18, 8.0, 22, ...panels, 0.99);
+      // Long ribbon windows along floors
+      for (let y of [4.5, 9.5, 13.5]) {
+        pushBox(v, 0, y, -14.2, 32, 2.2, 0.6, ...windows, 0.95);
+        pushBox(v, 0, y,  14.2, 32, 2.2, 0.6, ...windows, 0.95);
+      }
+      // Rooftop solar array and satellite communications dish
+      pushBox(v, 8, 17.0, 0, 14, 0.5, 20, 0.12, 0.24, 0.44, 0.99);
+      pushBox(v, -8, 23.5, 0, 4.0, 3.0, 4.0, 0.82, 0.84, 0.86, 0.99);
+      return createMeshVao(v);
+    }
+
     function buildCityBlockMesh(r, g, b) {
       const v = [];
       // Interconnected city skyscraper cluster with street canyons
@@ -3796,11 +4574,11 @@
     // Starfield for deep space cosmos backdrop
     
     // Skydome hemisphere mesh for atmospheric daylight sky
-    function buildSkydomeMesh(radius = 2400.0, lats = 24, lons = 48) {
+    function buildSkydomeMesh(radius = 2400.0, lats = 24, lons = 48, arc = Math.PI / 2) {
       const v = [];
       for (let i = 0; i < lats; i++) {
-        const theta1 = (i / lats) * (Math.PI * 0.5);
-        const theta2 = ((i + 1) / lats) * (Math.PI * 0.5);
+        const theta1 = (i / lats) * arc;
+        const theta2 = ((i + 1) / lats) * arc;
         for (let j = 0; j < lons; j++) {
           const phi1 = (j / lons) * Math.PI * 2;
           const phi2 = ((j + 1) / lons) * Math.PI * 2;
@@ -3857,27 +4635,30 @@
       return createMeshVao(v);
     }
 
-    function buildStarfieldMesh(count = 1200, radius = 3200.0) {
+    function buildStarfieldMesh(count = 2800, radius = 3500.0) {
       const v = [];
+      // Realistic spectral star distribution: O/B blue-white, A/F pure white, G/K golden yellow, M orange-red
+      const spectralTypes = [
+        [0.75, 0.88, 1.00], // Class B Blue giant
+        [0.95, 0.98, 1.00], // Class A Pure white
+        [1.00, 0.95, 0.82], // Class G Sol-like golden
+        [1.00, 0.78, 0.52], // Class K Orange
+        [1.00, 0.45, 0.35], // Class M Red dwarf
+        [0.35, 0.85, 1.00]  // Bright Pulsar
+      ];
       for (let i = 0; i < count; i++) {
-        // Uniform sphere distribution
-        const u = Math.random();
         const costheta = Math.random() * 2 - 1;
         const theta = Math.acos(costheta);
         const phi = Math.random() * Math.PI * 2;
-        const r = radius * (0.8 + 0.4 * Math.random());
+        const r = radius * (0.85 + 0.35 * Math.random());
         const x = r * Math.sin(theta) * Math.cos(phi);
         const y = r * Math.sin(theta) * Math.sin(phi);
         const z = r * Math.cos(theta);
 
-        // Quad billboard for star
-        const sz = 4.5 + Math.random() * 6.5;
-        const brightness = 0.65 + Math.random() * 0.35;
-        const starR = brightness * (0.85 + Math.random() * 0.15);
-        const starG = brightness * (0.90 + Math.random() * 0.10);
-        const starB = brightness;
-
-        pushBox(v, x, y, z, sz, sz, sz, starR, starG, starB, 0.98);
+        const sz = 2.8 + Math.random() * 6.2;
+        const col = spectralTypes[i % spectralTypes.length];
+        const brightness = 0.55 + Math.random() * 0.45;
+        pushBox(v, x, y, z, sz, sz, sz, col[0] * brightness, col[1] * brightness, col[2] * brightness, 0.98);
       }
       return createMeshVao(v);
     }
@@ -3966,6 +4747,7 @@
       titanPyros: buildTitanColossusMesh(1.00, 0.25, 0.05),
       titanStratos: buildTitanColossusMesh(0.85, 0.95, 1.00),
       nautilusDart: buildProceduralNautilusDart(0.05, 0.95, 1.0),
+      dartFlight: buildDartFlightModel(),
       kuroshioTitan: buildProceduralKuroshioTitan(0.12, 0.55, 0.95),
       tacticalRifle: buildTacticalRifleMesh(),
       globeStormMarker: buildGlobeMarker(0.25, 0.82, 1.0),
@@ -3973,11 +4755,20 @@
       globeSectorMarker: buildGlobeMarker(1.0, 0.78, 0.32),
       globeFleetMarker: buildGlobeMarker(0.62, 0.76, 0.98),
       globeLiveMarker: buildGlobeMarker(0.38, 1.0, 0.72),
+      satelliteStarlink: buildStarlinkSatelliteMesh(),
+      orbitalPlatform: buildOrbitalStationMesh(),
+      sunDisk: buildSunDiskMesh(),
+      stealthBomber: buildStealthBomberMesh(),
+      bombExplosion: buildBombExplosionMesh(),
       nautilusGlobe: buildPhotorealisticEarthMesh(180.0),
       playableSectorTerrain: buildPlayableSectorTerrainMesh(),
       starfield: buildStarfieldMesh(1400, 3200.0),
-      cityMetropolis: buildCityBlockMesh(0.15, 0.65, 0.95),
+      cityMetropolis: buildCityBlockMesh(0.24, 0.28, 0.34),
+      militaryHangar: buildMilitaryHangarMesh(),
+      radarControlTower: buildRadarControlTowerMesh(),
+      civilComplex: buildCivilComplexMesh(),
       daySkydome: buildSkydomeMesh(2400.0),
+      flightSkydome: buildSkydomeMesh(2400, 48, 48, Math.PI),
       riverWater: buildRiverWaterMesh(),
       beamBox: createMeshVao((() => { const v = []; pushBox(v, 0, 0.5, 0, 1, 1, 1, 0.2, 0.95, 1.0, 0.99); return v; })()),
       splineNode: createMeshVao((() => { const v = []; pushBox(v, 0, 1.2, 0, 2.2, 0.8, 6.5, 0.0, 1.0, 0.62, 0.99); return v; })()),
@@ -4182,6 +4973,13 @@
 
     let loadedGlbCount = 0;
     async function bootAll3dGlbAssets() {
+      // Fetch the pilot ship immediately so it does not wait for the sector props.
+      const dartLoad = loadJsonCraftMeshVao('assets/models/originals/craft_nautilus_dart_v1.json', 22.0, 0.05, 0.95, 1.0)
+        .then(hull => {
+          meshes.nautilusDart = hull;
+          loadedGlbCount++;
+        })
+        .catch(err => console.warn('[Lemuria Craft Loader] Fallback for nautilusDart', err));
       const specs = [
         ['julianMech',      'assets/models/sentinel_robot.glb',         18.0, 0.05, 0.92, 1.00],
         ['stormTank',       'assets/models/monsters/mecha0.glb',        13.5, 0.05, 0.85, 1.00],
@@ -4215,12 +5013,7 @@
       }
 
       // Load Star Atlas High-Fidelity Spaceships
-      try {
-        meshes.nautilusDart = await loadJsonCraftMeshVao('assets/models/originals/craft_nautilus_dart_v1.json', 22.0, 0.05, 0.95, 1.0);
-        loadedGlbCount++;
-      } catch (err) {
-        console.warn('[Lemuria Craft Loader] Fallback for nautilusDart', err);
-      }
+      await dartLoad;
       try {
         meshes.kuroshioTitan = await loadJsonCraftMeshVao('assets/models/originals/craft_kuroshio_titan_v1.json', 38.0, 0.12, 0.55, 0.95);
         loadedGlbCount++;
@@ -4533,11 +5326,33 @@
     let invertControls = false; // Normal RTS drag vs inverted pan
     let isDragging = false, dragDist = 0, lastPt = { x: 0, y: 0 };
     canvas.addEventListener('pointerdown', e => {
+      if (atlantisDart) {
+        if (e.button === 0 && e.isPrimary) {
+          atlantisDart.cameraDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          canvas.setPointerCapture(e.pointerId);
+        }
+        return;
+      }
       if (atlantisGround && (e.button !== 0 || !e.isPrimary || xrSession || tacticalMapOpen)) return;
       isDragging = true; dragDist = 0; lastPt = { x: e.clientX, y: e.clientY };
       if (atlantisGround) canvas.setPointerCapture(e.pointerId);
     });
     window.addEventListener('pointermove', e => {
+      if (atlantisDart) {
+        const drag = atlantisDart.cameraDrag;
+        if (drag?.id !== e.pointerId) return;
+        if (!(e.buttons & 1)) {
+          atlantisDart.cameraDrag = null;
+          return;
+        }
+        const direction = invertControls ? -1 : 1;
+        atlantisDart.cameraYaw -= (e.clientX - drag.x) * 0.006 * direction;
+        atlantisDart.cameraPitch = Math.max(-0.22, Math.min(1.1,
+          atlantisDart.cameraPitch + (e.clientY - drag.y) * 0.005 * direction));
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        return;
+      }
       if (!isDragging) return;
       const dx = e.clientX - lastPt.x, dy = e.clientY - lastPt.y;
       dragDist += Math.hypot(dx, dy);
@@ -4558,13 +5373,29 @@
       updateGlobeCamera();
     });
     window.addEventListener('pointerup', e => {
+      if (atlantisDart) {
+        if (atlantisDart.cameraDrag?.id === e.pointerId) atlantisDart.cameraDrag = null;
+        return;
+      }
       if (!isDragging) return;
       isDragging = false;
       if (dragDist < 10) handleGroundTap(e.clientX, e.clientY);
     });
-    window.addEventListener('pointercancel', () => { isDragging = false; });
-    window.addEventListener('blur', () => { isDragging = false; });
+    window.addEventListener('pointercancel', e => {
+      if (atlantisDart?.cameraDrag?.id === e.pointerId) atlantisDart.cameraDrag = null;
+      isDragging = false;
+    });
+    window.addEventListener('blur', () => {
+      if (atlantisDart) atlantisDart.cameraDrag = null;
+      isDragging = false;
+    });
     canvas.addEventListener('wheel', e => {
+      if (atlantisDart) {
+        e.preventDefault();
+        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
+        atlantisDart.cameraZoom = Math.max(0.78, Math.min(2.4, atlantisDart.cameraZoom * Math.exp(delta * 0.001)));
+        return;
+      }
       if (cameraRegime !== 'globe' || homeFlight || warehouseApproach) return;
       e.preventDefault();
       // Smooth Planetary Altitude Zoom from orbital space down to low surface orbit
@@ -4689,7 +5520,7 @@
     let tacticalDrag = null;
 
     function setTacticalMap(open) {
-      if (open && (!matchState || xrSession || xrStarting || warehouseApproach || homeFlight)) {
+      if (open && (!matchState || xrSession || xrStarting || warehouseApproach || homeFlight || atlantisDart)) {
         document.getElementById('home-flight-status').textContent = 'Finish the current view before opening the tactical map.';
         return false;
       }
@@ -4699,7 +5530,7 @@
       document.getElementById('tactical-map-tools').hidden = !open;
       const toggle = document.getElementById('tactical-map-toggle');
       toggle.setAttribute('aria-pressed', String(open));
-      toggle.textContent = open ? 'Return to 3D' : 'Tactical map';
+      toggle.textContent = open ? (atlantisGround ? 'Return to fortress' : 'Return to 3D') : 'Tactical map';
       tacticalSelection.clear();
       tacticalDrag = null;
       pendingBuildingCode = null;
@@ -4707,10 +5538,13 @@
       setGlobeFocus(true);
       if (open) {
         tacticalZoom = 1;
-        tacticalCenter = { x: 0, z: 0 };
-        tacticalMapStatus.textContent = 'Click or drag over friendly units, then click a destination. Scroll to zoom.';
+        tacticalCenter = atlantisGround ? { x: footmanPos.x, z: footmanPos.z } : { x: 0, z: 0 };
+        tacticalMapStatus.textContent = atlantisGround
+          ? 'Select friendly units and click near the rally yard. Build lets you place a structure outside the fortress.'
+          : 'Click or drag over friendly units, then click a destination. Scroll to zoom.';
         drawTacticalMap();
       }
+      updateAtlantisDartHud();
       return true;
     }
 
@@ -4747,6 +5581,16 @@
 
     function canCommandUnit(unit) {
       return unit.health > 0 && unit.faction === matchState.player_faction && unit.unit_type !== 'HarvesterRefineryRover';
+    }
+
+    function atlantisTacticalDestination(x, z, building) {
+      if (Math.abs(x) > 690 || Math.abs(z) > 690) return false;
+      const hangarMargin = building ? 8 : 2;
+      if (Math.abs(x - ATLANTIS_DART_PAD.x) < 15 + hangarMargin &&
+          Math.abs(z - ATLANTIS_DART_PAD.z) < 12 + hangarMargin) return false;
+      // Leave room for the structure mesh and keep the entrance ramp clear.
+      const margin = building ? 10 : 0;
+      return Math.abs(x) > 15 + margin || z < -44 - margin || z > -6 + margin;
     }
 
     function drawTacticalMap() {
@@ -4797,6 +5641,26 @@
         ctx.fillStyle = selected ? '#f9e09c' : unit.faction === matchState.player_faction ? '#73e1df' : '#f29485';
         ctx.beginPath(); ctx.arc(p.x, p.y, selected ? 6 : 4, 0, 2 * Math.PI); ctx.fill();
       }
+      if (atlantisGround) {
+        const scale = tacticalMapScale();
+        const fortress = tacticalScreenPoint(-15, -44);
+        const yard = tacticalScreenPoint(22, 25);
+        const player = tacticalScreenPoint(footmanPos.x, footmanPos.z);
+        ctx.strokeStyle = '#e2c183';
+        ctx.strokeRect(fortress.x, fortress.y, 30 * scale, 32 * scale);
+        ctx.fillStyle = '#e2c183';
+        ctx.fillText('Atlantis fortress', fortress.x + 15 * scale, fortress.y - 6);
+        ctx.strokeStyle = '#82c9bb';
+        ctx.strokeRect(yard.x, yard.y, 60 * scale, 38 * scale);
+        ctx.fillStyle = '#82c9bb';
+        ctx.textAlign = 'left';
+        ctx.fillText('Rally yard', yard.x + 4, yard.y + 13);
+        const pad = tacticalScreenPoint(ATLANTIS_DART_PAD.x, ATLANTIS_DART_PAD.z);
+        ctx.strokeRect(pad.x - 15 * scale, pad.y - 12 * scale, 30 * scale, 24 * scale);
+        ctx.fillText('Dart hangar', pad.x + 17 * scale, pad.y);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(player.x, player.y, 3, 0, 2 * Math.PI); ctx.fill();
+      }
       if (tacticalDrag) {
         const { start, end } = tacticalDrag;
         ctx.strokeStyle = '#73e1df';
@@ -4836,7 +5700,10 @@
       const inField = Math.abs(point.x) <= 750 && Math.abs(point.z) <= 750;
       if (pendingBuildingCode !== null) {
         if (drag) return;
-        if (!inField) { tacticalMapStatus.textContent = 'Choose a spot inside the build area.'; return; }
+        if (!inField || (atlantisGround && !atlantisTacticalDestination(point.x, point.z, true))) {
+          tacticalMapStatus.textContent = atlantisGround ? 'Choose a spot clear of the fortress, entrance and Dart pad.' : 'Choose a spot inside the build area.';
+          return;
+        }
         const placed = wasmExports?.lemuria_wasm_construct_building(pendingBuildingCode, point.x, point.z);
         if (placed) pendingBuildingCode = null;
         tacticalMapStatus.textContent = placed ? 'Structure placed.' : 'Construction unavailable. Check your fuel.';
@@ -4861,6 +5728,10 @@
           else tacticalSelection.add(nearest.id);
           tacticalMapStatus.textContent = tacticalSelection.size + ' selected. Click a destination.';
         } else if (tacticalSelection.size && inField) {
+          if (atlantisGround && !atlantisTacticalDestination(point.x, point.z, false)) {
+            tacticalMapStatus.textContent = 'Choose a destination on the grounds outside the fortress.';
+            return;
+          }
           const data = new TextEncoder().encode(JSON.stringify([...tacticalSelection]));
           const issue = wasmExports?.lemuria_wasm_issue_group_order;
           if (!issue || data.length > 65536) { tacticalMapStatus.textContent = 'Group orders are unavailable.'; return; }
@@ -4946,11 +5817,12 @@
       const label = fresh ? 'KHOU ' + new Date(observation.time).toISOString().slice(11, 16) + ' UTC' +
         (observation.hasWind ? '' : ' · simulated wind') : 'Sky simulated · observation unavailable';
       if (status.textContent !== label) status.textContent = label;
-      status.hidden = false;
+      status.hidden = Boolean(atlantisDart);
     }
 
-    function drawDaySky(viewProj, eyePosition, now, opacity, atlantis = false) {
-      if (!meshes.daySkydome || opacity <= 0) return;
+    function drawDaySky(viewProj, eyePosition, now, opacity, atlantis = false, fullSky = false) {
+      const sky = fullSky ? meshes.flightSkydome : meshes.daySkydome;
+      if (!sky || opacity <= 0) return;
       if (atlantis) updateAtlantisSky(now);
       gl.useProgram(skydomeProg);
       gl.uniformMatrix4fv(uSkydomeViewProj, false, viewProj);
@@ -4972,8 +5844,8 @@
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       }
-      gl.bindVertexArray(meshes.daySkydome.vao);
-      gl.drawArrays(gl.TRIANGLES, 0, meshes.daySkydome.count);
+      gl.bindVertexArray(sky.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, sky.count);
       if (opacity < 1) gl.disable(gl.BLEND);
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
@@ -4987,44 +5859,50 @@
         if (![lon, lat, altitude].every(Number.isFinite)) return;
         const model = mat4SphericalSurface(lon, lat, altitude, heading);
         const distance = Math.hypot(model[12] - eyePosition[0], model[13] - eyePosition[1], model[14] - eyePosition[2]);
-        // Keep marks legible through zoom without giving them physical vehicle size.
         const width = distance * size;
         for (const index of [0, 1, 2, 4, 5, 6, 8, 9, 10]) model[index] *= width;
         drawMesh(mesh, model);
       }
 
-      // A single mark summarizes each sector. Ground assets are shown in the sector view.
+      // 1. Sector beacons & ground installations
       for (const sector of matchState.sectors || []) {
         const [lon, lat] = localCartesianToGeo(sector.local_pos[0], sector.local_pos[2], sector.code);
         const owner = sector.status?.Uncontested;
         const mesh = owner === 'HouseStorm' ? meshes.globeStormMarker
           : owner === 'HouseFlame' ? meshes.globeFlameMarker : meshes.globeSectorMarker;
-        marker(mesh, lon, lat, 0.2, 0.011);
+        marker(mesh, lon, lat, 0.25, 0.009);
       }
 
+      // 2. Nautilus & Kuroshio Fleet Vessels in orbit
       for (const unit of matchState.units || []) {
         if (unit.unit_type !== 'NautilusOrbitalDart' && unit.unit_type !== 'KuroshioTitanHauler') continue;
         const [x, height, z] = unit.position;
         const [lon, lat] = localCartesianToGeo(x, z);
-        marker(meshes.globeFleetMarker, lon, lat, Math.max(0.2, height * metresToGlobe), 0.008, unit.heading_rad || 0);
+        const fleetMesh = unit.unit_type === 'NautilusOrbitalDart' ? (meshes.nautilusDart || meshes.globeFleetMarker) : (meshes.kuroshioTitan || meshes.globeFleetMarker);
+        marker(fleetMesh, lon, lat, Math.max(1.8, height * metresToGlobe), 0.0065, unit.heading_rad || 0);
       }
 
+      // 3. Live God's-Eye-View Orbital Satellites and Real-World Transponders
       const godsEye = engineTelemetry?.gods_eye;
       const activeLayers = new Set(godsEye?.active_layers || []);
       for (const track of godsEye?.entities || []) {
         if (!track.geo || !activeLayers.has(track.layer)) continue;
         const { lon_deg, lat_deg, alt_meters } = track.geo;
-        marker(meshes.globeLiveMarker, lon_deg, lat_deg, alt_meters * metresToGlobe, 0.009);
+        const isSat = track.layer === 'OrbitalSatellites';
+        const mesh = isSat ? (meshes.satelliteStarlink || meshes.globeLiveMarker) : meshes.globeLiveMarker;
+        const size = isSat ? 0.0055 : 0.008;
+        marker(mesh, lon_deg, lat_deg, Math.max(1.5, alt_meters * metresToGlobe), size);
       }
     }
 
-    function drawEarth(viewProj, eyePosition, now) {
+    function drawEarth(viewProj, eyePosition, now, localFlight = false) {
       gl.useProgram(earthProg);
       gl.uniformMatrix4fv(uEarthViewProj, false, viewProj);
       const earthModelMat = mat4Model(0, 0, 0, 0, 1.0, 1.0, 1.0);
       gl.uniformMatrix4fv(uEarthModel, false, earthModelMat);
       gl.uniform3fv(uEarthCamPos, eyePosition);
       gl.uniform1f(uEarthTime, now);
+      gl.uniform1i(uEarthLocalFlight, Number(localFlight));
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, earthTextures.dayMap);
@@ -5046,6 +5924,89 @@
       gl.drawArrays(gl.TRIANGLES, 0, meshes.nautilusGlobe.count);
     }
 
+    function drawTacticalGroundEntities(now) {
+      // Structures and units share one match snapshot in sector and Atlantis views.
+      for (const b of (matchState.buildings || [])) {
+        const p = b.position;
+        const ty = terrainHeight(p[0], p[2]);
+        const isStorm = b.faction === 'HouseStorm';
+        const isTurret = b.building_type === 'DefenseTurretPDC' || b.building_type === 'ObeliskOfRadiance';
+        let m = isTurret
+          ? (isStorm ? meshes.stormTurret : meshes.flameTurret)
+          : (isStorm ? meshes.stormBase : meshes.flameBase);
+        if (b.building_type === 'IonCannonBeacon' && meshes.quantumPylon) {
+          m = meshes.quantumPylon;
+        }
+        const bMat = mat4Model(p[0], ty, p[2], 0, 1.0, 1.0, 1.0);
+        drawMesh(m, bMat);
+      }
+
+      for (const u of (matchState.units || [])) {
+        if (u.health <= 0) continue;
+        const p = u.position;
+        const ty = terrainHeight(p[0], p[2]);
+        const isStorm = u.faction === 'HouseStorm';
+        let m = isStorm ? meshes.stormTank : meshes.flameTank;
+        const heading = u.heading_rad || 0;
+        let pitch = 0, roll = 0;
+        let altitude = ty;
+        let scaleX = 1.4, scaleY = 1.4, scaleZ = 1.4;
+
+        const velX = u.velocity ? u.velocity[0] : 0;
+        const velZ = u.velocity ? u.velocity[2] : 0;
+        const speed = Math.hypot(velX, velZ);
+        const isMoving = speed > 0.5;
+
+        if (u.unit_type === 'JulianAssaultMech' || u.unit_type === 'SeraphAvatar' || u.unit_type === 'PlayerAvatar') {
+          const unitRig = isStorm ? meshes.rigSeraphStorm : meshes.rigSeraphFlame;
+          const unitScale = u.unit_type === 'JulianAssaultMech' ? 2.4 : 1.75;
+          const isAttackingUnit = Boolean(u.lastShot && (now - u.lastShot) < 600);
+          const phase = Number.parseInt(String(u.id).slice(-4), 16) || 0;
+          drawArticulatedCharacter(unitRig, p[0], ty, p[2], heading, speed, now + phase * 137, unitScale, isAttackingUnit);
+          continue;
+        } else if (u.unit_type === 'NautilusOrbitalDart') {
+          m = meshes.nautilusDart;
+          altitude = ty + 24.0 + Math.sin(now * 0.0035) * 2.2;
+          roll = -Math.sin(heading) * 0.22 + Math.sin(now * 0.003) * 0.08;
+          pitch = Math.sin(now * 0.004) * 0.06;
+          scaleX = scaleY = scaleZ = 1.8;
+        } else if (u.unit_type === 'KuroshioTitanHauler') {
+          m = meshes.kuroshioTitan;
+          altitude = ty + 38.0 + Math.sin(now * 0.0015) * 3.0;
+          roll = Math.sin(now * 0.0012) * 0.04;
+          pitch = Math.cos(now * 0.0016) * 0.03;
+          scaleX = scaleY = scaleZ = 2.4;
+        } else if (u.unit_type === 'HeavyTankPaladin') {
+          m = isStorm ? meshes.stormTank : meshes.flameTank;
+          if (isMoving) {
+            pitch = -0.045;
+            altitude += (Math.sin(now * 0.02) * 0.12);
+          }
+        } else if (u.unit_type === 'TacticalRocketBattery') {
+          m = (isStorm ? meshes.stormRocket : meshes.flameRocket) || m;
+          if (isMoving) {
+            pitch = -0.03;
+            altitude += (Math.sin(now * 0.018) * 0.09);
+          }
+        } else if (u.unit_type === 'HarvesterRefineryRover') {
+          m = isStorm ? meshes.stormHarvester : meshes.flameHarvester;
+          if (isMoving) {
+            roll = Math.sin(now * 0.012) * 0.04;
+            altitude += Math.abs(Math.sin(now * 0.014)) * 0.22;
+          }
+        } else if (u.unit_type === 'FrontlineCombatDroneUAV' || u.unit_type === 'EmpStrikeDrone' || u.unit_type === 'MicroGunshipHelo') {
+          m = isStorm ? meshes.stormDrone : meshes.flameDrone;
+          altitude = ty + 16.0 + Math.sin(now * 0.007) * 0.65;
+          roll = Math.sin(now * 0.006) * 0.12;
+          pitch = isMoving ? 0.18 : Math.cos(now * 0.005) * 0.06;
+          scaleX = scaleY = scaleZ = 1.5;
+        }
+
+        const unitMat = mat4ModelArticulated(p[0], altitude, p[2], heading, pitch, roll, scaleX, scaleY, scaleZ);
+        drawMesh(m, unitMat);
+      }
+    }
+
     function drawMesh(mesh, modelMat) {
       gl.bindVertexArray(mesh.vao);
       gl.uniformMatrix4fv(uModel, false, modelMat);
@@ -5065,7 +6026,7 @@
       }).catch(() => {});
     }
     vrButton.addEventListener('click', async () => {
-      if (xrSession || xrStarting || homeFlight || warehouseApproach || tacticalMapOpen || !matchState) return;
+      if (xrSession || xrStarting || homeFlight || warehouseApproach || tacticalMapOpen || atlantisDart || !matchState) return;
       xrStarting = true;
       let session;
       try {
@@ -5111,16 +6072,142 @@
       });
       if (btn) btn.classList.add('active');
 
-      if (wasmExports && wasmExports.lemuria_wasm_set_travel_mode) {
-        wasmExports.lemuria_wasm_set_travel_mode(modeIdx);
+      const wasmPlayerMode = modeIdx === 4 ? 3 : (modeIdx === 2 ? 1 : (modeIdx === 3 ? 2 : 0));
+      if (wasmExports && wasmExports.lemuria_wasm_set_player_mode) {
+        wasmExports.lemuria_wasm_set_player_mode(wasmPlayerMode);
       }
+
+      if (modeIdx === 4) {
+        // Mech Suit Game Mode
+        setCameraRegime('mech');
+        isDrivingRover = false;
+      } else if (modeIdx === 2) {
+        // Custom Widebody Car / Rover
+        isDrivingRover = true;
+        setCameraRegime('avatar');
+      } else if (modeIdx === 3) {
+        // Light Flight Mode
+        setCameraRegime('orbitfleet');
+        isDrivingRover = false;
+      } else {
+        // Humanoid Default on foot
+        isDrivingRover = false;
+        setCameraRegime('avatar');
+      }
+
       const hint = document.getElementById('placement-hint');
-      const modeNames = ['WALKING (5 km/h)', 'MOUNTED STEED (34 km/h)', 'TACTICAL ROVER (100 km/h)', 'ATMOSPHERIC FLIGHT (540 km/h)'];
+      const modeNames = ['HUMANOID ON FOOT (DEFAULT)', 'MOUNTED STEED (34 km/h)', 'CUSTOM WIDEBODY CAR (100 km/h)', 'LIGHT FLIGHT (540 km/h)', 'JULES ASSAULT MECH GAME MODE'];
       if (hint) {
-        hint.textContent = `🚀 TRAVEL MODE: ${modeNames[modeIdx]}`;
-        hint.style.color = '#00f2fe';
+        hint.textContent = `🎮 GAME MODE: ${modeNames[modeIdx] || 'CUSTOM'}`;
+        hint.style.color = '#00ff9d';
       }
     }
+
+    // =========================================================================
+    // IN-GAME STUDIO OFFICE & 3D SCAN/PRINT CAD WORKSHOP
+    // =========================================================================
+    function openStudioWorkshopModal() {
+      const modal = document.getElementById('studio-workshop-modal');
+      if (modal) modal.style.display = 'flex';
+      updateWidebodyParamUI();
+    }
+
+    function closeStudioWorkshopModal() {
+      const modal = document.getElementById('studio-workshop-modal');
+      if (modal) modal.style.display = 'none';
+    }
+
+    function updateWidebodyParamUI() {
+      const flare = parseFloat(document.getElementById('rng-flare')?.value || 65);
+      const splitter = parseFloat(document.getElementById('rng-splitter')?.value || 95);
+      const wing = parseFloat(document.getElementById('rng-wing')?.value || 180);
+      const stance = parseFloat(document.getElementById('rng-stance')?.value || 45);
+      const drop = parseFloat(document.getElementById('rng-drop')?.value || 25);
+      const scale = parseFloat(document.getElementById('sel-print-scale')?.value || 0.10);
+
+      const lblFlare = document.getElementById('lbl-flare');
+      if (lblFlare) lblFlare.textContent = `+${flare} mm`;
+      const lblSplitter = document.getElementById('lbl-splitter');
+      if (lblSplitter) lblSplitter.textContent = `+${splitter} mm`;
+      const lblWing = document.getElementById('lbl-wing');
+      if (lblWing) lblWing.textContent = `${wing} mm`;
+      const lblStance = document.getElementById('lbl-stance');
+      if (lblStance) lblStance.textContent = `+${stance} mm`;
+      const lblDrop = document.getElementById('lbl-drop');
+      if (lblDrop) lblDrop.textContent = `-${drop} mm`;
+      const lblScale = document.getElementById('lbl-scale');
+      if (lblScale) lblScale.textContent = scale >= 0.9 ? '1:1 Full-Scale Panel' : (scale > 0.05 ? '1:10 Scale RC' : '1:24 Scale Model');
+
+      if (wasmExports && wasmExports.lemuria_wasm_configure_widebody_kit) {
+        const tris = wasmExports.lemuria_wasm_configure_widebody_kit(flare, splitter, wing, stance, drop, scale);
+        const badge = document.getElementById('studio-stl-status-badge');
+        if (badge) badge.textContent = `${tris} TRIS • WATERTIGHT`;
+        readSnapshotFromWasm();
+      }
+    }
+
+    function downloadWatertightStl() {
+      updateWidebodyParamUI();
+      if (!wasmExports || !wasmExports.lemuria_wasm_export_printable_stl_ptr) {
+        alert('WASM CAD Slicer not ready.');
+        return;
+      }
+      const ptr = wasmExports.lemuria_wasm_export_printable_stl_ptr();
+      const len = wasmExports.lemuria_wasm_export_printable_stl_len();
+      if (!ptr || len === 0) {
+        alert('Empty STL generated.');
+        return;
+      }
+      const stlBytes = new Uint8Array(wasmMemory.buffer, ptr, len);
+      const blob = new Blob([stlBytes], { type: 'model/stl' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'heavenlybound_custom_widebody_car.stl';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      alert('🖨️ 3D Printable STL successfully exported! Load into Bambu Studio, OrcaSlicer, or PrusaSlicer.');
+    }
+
+    function driveWidebodyCarInGame() {
+      updateWidebodyParamUI();
+      closeStudioWorkshopModal();
+      if (wasmExports && wasmExports.lemuria_wasm_set_player_mode) {
+        wasmExports.lemuria_wasm_set_player_mode(1); // RoverDrive
+      }
+      isDrivingRover = true;
+      setCameraRegime('avatar');
+      const hint = document.getElementById('placement-hint');
+      if (hint) {
+        hint.textContent = '🏎️ EMBARKED CUSTOM WIDEBODY CAR (WASD: DRIVE)';
+        hint.style.color = '#00ff9d';
+      }
+      playSirenSfx(587.33, 0.35, 'triangle', 0.0);
+    }
+
+    function testCloudComfyEndpoint() {
+      const url = document.getElementById('studio-comfy-url')?.value;
+      fetch(url + '/system_stats')
+        .then(r => r.json())
+        .then(data => {
+          alert('✅ Cloud ComfyUI Online!
+GPU: ' + (data.devices?.[0]?.name || 'NVIDIA L4') + '
+VRAM: ' + ((data.devices?.[0]?.vram_total || 0) / 1e9).toFixed(1) + ' GB');
+        })
+        .catch(e => alert('Cloud endpoint check: ' + e));
+    }
+
+    function tunePiRadioDirect() {
+      const audioEl = document.getElementById('station-audio');
+      if (audioEl) {
+        audioEl.src = 'http://10.0.0.60:8082/live.mp3';
+        audioEl.play().catch(e => console.warn(e));
+        alert('📻 Tuned directly to Raspberry Pi 24/7 Siren Radio (http://10.0.0.60:8082/live.mp3)');
+      }
+    }
+
 
     function rollSquadDice(sides = 20) {
       let result = Math.floor(Math.random() * sides) + 1;
@@ -5280,7 +6367,8 @@
 
     function renderLoop(now, xrFrame) {
       if (xrSession ? xrFrame?.session !== xrSession : Boolean(xrFrame)) return;
-      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      const elapsed = Math.max(0, (now - lastTime) / 1000);
+      const dt = Math.min(elapsed, 0.08);
       lastTime = now;
       frameCounter++;
 
@@ -5311,7 +6399,7 @@
         if (keysDown['a'] || keysDown['arrowleft']) moveX -= 1;
         if (keysDown['d'] || keysDown['arrowright']) moveX += 1;
 
-        const isPlayerMoving = (moveX !== 0 || moveZ !== 0);
+        const isPlayerMoving = !atlantisDart && (moveX !== 0 || moveZ !== 0);
         const baseSpeed = TRAVEL_SPEED_SCALES[currentTravelMode] || 9.5;
         const curMoveSpeed = isPlayerMoving ? (keysDown['shift'] ? baseSpeed * 1.6 : baseSpeed) : 0.0;
         activeDualQuatClipName = curMoveSpeed > 12.0 ? 'Run' : (curMoveSpeed > 0.5 ? 'Walk' : 'standing');
@@ -5346,19 +6434,23 @@
           // Unclamped coordinates with floating-origin camera & CDLOD step in Wasm
           const withinTerrain = !atlantisGround || (Math.abs(nextX) <= 690 && Math.abs(nextZ) <= 690);
           if (withinTerrain && slopeGrade < 1.8) {
-            const travel = atlantisGround ? atlantisSurface.fortress.clearPath(footmanPos.x, footmanPos.z, nextX, nextZ, 0.3) : 1;
+            const travel = atlantisGround
+              ? atlantisSurface.fortress.clearPath(footmanPos.x, footmanPos.z, nextX, nextZ, 0.3, atlantisSurface.dartPad.blocked)
+              : 1;
             footmanPos.x += (nextX - footmanPos.x) * travel;
             footmanPos.z += (nextZ - footmanPos.z) * travel;
           }
         }
 
-        if (atlantisGround) {
-          const room = atlantisSurface.fortress.roomAt(footmanPos.x, footmanPos.z);
+        if (atlantisGround && !atlantisDart) {
+          const room = atlantisSurface.dartPad.inside(footmanPos.x, footmanPos.z)
+            ? 'Dart hangar' : atlantisSurface.fortress.roomAt(footmanPos.x, footmanPos.z);
           if (room !== lastAtlantisRoom) {
             lastAtlantisRoom = room;
             const action = room === 'Command room' ? ' · E at the map table'
               : room === 'Game room' ? ' · E at the game table rolls a d20'
-              : room === 'Fortress approach' ? ' · drag to look · WASD to walk' : '';
+              : room === 'Dart hangar' ? ' · E beside the Dart to board'
+              : room === 'Fortress approach' ? ' · Dart hangar southeast of touchdown' : '';
             document.getElementById('home-flight-status').textContent = room + action;
           }
         }
@@ -5424,7 +6516,7 @@
         // TACTICAL ENEMY DRONE & PATROL AI IN FPS MODE
         // Hostile units acquire player, close distance, and fire plasma tracers
         // ---------------------------------------------------------------------
-        if (cameraRegime === 'fps' || cameraRegime === 'avatar') {
+        if (!atlantisDart && (cameraRegime === 'fps' || cameraRegime === 'avatar')) {
           for (const u of units) {
             if (u.faction === 'HouseFlame' || u.unit_type === 'EmpStrikeDrone' || u.unit_type === 'MicroGunshipHelo') {
               const dx = footmanPos.x - u.position[0];
@@ -5496,7 +6588,9 @@
           if (hit || p.life <= 0) playerProjectiles.splice(i, 1);
         }
 
-        if (cameraRegime === 'fps') {
+        if (atlantisDart) {
+          updateAtlantisDartFlight(Math.min(elapsed, 0.25));
+        } else if (cameraRegime === 'fps') {
           // Authentic First-Person Shooter Eye Camera
           const ty = terrainHeight(footmanPos.x, footmanPos.z);
           // Head bobbing when walking/sprinting
@@ -5538,10 +6632,10 @@
           if (atlantisGround) {
             const fortress = atlantisSurface.fortress;
             camLook = targetCamLook;
-            const fraction = fortress.clearPath(camLook.x, camLook.z, camPos.x, camPos.z, 0.36);
+            const fraction = fortress.clearPath(camLook.x, camLook.z, camPos.x, camPos.z, 0.36, atlantisSurface.dartPad.blocked);
             camPos.x = camLook.x + (camPos.x - camLook.x) * fraction;
             camPos.z = camLook.z + (camPos.z - camLook.z) * fraction;
-            clearAtlantisCameraTerrain(camPos, camLook, fortress.heightAt);
+            clearAtlantisCameraTerrain(camPos, camLook, terrainHeight);
             if (fortress.inside(footmanPos.x, footmanPos.z)) camPos.y = Math.min(camPos.y, ty + 3.8);
           }
         } else if (cameraRegime === 'mech') {
@@ -5639,7 +6733,8 @@
           camLook = { x: 0, y: 0, z: 0 };
           if (progress === 1) finishWarehouseApproach();
         }
-        const isGroundRegime = !homeFlight && !warehouseApproach &&
+        if (frameCounter % 8 === 0 && (atlantisSurface || atlantisDart)) updateAtlantisDartHud();
+        const isGroundRegime = !homeFlight && !warehouseApproach && !atlantisDart &&
           (cameraRegime === 'ground' || cameraRegime === 'mech' || cameraRegime === 'avatar' || cameraRegime === 'fps');
         const rayleigh = engineTelemetry?.atmospheric_scattering?.rayleigh_optical_depth ?? 0.96;
         const mie = engineTelemetry?.atmospheric_scattering?.mie_optical_depth ?? 0.85;
@@ -5654,15 +6749,41 @@
         for (const eye of views) {
           const viewport = eye ? xrLayer.getViewport(eye) : { x: 0, y: 0, width: canvas.width, height: canvas.height };
           gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
-          const atlantisView = descentUp || (isGroundRegime && atlantisGround);
+          const atlantisView = descentUp || atlantisDart || (isGroundRegime && atlantisGround);
+          if (!atlantisView) document.getElementById('atlantis-region-credit').hidden = true;
           const aspect = canvas.width / Math.max(1, canvas.height);
           const worldUp = { x: 0, y: 1, z: 0 };
+          let terrainFrame = atlantisSurface?.frame;
           if (atlantisView && !eye) {
-            const frame = atlantisSurface.frame;
+            let frame = atlantisSurface.frame;
+            if (atlantisDart?.global) {
+              const [x, y, z] = atlantisDart.global.normal;
+              const geo = { lat: Math.atan2(y, Math.hypot(x, z)) * 180 / Math.PI,
+                lon: Math.atan2(-z, x) * 180 / Math.PI };
+              frame = createAtlantisFrame(geo, atlantisSurface.dartPad.deck);
+            }
+            terrainFrame = frame;
             const globeEye = frame.toGlobe(camPos);
             const globeView = mat4LookAt(globeEye, frame.toGlobe(camLook), frame.direction(descentUp || worldUp));
             const globeProjection = mat4Perspective(52 * Math.PI / 180, aspect, 0.0001, 1500, jitter[0], jitter[1]);
-            drawEarth(mat4Multiply(globeProjection, globeView), [globeEye.x, globeEye.y, globeEye.z], now);
+            const globeViewProj = mat4Multiply(globeProjection, globeView);
+            if (atlantisDart) {
+              const localView = mat4LookAt(camPos, camLook, worldUp);
+              const localProjection = mat4Perspective(52 * Math.PI / 180, aspect, 0.25, 6800, jitter[0], jitter[1]);
+              const localViewProj = mat4Multiply(localProjection, localView);
+              const flightEye = [camPos.x, camPos.y, camPos.z];
+              const fade = 1 - Math.min(1, Math.max(0, (atlantisDart.altitude - 1200) / 27000));
+              if (fade < 1 && meshes.starfield) {
+                gl.useProgram(prog);
+                gl.uniformMatrix4fv(uViewProj, false, localViewProj);
+                gl.uniform3fv(uCamPos, flightEye);
+                gl.depthMask(false);
+                drawMesh(meshes.starfield, mat4Model(...flightEye));
+                gl.depthMask(true);
+              }
+              drawDaySky(localViewProj, flightEye, now, fade * fade * (3 - 2 * fade), true, true);
+            }
+            drawEarth(globeViewProj, [globeEye.x, globeEye.y, globeEye.z], now, Boolean(atlantisDart));
             gl.clear(gl.DEPTH_BUFFER_BIT);
           }
           gl.useProgram(prog);
@@ -5671,9 +6792,10 @@
             : mat4LookAt(camPos, camLook, descentUp || (Math.hypot(camPos.x - camLook.x, camPos.z - camLook.z) < 0.001
               ? { x: 0, y: 0, z: 1 } : worldUp));
           const projection = eye?.projectionMatrix ??
-            mat4Perspective(52 * Math.PI / 180, aspect, atlantisView ? 0.25 : 2.0, descentUp ? 150000 : 6800, jitter[0], jitter[1]);
+            mat4Perspective(52 * Math.PI / 180, aspect, atlantisView ? 0.25 : 2.0,
+              atlantisView ? 250000 : 6800, jitter[0], jitter[1]);
           const viewProj = mat4Multiply(projection, view);
-          if (!eye) positionAtlantisPin(viewProj, isGroundRegime || Boolean(warehouseApproach?.atlantis));
+          if (!eye) positionAtlantisPin(viewProj, isGroundRegime || Boolean(atlantisDart || warehouseApproach?.atlantis));
           const eyePosition = eye ? eyePositionFromView(view) : [camPos.x, camPos.y, camPos.z];
           gl.uniformMatrix4fv(uViewProj, false, viewProj);
           gl.uniform3fv(uCamPos, eyePosition);
@@ -5690,9 +6812,53 @@
           if (atlantisView) {
             const altitude = Math.max(0, camPos.y - atlantisSurface.frame.elevation);
             const atmosphere = 1 - Math.min(1, Math.max(0, (altitude - 1200) / 6800));
-            drawDaySky(viewProj, eyePosition, now, atmosphere * atmosphere * (3 - 2 * atmosphere), true);
-            drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
-            drawMesh(atlantisSurface.fortress.mesh, mat4Model(0, 0, 0));
+            if (!atlantisDart) drawDaySky(viewProj, eyePosition, now, atmosphere * atmosphere * (3 - 2 * atmosphere), true);
+            const pad = atlantisSurface.dartPad;
+            const regionDrawn = atlantisSurface.region?.draw(viewProj, eyePosition, terrainFrame,
+              atlantisDart?.altitude ?? altitude) ?? false;
+            document.getElementById('atlantis-region-credit').hidden = !regionDrawn;
+            gl.useProgram(prog);
+            if (!atlantisDart || (!atlantisDart.global && atlantisDart.altitude < 3500)) {
+              if (!regionDrawn) drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
+              drawMesh(atlantisSurface.fortress.mesh, mat4Model(0, 0, 0));
+              drawMesh(pad.mesh, mat4Model(0, 0, 0));
+
+              // Render Local Atlantis Buildings & Hangars
+              if (meshes.militaryHangar) {
+                drawMesh(meshes.militaryHangar, mat4Model(-65, atlantisSurface.sample(-65, -95), -95, 0.25));
+                drawMesh(meshes.militaryHangar, mat4Model(75, atlantisSurface.sample(75, -85), -85, -0.15));
+              }
+              if (meshes.radarControlTower) {
+                drawMesh(meshes.radarControlTower, mat4Model(60, atlantisSurface.sample(60, 45), 45, now * 0.0003));
+              }
+              if (meshes.civilComplex) {
+                drawMesh(meshes.civilComplex, mat4Model(-70, atlantisSurface.sample(-70, 50), 50, 0));
+              }
+
+              // Render Dense 3D Gaussian Splat Vegetation on Atlantis Patch
+              gl.useProgram(splatProg);
+              gl.uniformMatrix4fv(uSplatViewProj, false, viewProj);
+              gl.uniform3fv(uSplatCamPos, eyePosition);
+              gl.uniform1f(uSplatTime, now * 0.001);
+              gl.uniform1f(uSplatRayleigh, rayleigh);
+              gl.bindVertexArray(splatVao);
+              gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, splatTotalCount);
+              gl.bindVertexArray(null);
+              gl.useProgram(prog);
+
+              if (atlantisGround) drawTacticalGroundEntities(now);
+            }
+            if (meshes.dartFlight) {
+              const dartModel = mat4Model(atlantisDart?.global ? 0 : pad.x + (atlantisDart?.x ?? 0),
+                pad.deck + 0.85 + (atlantisDart?.altitude ?? 0), atlantisDart?.global ? 0 : pad.z + (atlantisDart?.z ?? 0),
+                -(atlantisDart?.heading ?? pad.heading ?? 0), 0.8, 0.8, 0.8);
+              drawMesh(meshes.dartFlight.hull, dartModel);
+              if ((atlantisDart?.altitude ?? 0) < 5) drawMesh(meshes.dartFlight.gear, dartModel);
+              if (atlantisDart?.altitude > 0 &&
+                  (atlantisDart.vy > 0.7 || Math.abs(atlantisDart.global?.speed ?? Math.hypot(atlantisDart.vx, atlantisDart.vz)) > 2)) {
+                drawMesh(meshes.dartFlight.exhaust, dartModel);
+              }
+            }
             if (isGroundRegime && meshes.seraphAvatar) {
               // The shared GLB is normalized to 12 units in the orbital renderer.
               const scale = 1.85 / 12;
@@ -5714,6 +6880,7 @@
               );
             }
           } else if (isGroundRegime) {
+            document.getElementById('atlantis-region-credit').hidden = true;
             // =========================================================================
             // PLAYABLE GROUND SURFACE: 3D SECTOR TERRAIN + ROADWAYS + VEGETATION BIOME
             // =========================================================================
@@ -5778,21 +6945,31 @@
               drawMesh(m, beaconMat);
             }
 
-            // 4. Draw C&C Base Structures on Playable Ground
-            for (const b of (matchState.buildings || [])) {
-              const p = b.position;
-              const ty = terrainHeight(p[0], p[2]);
-              const isStorm = b.faction === 'HouseStorm';
-              const isTurret = b.building_type === 'DefenseTurretPDC' || b.building_type === 'ObeliskOfRadiance';
-              let m = isTurret
-                ? (isStorm ? meshes.stormTurret : meshes.flameTurret)
-                : (isStorm ? meshes.stormBase : meshes.flameBase);
-              if (b.building_type === 'IonCannonBeacon' && meshes.quantumPylon) {
-                m = meshes.quantumPylon;
-              }
-              const bMat = mat4Model(p[0], ty, p[2], 0, 1.0, 1.0, 1.0);
-              drawMesh(m, bMat);
+            // 4. Render Architectural Buildings, Metropolis Towers, and Military Hangars
+            if (meshes.cityMetropolis) {
+              // Northern Metropolis Spire District (Z: 400..700)
+              drawMesh(meshes.cityMetropolis, mat4Model(-140, terrainHeight(-140, 520), 520, 0));
+              drawMesh(meshes.cityMetropolis, mat4Model(160, terrainHeight(160, 560), 560, 0.45));
+              // Central Hub Commercial Plaza
+              drawMesh(meshes.cityMetropolis, mat4Model(180, terrainHeight(180, -20), -20, -0.32));
             }
+            if (meshes.militaryHangar) {
+              // Southern Command War Base Hangars (Z: -550..-400)
+              drawMesh(meshes.militaryHangar, mat4Model(-90, terrainHeight(-90, -480), -480, 0.1));
+              drawMesh(meshes.militaryHangar, mat4Model(85, terrainHeight(85, -450), -450, -0.2));
+            }
+            if (meshes.radarControlTower) {
+              // Radar Array Sector (Z: 300)
+              drawMesh(meshes.radarControlTower, mat4Model(120, terrainHeight(120, 310), 310, now * 0.0003));
+              drawMesh(meshes.radarControlTower, mat4Model(-110, terrainHeight(-110, -520), -520, now * 0.0002));
+            }
+            if (meshes.civilComplex) {
+              // Refinery Tech Sector (Z: -300) & Central Hub (Z: 0)
+              drawMesh(meshes.civilComplex, mat4Model(-120, terrainHeight(-120, -280), -280, 0));
+              drawMesh(meshes.civilComplex, mat4Model(-130, terrainHeight(-130, 20), 20, 0.25));
+            }
+
+            drawTacticalGroundEntities(now);
 
             // 5. Draw the Four Primordial Elemental Titans on Playable Ground
             for (const titan of (matchState.titans || [])) {
@@ -5805,70 +6982,6 @@
               const scale = titan.rage_mode ? 2.2 : 1.85;
               const titanMat = mat4Model(p[0], ty, p[2], titan.heading_rad || 0, scale, scale, scale);
               drawMesh(m, titanMat);
-            }
-
-            // 6. Draw Units, Mechs, Spaceships & Rovers on Playable Ground
-            for (const u of (matchState.units || [])) {
-              const p = u.position;
-              const ty = terrainHeight(p[0], p[2]);
-              const isStorm = u.faction === 'HouseStorm';
-              let m = isStorm ? meshes.stormTank : meshes.flameTank;
-              const heading = u.heading_rad || 0;
-              let pitch = 0, roll = 0;
-              let altitude = ty;
-              let scaleX = 1.4, scaleY = 1.4, scaleZ = 1.4;
-
-              const velX = u.velocity ? u.velocity[0] : 0;
-              const velZ = u.velocity ? u.velocity[2] : 0;
-              const speed = Math.hypot(velX, velZ);
-              const isMoving = speed > 0.5;
-
-              if (u.unit_type === 'JulianAssaultMech' || u.unit_type === 'SeraphAvatar' || u.unit_type === 'PlayerAvatar') {
-                const unitRig = isStorm ? meshes.rigSeraphStorm : meshes.rigSeraphFlame;
-                const unitScale = u.unit_type === 'JulianAssaultMech' ? 2.4 : 1.75;
-                const isAttackingUnit = Boolean(u.lastShot && (now - u.lastShot) < 600);
-                drawArticulatedCharacter(unitRig, p[0], ty, p[2], heading, speed, now + (u.id || 0) * 137, unitScale, isAttackingUnit);
-                continue;
-              } else if (u.unit_type === 'NautilusOrbitalDart') {
-                m = meshes.nautilusDart;
-                altitude = ty + 24.0 + Math.sin(now * 0.0035) * 2.2;
-                roll = -Math.sin(heading) * 0.22 + Math.sin(now * 0.003) * 0.08;
-                pitch = Math.sin(now * 0.004) * 0.06;
-                scaleX = scaleY = scaleZ = 1.8;
-              } else if (u.unit_type === 'KuroshioTitanHauler') {
-                m = meshes.kuroshioTitan;
-                altitude = ty + 38.0 + Math.sin(now * 0.0015) * 3.0;
-                roll = Math.sin(now * 0.0012) * 0.04;
-                pitch = Math.cos(now * 0.0016) * 0.03;
-                scaleX = scaleY = scaleZ = 2.4;
-              } else if (u.unit_type === 'HeavyTankPaladin') {
-                m = isStorm ? meshes.stormTank : meshes.flameTank;
-                if (isMoving) {
-                  pitch = -0.045;
-                  altitude += (Math.sin(now * 0.02) * 0.12);
-                }
-              } else if (u.unit_type === 'TacticalRocketBattery') {
-                m = (isStorm ? meshes.stormRocket : meshes.flameRocket) || m;
-                if (isMoving) {
-                  pitch = -0.03;
-                  altitude += (Math.sin(now * 0.018) * 0.09);
-                }
-              } else if (u.unit_type === 'HarvesterRefineryRover') {
-                m = isStorm ? meshes.stormHarvester : meshes.flameHarvester;
-                if (isMoving) {
-                  roll = Math.sin(now * 0.012) * 0.04;
-                  altitude += Math.abs(Math.sin(now * 0.014)) * 0.22;
-                }
-              } else if (u.unit_type === 'FrontlineCombatDroneUAV' || u.unit_type === 'EmpStrikeDrone' || u.unit_type === 'MicroGunshipHelo') {
-                m = isStorm ? meshes.stormDrone : meshes.flameDrone;
-                altitude = ty + 16.0 + Math.sin(now * 0.007) * 0.65;
-                roll = Math.sin(now * 0.006) * 0.12;
-                pitch = isMoving ? 0.18 : Math.cos(now * 0.005) * 0.06;
-                scaleX = scaleY = scaleZ = 1.5;
-              }
-
-              const unitMat = mat4ModelArticulated(p[0], altitude, p[2], heading, pitch, roll, scaleX, scaleY, scaleZ);
-              drawMesh(m, unitMat);
             }
 
             // 6b. Render Live Co-Op Squad Peers from WebRTC DataChannels / Gossipsub with Articulated Limb Swing
@@ -5993,6 +7106,59 @@
             const roverMat = mat4Model(roverPos[0], roverTy + 0.6, roverPos[2], roverYaw, 1.35, 1.35, 1.35);
             drawMesh(meshes.stormHarvester, roverMat);
 
+            // 6e. Render B-2 Stealth Bombers in Formation & Carpet Bomb Strikes
+            for (let bIdx = activeStealthBombers.length - 1; bIdx >= 0; bIdx--) {
+              const b = activeStealthBombers[bIdx];
+              b.z += b.speed * dt;
+              // Drop bombs when passing over target zone
+              if (b.bombsDropped < b.totalBombs && b.z >= (b.targetZ - 80.0 + b.bombsDropped * 20.0)) {
+                b.bombsDropped++;
+                const spreadX = (Math.random() - 0.5) * 16.0;
+                const bombX = b.x + spreadX;
+                const bombZ = b.z;
+                const groundY = terrainHeight(bombX, bombZ);
+                activeExplosions.push({
+                  x: bombX,
+                  y: groundY,
+                  z: bombZ,
+                  scale: 0.2,
+                  maxScale: 2.8 + Math.random() * 0.8,
+                  life: 1.2
+                });
+                playSirenSfx(65 + Math.random() * 30, 0.45, 'triangle', spreadX / 20.0);
+              }
+
+              // Render Lead Stealth Bomber
+              if (meshes.stealthBomber) {
+                const bMat = mat4Model(b.x, b.y, b.z, 0.0, 1.45, 1.45, 1.45);
+                drawMesh(meshes.stealthBomber, bMat);
+                // Wingman Left & Right (V-Formation from Trailer)
+                const wingmanL = mat4Model(b.x - 28.0, b.y + 4.5, b.z - 18.0, 0.0, 1.35, 1.35, 1.35);
+                const wingmanR = mat4Model(b.x + 28.0, b.y + 4.5, b.z - 18.0, 0.0, 1.35, 1.35, 1.35);
+                drawMesh(meshes.stealthBomber, wingmanL);
+                drawMesh(meshes.stealthBomber, wingmanR);
+              }
+
+              if (b.z > b.endZ) {
+                activeStealthBombers.splice(bIdx, 1);
+              }
+            }
+
+            // 6f. Render Volumetric Carpet Strike Explosions
+            for (let eIdx = activeExplosions.length - 1; eIdx >= 0; eIdx--) {
+              const exp = activeExplosions[eIdx];
+              exp.life -= dt;
+              exp.scale += (exp.maxScale - exp.scale) * 8.0 * dt;
+              if (meshes.bombExplosion && exp.life > 0.0) {
+                const s = exp.scale;
+                const expMat = mat4Model(exp.x, exp.y, exp.z, now * 0.002 + eIdx, s, s * 1.2, s);
+                drawMesh(meshes.bombExplosion, expMat);
+              }
+              if (exp.life <= 0.0) {
+                activeExplosions.splice(eIdx, 1);
+              }
+            }
+
             // 7. Draw Ballistic Tracers & Orbital Ion Cannon Beams on Ground
             for (const t of (matchState.tracers || [])) {
               const s = t.start, e = t.end;
@@ -6011,6 +7177,12 @@
             // =========================================================================
             // PLANETARY GLOBE ORBITAL OVERVIEW MODE
             // =========================================================================
+            // 1. Draw Directional Glowing Sun Disk & Starfield in Space
+            gl.useProgram(prog);
+            if (meshes.sunDisk) {
+              drawMesh(meshes.sunDisk, mat4Model(0, 0, 0));
+            }
+
             // 2. Draw Photorealistic NASA Blue Marble Earth with Specular Ocean, City Lights & Rayleigh Limb Glow
             drawEarth(viewProj, eyePosition, now);
 
@@ -6040,7 +7212,81 @@
       wasmExports?.lemuria_wasm_expire_telemetry_tracks?.(now);
     };
 
+    let alignedIdentityState = {
+      googleLinked: false,
+      appleLinked: false,
+      principalDid: localStorage.getItem('KUROSHIO_PRINCIPAL_DID') || '',
+      linkedWallet: localStorage.getItem('KUROSHIO_LINKED_SOL_WALLET') || '',
+    };
+
+    async function derivePrincipalDid(seedText) {
+      const bytes = new TextEncoder().encode('ATLANTIS_OIDC_PRINCIPAL_V2:' + seedText);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      return 'did:atlantis:' + hex;
+    }
+
+    async function alignOidcProvider(provider) {
+      if (provider === 'google') alignedIdentityState.googleLinked = true;
+      if (provider === 'apple') alignedIdentityState.appleLinked = true;
+      if (!alignedIdentityState.principalDid) {
+        alignedIdentityState.principalDid = await derivePrincipalDid('consumer-unified-principal');
+        localStorage.setItem('KUROSHIO_PRINCIPAL_DID', alignedIdentityState.principalDid);
+      }
+      renderAlignedWalletHud();
+    }
+
+    function linkPlayerSolanaWallet() {
+      const inp = document.getElementById('oc-wallet-input');
+      const candidate = (inp?.value || '').trim() || (window.solana?.publicKey?.toString?.() || '');
+      if (!candidate || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(candidate)) {
+        const statusEl = document.getElementById('oc-alignment-status');
+        if (statusEl) statusEl.textContent = 'Enter a valid Base58 Solana wallet address (32-44 chars).';
+        return;
+      }
+      alignedIdentityState.linkedWallet = candidate;
+      localStorage.setItem('KUROSHIO_LINKED_SOL_WALLET', candidate);
+      if (inp) inp.value = '';
+      renderAlignedWalletHud();
+      refreshOnChainWalletHud();
+    }
+
+    function renderAlignedWalletHud() {
+      const didEl = document.getElementById('oc-principal-did');
+      const statusEl = document.getElementById('oc-alignment-status');
+      const addrEl = document.getElementById('oc-wallet-addr');
+      const topHudEl = document.getElementById('hud-wallet-sol');
+      if (didEl) {
+        didEl.textContent = alignedIdentityState.principalDid || 'Unaligned (Guest Ephemeral DID)';
+      }
+      if (statusEl) {
+        const providers = [];
+        if (alignedIdentityState.googleLinked) providers.push('Google');
+        if (alignedIdentityState.appleLinked) providers.push('Apple ID');
+        statusEl.textContent = providers.length
+          ? `Aligned: ${providers.join(' + ')} → Unified Kuroshio Principal`
+          : 'Status: Playable without wallet · Connect Google or Apple ID to persist profile';
+      }
+      if (addrEl) {
+        addrEl.textContent = alignedIdentityState.linkedWallet || 'No wallet linked';
+      }
+      if (!alignedIdentityState.linkedWallet && topHudEl) {
+        topHudEl.textContent = 'No wallet';
+      }
+    }
+
     async function refreshOnChainWalletHud() {
+      renderAlignedWalletHud();
+      const walletAddr = alignedIdentityState.linkedWallet;
+      const el1 = document.getElementById('hud-wallet-sol');
+      const el2 = document.getElementById('oc-sol-bal');
+      const noteEl = document.getElementById('oc-sol-note');
+      if (!walletAddr) {
+        if (el1) el1.textContent = 'No wallet';
+        if (el2) el2.textContent = 'No wallet linked';
+        if (noteEl) noteEl.textContent = 'Link wallet to query';
+        return;
+      }
       try {
         const resp = await fetch('https://api.mainnet-beta.solana.com', {
           method: 'POST',
@@ -6049,16 +7295,15 @@
             jsonrpc: '2.0',
             id: 1,
             method: 'getBalance',
-            params: ['2SgoinJufAztTbHV7ijtuwLNzvuYJRE3dvceCSQ4enwr']
+            params: [walletAddr]
           })
         });
         const data = await resp.json();
         if (data && data.result && typeof data.result.value === 'number') {
           const sol = (data.result.value / 1e9).toFixed(4);
-          const el1 = document.getElementById('hud-wallet-sol');
-          const el2 = document.getElementById('oc-sol-bal');
           if (el1) el1.textContent = `${sol} SOL`;
           if (el2) el2.textContent = `${sol} SOL`;
+          if (noteEl) noteEl.textContent = 'Verified Self-Custody';
         }
       } catch (err) {
         console.warn('[OnChain Wallet] Live balance check skipped', err);

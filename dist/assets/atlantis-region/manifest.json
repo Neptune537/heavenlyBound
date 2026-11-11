@@ -1,0 +1,52 @@
+{
+  "anchor": {
+    "lat": 29.614699,
+    "lon": -95.19318
+  },
+  "layers": [
+    {
+      "half_size_m": 2000,
+      "bounds": [
+        -95.21386905631081,
+        29.59671259272551,
+        -95.17249094368918,
+        29.632685407274494
+      ],
+      "image": "2km.jpg",
+      "dem": "2km-dem.json",
+      "imagery_request": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?f=image&bbox=-95.21386905631081%2C29.59671259272551%2C-95.17249094368918%2C29.632685407274494&bboxSR=4326&imageSR=4326&size=2048%2C2048&format=jpg&adjustAspectRatio=false&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2&compressionQuality=92",
+      "elevation_request": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?f=image&bbox=-95.21386905631081%2C29.59671259272551%2C-95.17249094368918%2C29.632685407274494&bboxSR=4326&imageSR=4326&size=257%2C257&format=tiff&adjustAspectRatio=false&interpolation=RSP_BilinearInterpolation&pixelType=F32&renderingRule=%7B%22rasterFunction%22%3A+%22None%22%7D"
+    },
+    {
+      "half_size_m": 8000,
+      "bounds": [
+        -95.27593622524324,
+        29.542753370902037,
+        -95.11042377475675,
+        29.686644629097966
+      ],
+      "image": "8km.jpg",
+      "dem": "8km-dem.json",
+      "imagery_request": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?f=image&bbox=-95.27593622524324%2C29.542753370902037%2C-95.11042377475675%2C29.686644629097966&bboxSR=4326&imageSR=4326&size=2048%2C2048&format=jpg&adjustAspectRatio=false&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2&compressionQuality=92",
+      "elevation_request": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?f=image&bbox=-95.27593622524324%2C29.542753370902037%2C-95.11042377475675%2C29.686644629097966&bboxSR=4326&imageSR=4326&size=257%2C257&format=tiff&adjustAspectRatio=false&interpolation=RSP_BilinearInterpolation&pixelType=F32&renderingRule=%7B%22rasterFunction%22%3A+%22None%22%7D"
+    },
+    {
+      "half_size_m": 32000,
+      "bounds": [
+        -95.52420490097296,
+        29.326916483608148,
+        -94.86215509902704,
+        29.902481516391855
+      ],
+      "image": "32km.jpg",
+      "dem": "32km-dem.json",
+      "imagery_request": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?f=image&bbox=-95.52420490097296%2C29.326916483608148%2C-94.86215509902704%2C29.902481516391855&bboxSR=4326&imageSR=4326&size=2048%2C2048&format=jpg&adjustAspectRatio=false&interpolation=RSP_BilinearInterpolation&bandIds=0%2C1%2C2&compressionQuality=92",
+      "elevation_request": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?f=image&bbox=-95.52420490097296%2C29.326916483608148%2C-94.86215509902704%2C29.902481516391855&bboxSR=4326&imageSR=4326&size=257%2C257&format=tiff&adjustAspectRatio=false&interpolation=RSP_BilinearInterpolation&pixelType=F32&renderingRule=%7B%22rasterFunction%22%3A+%22None%22%7D"
+    }
+  ],
+  "prepared_utc": "2026-11-11T15:28:39.676895+00:00",
+  "imagery_credit": "USGS, USDA, The National Map: Orthoimagery. January 09, 2025.",
+  "imagery_service": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer",
+  "elevation_service": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer",
+  "note": "Aerial imagery and elevation snapshots. Acquisition dates vary by source tile."
+}

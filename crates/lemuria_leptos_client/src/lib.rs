@@ -963,7 +963,9 @@ use lemuria_engine::{
     tactical_frontline_br::{
         FrontlineSectorStatus, FrontlineTacticalMatch, TacticalBuildingType, TacticalFaction, TacticalUnitType,
     },
-    DoubleBufferedFrameAllocator, DrawIndexedIndirectCommand, LemuriaEcsWorld, SplatShelfProduct,
+    apply_widebody_to_vehicle_physics, generate_widebody_printable_stl, DoubleBufferedFrameAllocator,
+    DrawIndexedIndirectCommand, LemuriaEcsWorld, PlayerControlMode, SplatShelfProduct,
+    StudioWorkshopTelemetry, WidebodyKitConfig,
 };
 use nautilus_world::{
     AnchoredSpatialOverlay, AtmosphericScatteringState, DemTerrainTileStreamer, GodsEyeGlobalState,
@@ -1070,6 +1072,8 @@ pub struct LemuriaNautilusFrameTelemetry {
     pub gods_eye: GodsEyeGlobalState,
     // NVIDIA SimReady Default Humanoid Avatar Telemetry
     pub simready_avatar: SimReadyAvatarTelemetry,
+    // Studio CAD Fabrication, Widebody Kit & Pi 24/7 Radio Node Telemetry
+    pub studio_workshop: StudioWorkshopTelemetry,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1112,6 +1116,8 @@ struct GlobalLemuriaRuntime {
     grounded_venue_overlays: Vec<AnchoredSpatialOverlay>,
     vr_rig_pose_ecef: [f64; 3],
     gods_eye: GodsEyeGlobalState,
+    studio_workshop: StudioWorkshopTelemetry,
+    last_printable_stl: Vec<u8>,
     last_snapshot_json: Vec<u8>,
 }
 
@@ -1219,6 +1225,8 @@ where
             ),
         ];
         let initial_rig_ecef = tangent_frame.enu_to_ecef(Vec3::new(0.0, 1.7, 0.0)).to_array();
+        let studio_workshop = StudioWorkshopTelemetry::default();
+        let last_printable_stl = generate_widebody_printable_stl(&studio_workshop.widebody_config);
 
         let mut rt = GlobalLemuriaRuntime {
             tactical_match,
@@ -1252,6 +1260,8 @@ where
             grounded_venue_overlays,
             vr_rig_pose_ecef: initial_rig_ecef,
             gods_eye: GodsEyeGlobalState::awaiting_live_feeds(),
+            studio_workshop,
+            last_printable_stl,
             last_snapshot_json: Vec::new(),
         };
         rt.step_all_subsystems(0.016);
@@ -1312,9 +1322,18 @@ impl GlobalLemuriaRuntime {
             emitter_position: emitter_pos,
             pcm16_payload: pcm16,
         };
+        let listener_pos = match self.studio_workshop.active_player_mode {
+            PlayerControlMode::HumanoidDefault | PlayerControlMode::StudioWorkshop => {
+                self.seraph_avatar_kcc.position
+            }
+            PlayerControlMode::RoverDrive => self.pacejka_rover.position,
+            PlayerControlMode::MechSuitMode | PlayerControlMode::LightFlight => {
+                self.julian_kcc.position
+            }
+        };
         let _spatial_pcm = self
             .acoustic_engine
-            .decode_and_spatialize_frame(&siren_frame, self.julian_kcc.position);
+            .decode_and_spatialize_frame(&siren_frame, listener_pos);
 
         // Every 30 ticks, publish a signed SirenFrequencyFrame envelope over the Kuroshio Gyre mesh
         if tick % 30 == 0 {
@@ -1527,7 +1546,15 @@ impl GlobalLemuriaRuntime {
             pacejka_rover_speed_mps: self.pacejka_rover.linear_velocity.length(),
             pacejka_rover_position: [self.pacejka_rover.position.x, self.pacejka_rover.position.y, self.pacejka_rover.position.z],
             pacejka_rover_heading_rad: self.pacejka_rover.rotation.to_euler(glam::EulerRot::YXZ).0,
-            kcc_position: self.julian_kcc.position.to_array(),
+            kcc_position: match self.studio_workshop.active_player_mode {
+                PlayerControlMode::HumanoidDefault | PlayerControlMode::StudioWorkshop => {
+                    self.seraph_avatar_kcc.position.to_array()
+                }
+                PlayerControlMode::RoverDrive => self.pacejka_rover.position.to_array(),
+                PlayerControlMode::MechSuitMode | PlayerControlMode::LightFlight => {
+                    self.julian_kcc.position.to_array()
+                }
+            },
             nautilus_regime: self.dem_streamer.active_regime,
             nautilus_view_mode: self.dem_streamer.view_mode,
             nautilus_quadtree_leaf_tiles: self.dem_streamer.active_leaf_tiles.len(),
@@ -1558,6 +1585,7 @@ impl GlobalLemuriaRuntime {
             vr_rig_pose_ecef: self.vr_rig_pose_ecef,
             gods_eye: self.gods_eye.clone(),
             simready_avatar: self.simready_avatar.clone(),
+            studio_workshop: self.studio_workshop.clone(),
         };
 
         let payload = FullLemuriaClientPayload {
@@ -2332,7 +2360,7 @@ pub extern "C" fn lemuria_wasm_ingest_zerocopy_packet(len: usize) -> u32 {
 /// Invokes a sandboxed WASI modding cartridge with capability checks.
 #[no_mangle]
 pub extern "C" fn lemuria_wasm_invoke_cartridge(cartridge_id_code: u32, call_code: u32) -> u32 {
-    with_runtime(|rt| {
+    with_runtime(|_rt| {
         match (cartridge_id_code, call_code) {
             // Cartridge 0: Radar Minimap Mod (Capability: spawn_entity allowed)
             (0, 1) => {
@@ -2353,6 +2381,85 @@ pub extern "C" fn lemuria_wasm_invoke_cartridge(cartridge_id_code: u32, call_cod
             _ => 1,
         }
     })
+}
+
+/// Switches the active Player Control / Game Mode:
+/// - `0`: `HumanoidDefault` (Standard default mode: Forgotten Angel Seraph Avatar on foot)
+/// - `1`: `RoverDrive` (Custom Scanned Widebody Car / Pacejka Rover)
+/// - `2`: `LightFlight` (Light Flight / Nautilus Orbital Dart mode)
+/// - `3`: `MechSuitMode` (Optional Heavy Mech Game Mode: Julian Assault Mech "Jules")
+/// - `4`: `StudioWorkshop` (In-Game Studio Visual Editor, 3D Scan-to-Print CAD Garage & Pi Radio Booth)
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_set_player_mode(mode_code: u32) -> u32 {
+    with_runtime(|rt| {
+        let mode = PlayerControlMode::from_code(mode_code);
+        rt.studio_workshop.active_player_mode = mode;
+        rt.studio_workshop.active_player_mode_code = mode.code();
+        rt.studio_workshop.active_player_mode_name = mode.display_name().to_string();
+        rt.relay_kuroshio_tactical_comm(
+            "PLAYER-MODE",
+            "SIMREADY-CORE",
+            format!("Player switched Game Mode -> {}", mode.display_name()),
+        );
+        rt.step_all_subsystems(0.001);
+        mode.code()
+    })
+}
+
+/// Configures the in-game 3D Scan-to-Print Widebody & Aero Kit on the player's vehicle,
+/// regenerates the watertight `.STL` mesh buffer for physical 3D printing, and immediately
+/// updates `PacejkaVehicleDynamics` & `SplatConvexHullCollider` so the modified widebody car
+/// can be driven in HeavenlyBound. Returns the triangle count of the watertight printable mesh.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_configure_widebody_kit(
+    fender_flare_mm: f32,
+    front_splitter_mm: f32,
+    rear_wing_height_mm: f32,
+    wheel_stance_offset_mm: f32,
+    ride_height_drop_mm: f32,
+    print_scale_ratio: f32,
+) -> u32 {
+    with_runtime(|rt| {
+        let cfg = WidebodyKitConfig {
+            fender_flare_mm,
+            front_splitter_mm,
+            rear_wing_height_mm,
+            wheel_stance_offset_mm,
+            ride_height_drop_mm,
+            print_scale_ratio,
+        };
+        let (stl_bytes, vehicle_aabb) = apply_widebody_to_vehicle_physics(
+            &cfg,
+            &mut rt.pacejka_rover,
+            &mut rt.studio_workshop,
+        );
+        rt.splat_collider.cart_drop_zone = vehicle_aabb;
+        rt.last_printable_stl = stl_bytes;
+        rt.relay_kuroshio_tactical_comm(
+            "STUDIO-CAD",
+            "WIDEBODY-FAB",
+            format!(
+                "Widebody Kit baked (+{:.0}mm flares, +{:.0}mm splitter, {:.0}mm wing, scale {:.3}x) -> {} watertight tris ready for 3D print & driving",
+                cfg.fender_flare_mm,
+                cfg.front_splitter_mm,
+                cfg.rear_wing_height_mm,
+                cfg.print_scale_ratio,
+                rt.studio_workshop.watertight_triangle_count
+            ),
+        );
+        rt.step_all_subsystems(0.001);
+        rt.studio_workshop.watertight_triangle_count
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_export_printable_stl_ptr() -> *const u8 {
+    with_runtime(|rt| rt.last_printable_stl.as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_export_printable_stl_len() -> usize {
+    with_runtime(|rt| rt.last_printable_stl.len())
 }
 
 #[cfg(test)]
@@ -2730,6 +2837,29 @@ mod tests {
         // Forbidden socket/fs call (99) blocked for all
         assert_eq!(lemuria_wasm_invoke_cartridge(0, 99), 0);
         assert_eq!(lemuria_wasm_invoke_cartridge(1, 99), 0);
+    }
+
+    #[test]
+    fn test_humanoid_default_mode_and_widebody_stl_fabrication_wasm() {
+        lemuria_wasm_init();
+        // Default mode is 0 (HumanoidDefault), NOT mech
+        let mode_humanoid = lemuria_wasm_set_player_mode(0);
+        assert_eq!(mode_humanoid, 0);
+
+        // Configure custom widebody kit (+75mm flares, +110mm splitter, 200mm GT wing, +50mm stance, 30mm drop, 1:10 scale)
+        let tris = lemuria_wasm_configure_widebody_kit(75.0, 110.0, 200.0, 50.0, 30.0, 0.10);
+        assert_eq!(tris, 144);
+
+        let stl_len = lemuria_wasm_export_printable_stl_len();
+        assert!(stl_len > 1000);
+        let stl_ptr = lemuria_wasm_export_printable_stl_ptr();
+        assert!(!stl_ptr.is_null());
+
+        // Switch into Custom Widebody Car mode (1) and Mech Suit Game Mode (3)
+        assert_eq!(lemuria_wasm_set_player_mode(1), 1);
+        assert_eq!(lemuria_wasm_set_player_mode(3), 3);
+        // Restore Humanoid Default Mode (0)
+        assert_eq!(lemuria_wasm_set_player_mode(0), 0);
     }
 }
 

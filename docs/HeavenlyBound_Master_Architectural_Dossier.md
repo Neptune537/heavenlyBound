@@ -10,7 +10,7 @@
 
 ### Architecture Invariants
 - **ZERO FLUTTER / ZERO DART**: All legacy Flutter UI, bridge layers, and Dart runtimes have been completely and permanently removed.
-- **Pure-Rust Full-Stack Wasm**: The client compiles directly to `dist/lemuria_leptos_client.wasm` driven by Leptos and raw WebAssembly C-ABI runtime entrypoints (`wasm_init_game`, `wasm_tick_game`, `wasm_build_structure`, `wasm_produce_unit`, `wasm_call_ion_cannon`).
+- **Pure-Rust Full-Stack Wasm**: The client compiles directly to `dist/lemuria_leptos_client.wasm` driven by Leptos and raw WebAssembly C-ABI runtime entrypoints (`lemuria_wasm_init`, `lemuria_wasm_tick`, `lemuria_wasm_snapshot_ptr`, `lemuria_wasm_snapshot_len`, `lemuria_wasm_construct_building`, `lemuria_wasm_produce_unit`, `lemuria_wasm_issue_order`, `lemuria_wasm_fire_ion_cannon`, `lemuria_wasm_tune_siren_channel`, `lemuria_wasm_onboard_player`).
 - **Live Deployment**: Hosted live on Firebase Hosting at `https://heavenlysent-680ac.web.app`.
 
 ---
@@ -54,7 +54,7 @@
 
 ### Pillar III: `lemuria_leptos_client` (Full-Stack WebAssembly UI)
 - Powers `<canvas id="nautilus-viewport">` with WebGPU / WebGL2 rendering.
-- Integrates Google Identity Services (`g_id_onload`) bound directly to Pearl Enclave DIDs (`did:atlantis:`).
+- Integrates Google Identity Services and Apple ID ("Sign in with Apple") OIDC alignment bound deterministically to Pearl Enclave DIDs (`did:atlantis:`) and optional self-custody Solana wallets.
 - Virtual Storefront counter proximity routing (< 2.0m) with handoff to LAN AI workers or live human staff via WebRTC.
 
 ---

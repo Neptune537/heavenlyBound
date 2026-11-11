@@ -1,7 +1,9 @@
 # HeavenlyBound: Lemuria V2 + Nautilus 3D
 **C&C Tactical Base-Building · Frontlines: Fuel of War Dynamic Sector Pushing · Karman Vortex Battle Royale**
 
-Built purely in **Rust + WebAssembly (`wasm32-unknown-unknown`) + WebGL2/WebGPU** using the **Lemuria V2** and **Nautilus 3D** engine crates. Zero Flutter or Dart code.
+Built with Rust/WebAssembly simulation and a JavaScript/WebGL2 browser renderer using the Lemuria and Nautilus engine crates.
+
+The [platform runtime status](../PLATFORM_RUNTIME_STATUS.md) records the current playable features, controls, tests and outstanding integrations. The engine capability list below describes available components and architecture targets.
 
 ---
 
@@ -17,6 +19,12 @@ the existing `dist` bundle on your computer only. Press Ctrl+C to stop it.
 Opening `dist/index.html` as a `file://` URL causes browsers to block the
 game's WebAssembly, textures, models, and terrain requests. Use the HTTP
 address to test local changes, including the Atlantis descent.
+
+Open <http://127.0.0.1:8765/?venue=atlantis> and choose Land at Atlantis. Walk southeast to the Dart hangar and press E beside the ship. W/S move forward/backward, A/D turn, Space/C change altitude, R returns to the pad, mouse drag orbits the camera, the wheel zooms and X resets the view. Exit with E after touchdown.
+
+The command table in the fortress opens the tactical map with E. Local orders and construction appear in the same ground scene. Regional aerial imagery and elevation snapshots cover roughly 64 km around Atlantis, with three imagery and terrain detail levels. Imagery acquisition dates vary, and 3D city building geometry still needs integration.
+
+Run the four Node checks listed in the runtime status after changing camera, command, Dart or regional terrain behavior. Rebuild regional source assets with python scripts/prepare_atlantis_region.py when needed.
 
 ---
 

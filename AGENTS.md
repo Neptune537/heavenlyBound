@@ -1,5 +1,13 @@
 # AGENTS.md — Reincarnated in a Different World: Forgotten Angels & Anime Guild Core (Lemuria V2 + Nautilus 3D)
 
+## Active runtime and validation
+
+Reviewed 2026-11-11. Use [platform runtime status](../PLATFORM_RUNTIME_STATUS.md) for the current playable path and its limits. The browser build combines Rust/WASM simulation with JavaScript navigation, mesh construction and WebGL2 rendering in dist/index.html and dist/atlantis-region.js. The architecture and feature catalog below describe target capabilities and engine components. Verify that the active entry point executes a component before describing that capability as delivered.
+
+Preserve the Atlantis command table, shared tactical/ground state, walkable Dart hangar, W/S thrust, A/D heading, Space/C altitude, R return, drag camera, wheel zoom and X camera reset. Keep globe geometry on WGS84, label spherical flight-route approximations, preserve private location disclosure and retain the regional imagery attribution.
+
+Run scripts/test_globe_camera.cjs, scripts/test_atlantis_command.cjs, scripts/test_atlantis_dart.cjs and scripts/test_atlantis_region.cjs with Node after changing those paths. Python scripts/prepare_atlantis_region.py regenerates the bundled USGS assets and manifest. Serve dist over HTTP for local verification. Record device performance, live-network verification and hosted releases separately from local automated tests.
+
 ## 1. Project Mission & Foundational Anime Guild Stack
 **Reincarnated in a Different World** (formerly HeavenlyBound: Seraphim Unbound) is a pure-Rust, WebAssembly-powered 3D **Anime Guild Base-Building, Forgotten Angel Lore & Tactical Karman Vortex Battle Royale** world engine.
 
@@ -8,7 +16,7 @@
 - **The Anime Guild Foundation:** Grounded in the 4 Elemental Starting Guilds of Olympus (🌊 Water, 🔥 Fire, 🌍 Earth, 💨 Air). Unbonded reincarnated wanderers join or construct guild enclaves, undertake high-stakes escrow quests, deploy combat mechs, and build sovereign mesh roots (with **Slipstream** recognized as the First Sovereign Seed Guild).
 
 **CRITICAL ARCHITECTURAL RULE: ZERO FLUTTER / ZERO DART.**
-The entire engine, simulation, and web client run purely in **Rust + WebAssembly (`wasm32-unknown-unknown`) + WebGL2/WebGPU**.
+The simulation and native engine use Rust, with a WebAssembly build for browsers. The active web client also contains JavaScript WebGL2 rendering and navigation.
 
 ### Core Engine Pillars:
 1. **`lemuria_engine`** (`crates/lemuria_engine`):
@@ -54,7 +62,8 @@ The entire engine, simulation, and web client run purely in **Rust + WebAssembly
 ├─ dist/                              # Pure-Rust Wasm + WebGL2 3D Client bundle deployed to Firebase
 │   ├─ index.html                     # 3D Cook-Torrance GGX PBR + Gaussian Splat + Nautilus Terrain viewport & C&C Sidebar
 │   ├─ lemuria_leptos_client.wasm     # Compiled Rust WebAssembly simulation & rendering engine
-│   └─ manifest.json                  # PWA manifest
+│   ├─ atlantis-region.js             # Regional imagery and elevation renderer
+│   └─ assets/atlantis-region/        # USGS snapshots and georeferencing manifest
 ├─ crates/
 │   ├─ lemuria_engine/                # Core ECS, C&C + Frontlines + BR simulation, Physics/Audio, GPU Culling & Splatting
 │   ├─ nautilus_world/                # 64-bit ECEF Geodesic Engine, DEM Quadtree LOD, Rayleigh/Mie Atmosphere, Route Splines
