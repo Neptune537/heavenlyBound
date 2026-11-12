@@ -6617,6 +6617,54 @@ function fireElementalProjectile() {
       } catch {}
     }
 
+    let worldWs = null;
+    let authoritativeWorldState = null;
+    let worldPresencePlayers = [];
+
+    function connectWorldWebSocket() {
+      if (worldWs && (worldWs.readyState === WebSocket.OPEN || worldWs.readyState === WebSocket.CONNECTING)) return;
+      try {
+        const host = location.hostname || '127.0.0.1';
+        const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        worldWs = new WebSocket(`${wsProto}//${host}:3000`);
+        worldWs.addEventListener('open', () => {
+          worldWs.send(JSON.stringify({
+            type: 'HELLO',
+            callsign: localPeerId,
+            sector: atlantisGround ? 'Atlantis' : 'Houston',
+            activeHero: playerElementalSeal || 'Seraph',
+            isShip: Boolean(atlantisDart),
+          }));
+        });
+        worldWs.addEventListener('message', (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'FRAME_UPDATE' && msg.sender && msg.sender !== localPeerId) {
+              remoteSquadPeers.set(msg.sender, {
+                x: msg.x, y: msg.y, z: msg.z, heading: msg.heading,
+                speed: msg.isShip ? 40 : 0, travelMode: msg.isShip ? 'SHIP' : 'FOOT',
+                lastSeen: Date.now(),
+              });
+              updateSquadHudLabel();
+            } else if (msg.type === 'PRESENCE_SNAPSHOT') {
+              worldPresencePlayers = msg.players || [];
+              updateSquadHudLabel();
+            } else if (msg.type === 'WORLD_STATE') {
+              authoritativeWorldState = msg.state;
+            }
+          } catch {}
+        });
+        worldWs.addEventListener('close', () => { worldWs = null; });
+        worldWs.addEventListener('error', () => {});
+      } catch {}
+    }
+
+    function sendWorldAction(action, payload = {}) {
+      if (worldWs && worldWs.readyState === WebSocket.OPEN) {
+        worldWs.send(JSON.stringify({ type: 'WORLD_ACTION', action, ...payload }));
+      }
+    }
+
     function broadcastSquadMovement(x, y, z, heading, speed = 0) {
       if (!isMeshConnected) return;
       const pkt = { type: 'SQUAD_MOVE', sender: localPeerId, x, y, z, heading, speed, travelMode: currentTravelMode };
@@ -6624,6 +6672,17 @@ function fireElementalProjectile() {
         rtcUnreliableChannel.send(JSON.stringify(pkt));
       } else if (meshSignalBus) {
         meshSignalBus.postMessage(pkt);
+      }
+      if (worldWs && worldWs.readyState === WebSocket.OPEN) {
+        worldWs.send(JSON.stringify({
+          type: 'FRAME_UPDATE',
+          x, y, z, heading,
+          pitch: 0,
+          isShip: Boolean(atlantisDart),
+          sector: atlantisGround ? 'Atlantis' : 'Houston',
+          activeHero: playerElementalSeal || 'Seraph',
+          callsign: localPeerId,
+        }));
       }
     }
 
@@ -6646,6 +6705,7 @@ function fireElementalProjectile() {
           updateSquadHudLabel();
           label.style.color = '#00ff9d';
           meshSignalBus?.postMessage({ type: 'WEBRTC_ANNOUNCE', sender: localPeerId });
+          connectWorldWebSocket();
         } else {
           dot.style.background = '#ffae00';
           dot.style.boxShadow = '0 0 6px #ffae00';
