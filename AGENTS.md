@@ -193,3 +193,9 @@ All agents contributing to HeavenlyBound MUST adhere to the **Lemuria V2 Archite
    firebase deploy --only hosting
    ```
 
+
+Account web integration reviewed 2026-11-11: platform-auth.js uses verified API sessions in memory. Configure auth-config.json with the registered Google web client ID and HTTPS Home Node API origin. Never restore authenticated identity from localStorage or mark a typed wallet address as linked. Keep shared copies of platform-auth.js identical and run node --test heavenlyBound/scripts/test_platform_auth.cjs from projects. Native identity bridging and real account/device acceptance remain pending.
+
+Auth deployment reviewed 2026-11-11 Chicago: seed Pi zero@10.0.0.60 runs a separate auth-only container on loopback 8087, routed through the apex /api/auth paths. Google client ID and API origin are configured in the shared web clients. The portal Firebase popup was replaced with the Google FedCM button; preserve the game isolation headers. Public negative-auth/CORS checks passed; real Google account/device acceptance remains open, and Sonar still returned 403. See the platform runtime status and Atlantis/deploy/auth_seed_release_20261111.json for the dated record.
+
+Portal flow reviewed 2026-11-11: portal sign-in must open Lite and complete authentication there; keep bearer tokens out of navigation URLs/storage. Legacy /game.html forwards to the current Firebase game. Preserve incremental regional mesh preparation and run the terrain geometry/yield regression after changes. Device and real-account acceptance remain separate from local tests.

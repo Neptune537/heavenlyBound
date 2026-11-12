@@ -693,6 +693,7 @@
     <button id="enter-atlantis" type="button" onclick="enterAtlantis()" hidden>Land at Atlantis</button>
     <button id="atlantis-dart-action" class="hud-toggle-btn" type="button" onclick="interactAtlantisDart()" hidden>Board Dart</button>
     <button id="atlantis-dart-return" class="hud-toggle-btn" type="button" onclick="toggleAtlantisDartReturn()" hidden>Return to pad</button>
+    <button id="atlantis-dart-view" class="hud-toggle-btn" type="button" onclick="toggleDartViewMode()" hidden>Cockpit view (V)</button>
     <output id="atlantis-dart-altitude" aria-live="off" hidden></output>
     <output id="home-flight-status" aria-live="polite"></output>
     <span id="atlantis-weather-status" hidden></span>
@@ -2505,6 +2506,105 @@
       } catch (err) {}
     }
 
+    // =========================================================================
+    // SPATIAL DART WEBAUDIO FLIGHT CONTROLLER (Hum & Aerodynamic Wind)
+    // =========================================================================
+    let dartSoundNodes = null;
+
+    function initDartAudio() {
+      if (dartSoundNodes) return dartSoundNodes;
+      const ctx = getAudioContext();
+      if (!ctx) return null;
+      try {
+        // Low-frequency engine core oscillator (sawtooth filtered)
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(55, ctx.currentTime);
+
+        const oscFilter = ctx.createBiquadFilter();
+        oscFilter.type = 'lowpass';
+        oscFilter.frequency.setValueAtTime(140, ctx.currentTime);
+
+        const oscGain = ctx.createGain();
+        oscGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+        osc.connect(oscFilter);
+        oscFilter.connect(oscGain);
+        oscGain.connect(ctx.destination);
+        osc.start();
+
+        // White noise generator for atmospheric slipstream / wind rushing past canopy
+        const bufferSize = ctx.sampleRate * 2;
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+
+        const whiteNoise = ctx.createBufferSource();
+        whiteNoise.buffer = noiseBuffer;
+        whiteNoise.loop = true;
+
+        const noiseFilter = ctx.createBiquadFilter();
+        noiseFilter.type = 'bandpass';
+        noiseFilter.frequency.setValueAtTime(420, ctx.currentTime);
+        noiseFilter.Q.setValueAtTime(1.8, ctx.currentTime);
+
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+        whiteNoise.connect(noiseFilter);
+        noiseFilter.connect(noiseGain);
+        noiseGain.connect(ctx.destination);
+        whiteNoise.start();
+
+        dartSoundNodes = { osc, oscFilter, oscGain, noiseFilter, noiseGain, ctx };
+        return dartSoundNodes;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function updateDartFlightAudio(ship, dt) {
+      if (!ship) {
+        if (dartSoundNodes && dartSoundNodes.ctx) {
+          try {
+            const now = dartSoundNodes.ctx.currentTime;
+            dartSoundNodes.oscGain.gain.setTargetAtTime(0.0001, now, 0.1);
+            dartSoundNodes.noiseGain.gain.setTargetAtTime(0.0001, now, 0.1);
+          } catch (e) {}
+        }
+        return;
+      }
+      const snd = initDartAudio();
+      if (!snd) return;
+      try {
+        const now = snd.ctx.currentTime;
+        const forward = Boolean(keysDown.w || keysDown.arrowup);
+        const climbing = Boolean(keysDown[' ']);
+        const speed = Math.hypot(ship.vx, ship.vz);
+        const isAirborne = ship.altitude > 0.05;
+
+        // Engine frequency ramps from 55Hz (idle) to 220Hz (high speed)
+        const targetFreq = isAirborne ? (75 + Math.min(speed * 1.8, 140) + (climbing ? 25 : 0)) : 50;
+        snd.osc.frequency.setTargetAtTime(targetFreq, now, 0.08);
+
+        // Engine gain ramps with throttle & altitude
+        const targetEngineGain = isAirborne
+          ? (0.04 + Math.min(speed / 80.0, 0.12) + (forward ? 0.06 : 0.0))
+          : 0.015;
+        snd.oscGain.gain.setTargetAtTime(targetEngineGain, now, 0.08);
+
+        // Atmospheric wind rush
+        const targetWindGain = isAirborne
+          ? Math.min((speed + Math.abs(ship.vy)) / 110.0, 0.18)
+          : 0.0001;
+        const windFreq = 250 + Math.min(speed * 6.0, 1400);
+        snd.noiseFilter.frequency.setTargetAtTime(windFreq, now, 0.1);
+        snd.noiseGain.gain.setTargetAtTime(targetWindGain, now, 0.1);
+      } catch (e) {}
+    }
+
     
     // Active B-2 Stealth Bomber Airstrikes & Multi-Detonation Explosions
     const activeStealthBombers = [];
@@ -2570,10 +2670,14 @@ function fireElementalProjectile() {
       const k = e.key.toLowerCase();
       keysDown[k] = true;
       if (atlantisDart) {
-        if (['w', 'a', 's', 'd', ' ', 'c', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'r', 'x'].includes(k)) e.preventDefault();
+        if (['w', 'a', 's', 'd', ' ', 'c', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'r', 'x', 'v'].includes(k)) e.preventDefault();
         if (!e.repeat && k === 'e') interactAtlantisDart();
         if (!e.repeat && k === 'r') toggleAtlantisDartReturn();
         if (!e.repeat && k === 'x') resetAtlantisDartCamera(atlantisDart);
+        if (!e.repeat && k === 'v') {
+          atlantisDart.cockpitView = !atlantisDart.cockpitView;
+          updateAtlantisDartHud();
+        }
         return;
       }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
@@ -3456,6 +3560,15 @@ function fireElementalProjectile() {
         box(12.3, 1.48, z, 0.08, 0.65, 0.85, blue);
       }
       box(0, 0.52, -37, 3.5, 1.04, 2.2, blue, true); // Tactical table
+      // Perimeter Military Hangars & Tower solid collision barriers
+      obstacles.push({ x: -65, z: -95, halfX: 25, halfZ: 33 });
+      obstacles.push({ x: 75, z: -85, halfX: 25, halfZ: 33 });
+      obstacles.push({ x: -110, z: 140, halfX: 25, halfZ: 33 });
+      obstacles.push({ x: 110, z: 140, halfX: 25, halfZ: 33 });
+      obstacles.push({ x: 60, z: 45, halfX: 10, halfZ: 10 });
+      obstacles.push({ x: -75, z: -180, halfX: 10, halfZ: 10 });
+      obstacles.push({ x: -70, z: 50, halfX: 19, halfZ: 15 });
+      obstacles.push({ x: 85, z: -170, halfX: 19, halfZ: 15 });
       for (const z of [-19, -27, -36]) box(0, 4.1, z, 2, 0.14, 0.55, glass);
       for (let z = -12; z < -6; z++) {
         // Tessellate the approach ramp using the same height function as walking.
@@ -3597,6 +3710,7 @@ function fireElementalProjectile() {
         camPos = { x: footmanPos.x + 5.2, y: footmanPos.y + 2.4, z: footmanPos.z };
         camLook = { x: footmanPos.x, y: footmanPos.y + 1.8, z: footmanPos.z };
         atlantisDart = null;
+        if (typeof updateDartFlightAudio === "function") updateDartFlightAudio(null, 0);
         lastAtlantisRoom = undefined;
         status.textContent = 'Dart parked at Atlantis.';
       } else {
@@ -3806,18 +3920,32 @@ function fireElementalProjectile() {
       action.textContent = atlantisDart ? 'Exit Dart' : 'Board Dart';
       assist.hidden = !airborne;
       assist.textContent = atlantisDart?.returning ? 'Cancel return' : 'Return to pad';
+      const viewBtn = document.getElementById('atlantis-dart-view');
+      if (viewBtn) {
+        viewBtn.hidden = !atlantisDart;
+        viewBtn.textContent = atlantisDart?.cockpitView ? 'Chase camera (V)' : 'Cockpit view (V)';
+      }
       altitude.hidden = !atlantisDart;
       if (atlantisDart) {
         const meters = atlantisDart.altitude;
+        const knots = Math.round(Math.hypot(atlantisDart.vx, atlantisDart.vz) * 1.94384);
+        const vspeed = Math.round(atlantisDart.vy);
         const label = meters >= 1000 ? (meters / 1000).toFixed(1) + ' km' : Math.round(meters) + ' m';
         const distance = atlantisDart.global
           ? dartSurfaceDistance(atlantisDart.global.normal, atlantisDart.homeNormal)
           : Math.hypot(atlantisDart.x, atlantisDart.z);
         const range = distance >= 1000 ? (distance / 1000).toFixed(1) + ' km' : Math.round(distance / 10) * 10 + ' m';
-        const text = 'Dart · ' + label + ' up · ' + range + ' from pad';
+        const modePrefix = atlantisDart.cockpitView ? 'HUD [COCKPIT] ' : 'Dart ';
+        const text = modePrefix + '· ' + label + ' up · ' + range + ' from pad · ' + knots + ' kts · ' + (vspeed >= 0 ? '+' : '') + vspeed + ' m/s';
         if (altitude.textContent !== text) altitude.textContent = text;
         altitude.title = (atlantisDart.distanceFlown / 1000).toFixed(2) + ' km flown';
       }
+    }
+
+    function toggleDartViewMode() {
+      if (!atlantisDart) return;
+      atlantisDart.cockpitView = !atlantisDart.cockpitView;
+      updateAtlantisDartHud();
     }
 
     function resetAtlantisDartCamera(ship) {
@@ -3864,14 +3992,37 @@ function fireElementalProjectile() {
       const x = ship.global ? 0 : pad.x + ship.x;
       const y = pad.deck + 0.85 + ship.altitude;
       const z = ship.global ? 0 : pad.z + ship.z;
+      // Spatial Audio update
+      if (typeof updateDartFlightAudio === "function") updateDartFlightAudio(ship, dt);
+
       const orbital = Math.min(1, ship.altitude / 12_000);
-      const distance = 28 * ship.cameraZoom;
-      const horizontal = distance * Math.cos(ship.cameraPitch);
-      const chaseYaw = ship.cameraYaw - ship.heading;
-      const sinYaw = Math.sin(chaseYaw), cosYaw = Math.cos(chaseYaw);
-      const eye = { x: x + sinYaw * horizontal, y: y + distance * Math.sin(ship.cameraPitch), z: z + cosYaw * horizontal };
-      if (!ship.global) eye.y = Math.max(eye.y, terrainHeight(eye.x, eye.z) + 2);
-      const target = { x: x - sinYaw * Math.hypot(4, 8), y: y - 3 + 3 * orbital, z: z - cosYaw * Math.hypot(4, 8) };
+      let eye, target;
+
+      if (ship.cockpitView) {
+        // First-Person Cockpit / Canopy Camera: positioned right inside the aerodynamic canopy
+        const canopyForward = [Math.sin(ship.heading), 0, -Math.cos(ship.heading)];
+        const canopyEyeX = x + canopyForward[0] * 1.6;
+        const canopyEyeY = y + 0.45;
+        const canopyEyeZ = z + canopyForward[2] * 1.6;
+        eye = { x: canopyEyeX, y: canopyEyeY, z: canopyEyeZ };
+
+        // Pitch & look ahead aligned with velocity and pitch climb
+        const pitchAngle = Math.max(-0.55, Math.min(0.55, ship.vy * 0.035));
+        const lookDist = 40.0;
+        target = {
+          x: eye.x + Math.sin(ship.heading) * lookDist * Math.cos(pitchAngle),
+          y: eye.y + Math.sin(pitchAngle) * lookDist,
+          z: eye.z - Math.cos(ship.heading) * lookDist * Math.cos(pitchAngle)
+        };
+      } else {
+        const distance = 28 * ship.cameraZoom;
+        const horizontal = distance * Math.cos(ship.cameraPitch);
+        const chaseYaw = ship.cameraYaw - ship.heading;
+        const sinYaw = Math.sin(chaseYaw), cosYaw = Math.cos(chaseYaw);
+        eye = { x: x + sinYaw * horizontal, y: y + distance * Math.sin(ship.cameraPitch), z: z + cosYaw * horizontal };
+        if (!ship.global) eye.y = Math.max(eye.y, terrainHeight(eye.x, eye.z) + 2);
+        target = { x: x - sinYaw * Math.hypot(4, 8), y: y - 3 + 3 * orbital, z: z - cosYaw * Math.hypot(4, 8) };
+      }
       // Ease from the walking camera without letting it lag behind a fast ship.
       ship.cameraOffsets ??= [camPos, camLook].map((current, i) => {
         const desired = i === 0 ? eye : target;
@@ -4127,6 +4278,144 @@ function fireElementalProjectile() {
     gl.bindVertexArray(null);
     splatTotalCount = splatInstances.length / 10;
     console.log(`[Lemuria Gaussian Splatting] Loaded ${splatTotalCount} natural 3D Gaussian Splats into biome`);
+
+    // =========================================================================
+    // RUNWAY STRIP & GROUND CONTACT SHADOW DISC BUILDERS
+    // =========================================================================
+    function buildRunwayStripMesh(sample = terrainHeight) {
+      const v = [];
+      const asphalt = [0.18, 0.20, 0.22];
+      const concrete = [0.38, 0.40, 0.42];
+      const whiteMark = [0.92, 0.94, 0.95];
+      const yellowMark = [0.95, 0.82, 0.18];
+
+      // Runway heading along Z axis: extends from Z: -280 to Z: 200 (length: 480m, width: 28m)
+      const rX = 35.0; // Offset eastward from pad
+      const zStart = -280.0, zEnd = 200.0;
+      const width = 28.0, halfW = width / 2.0;
+      const stepZ = 12.0;
+
+      // Base tarmac segments
+      for (let z = zStart; z < zEnd; z += stepZ) {
+        const z0 = z, z1 = Math.min(z + stepZ, zEnd);
+        const y0_l = sample(rX - halfW, z0) + 0.035;
+        const y0_r = sample(rX + halfW, z0) + 0.035;
+        const y1_l = sample(rX - halfW, z1) + 0.035;
+        const y1_r = sample(rX + halfW, z1) + 0.035;
+
+        // Two triangles for runway surface
+        v.push(rX - halfW, y0_l, z0, 0, 1, 0, ...asphalt, 0.98);
+        v.push(rX - halfW, y1_l, z1, 0, 1, 0, ...asphalt, 0.98);
+        v.push(rX + halfW, y0_r, z0, 0, 1, 0, ...asphalt, 0.98);
+
+        v.push(rX + halfW, y0_r, z0, 0, 1, 0, ...asphalt, 0.98);
+        v.push(rX - halfW, y1_l, z1, 0, 1, 0, ...asphalt, 0.98);
+        v.push(rX + halfW, y1_r, z1, 0, 1, 0, ...asphalt, 0.98);
+
+        // Concrete edge shoulders
+        v.push(rX - halfW - 2.5, y0_l, z0, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX - halfW - 2.5, y1_l, z1, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX - halfW, y0_l, z0, 0, 1, 0, ...concrete, 0.98);
+
+        v.push(rX - halfW, y0_l, z0, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX - halfW - 2.5, y1_l, z1, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX - halfW, y1_l, z1, 0, 1, 0, ...concrete, 0.98);
+
+        v.push(rX + halfW, y0_r, z0, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX + halfW, y1_r, z1, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX + halfW + 2.5, y0_r, z0, 0, 1, 0, ...concrete, 0.98);
+
+        v.push(rX + halfW + 2.5, y0_r, z0, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX + halfW, y1_r, z1, 0, 1, 0, ...concrete, 0.98);
+        v.push(rX + halfW + 2.5, y1_r, z1, 0, 1, 0, ...concrete, 0.98);
+      }
+
+      // Runway Centerline Dashes (white, 12m length, 1.2m width, 12m gap)
+      for (let z = zStart + 30; z < zEnd - 30; z += 24.0) {
+        const z0 = z, z1 = z + 12.0;
+        const cy0 = sample(rX, z0) + 0.05;
+        const cy1 = sample(rX, z1) + 0.05;
+        const cw = 0.6;
+        v.push(rX - cw, cy0, z0, 0, 1, 0, ...whiteMark, 0.99);
+        v.push(rX - cw, cy1, z1, 0, 1, 0, ...whiteMark, 0.99);
+        v.push(rX + cw, cy0, z0, 0, 1, 0, ...whiteMark, 0.99);
+
+        v.push(rX + cw, cy0, z0, 0, 1, 0, ...whiteMark, 0.99);
+        v.push(rX - cw, cy1, z1, 0, 1, 0, ...whiteMark, 0.99);
+        v.push(rX + cw, cy1, z1, 0, 1, 0, ...whiteMark, 0.99);
+      }
+
+      // Threshold Piano Keys (Runway 18 and 36 thresholds)
+      for (const tZ of [zStart + 10, zEnd - 22]) {
+        for (let stripe = -5; stripe <= 5; stripe++) {
+          if (stripe === 0) continue;
+          const sx = rX + stripe * 2.2;
+          const z0 = tZ, z1 = tZ + 12.0;
+          const sy0 = sample(sx, z0) + 0.05;
+          const sy1 = sample(sx, z1) + 0.05;
+          v.push(sx - 0.75, sy0, z0, 0, 1, 0, ...whiteMark, 0.99);
+          v.push(sx - 0.75, sy1, z1, 0, 1, 0, ...whiteMark, 0.99);
+          v.push(sx + 0.75, sy0, z0, 0, 1, 0, ...whiteMark, 0.99);
+
+          v.push(sx + 0.75, sy0, z0, 0, 1, 0, ...whiteMark, 0.99);
+          v.push(sx - 0.75, sy1, z1, 0, 1, 0, ...whiteMark, 0.99);
+          v.push(sx + 0.75, sy1, z1, 0, 1, 0, ...whiteMark, 0.99);
+        }
+      }
+
+      // Taxiway ribbon connecting Runway to Dart Pad (Pad at x: -28, z: 22)
+      const taxiStart = { x: rX - halfW, z: 22.0 };
+      const taxiEnd = { x: -14.0, z: 22.0 };
+      const tw = 6.0;
+      const yL = sample(taxiStart.x, taxiStart.z - tw/2) + 0.04;
+      const yR = sample(taxiStart.x, taxiStart.z + tw/2) + 0.04;
+      const yEL = sample(taxiEnd.x, taxiEnd.z - tw/2) + 0.04;
+      const yER = sample(taxiEnd.x, taxiEnd.z + tw/2) + 0.04;
+
+      v.push(taxiStart.x, yL, taxiStart.z - tw/2, 0, 1, 0, ...asphalt, 0.98);
+      v.push(taxiEnd.x, yEL, taxiEnd.z - tw/2, 0, 1, 0, ...asphalt, 0.98);
+      v.push(taxiStart.x, yR, taxiStart.z + tw/2, 0, 1, 0, ...asphalt, 0.98);
+
+      v.push(taxiStart.x, yR, taxiStart.z + tw/2, 0, 1, 0, ...asphalt, 0.98);
+      v.push(taxiEnd.x, yEL, taxiEnd.z - tw/2, 0, 1, 0, ...asphalt, 0.98);
+      v.push(taxiEnd.x, yER, taxiEnd.z + tw/2, 0, 1, 0, ...asphalt, 0.98);
+
+      // Yellow Taxi Guideline
+      const yLineY0 = sample(taxiStart.x, 22.0) + 0.055;
+      const yLineY1 = sample(taxiEnd.x, 22.0) + 0.055;
+      v.push(taxiStart.x, yLineY0, 21.8, 0, 1, 0, ...yellowMark, 0.99);
+      v.push(taxiEnd.x, yLineY1, 21.8, 0, 1, 0, ...yellowMark, 0.99);
+      v.push(taxiStart.x, yLineY0, 22.2, 0, 1, 0, ...yellowMark, 0.99);
+
+      v.push(taxiStart.x, yLineY0, 22.2, 0, 1, 0, ...yellowMark, 0.99);
+      v.push(taxiEnd.x, yLineY1, 21.8, 0, 1, 0, ...yellowMark, 0.99);
+      v.push(taxiEnd.x, yLineY1, 22.2, 0, 1, 0, ...yellowMark, 0.99);
+
+      return createMeshVao(v);
+    }
+
+    // Ground Contact Shadow Disc (Soft contact AO for ships, buildings, and ground vehicles)
+    function buildContactShadowMesh(radius = 8.0, segments = 24) {
+      const v = [];
+      const shadowCenter = [0.03, 0.04, 0.05, 0.65];
+      const shadowEdge = [0.03, 0.04, 0.05, 0.0];
+
+      for (let i = 0; i < segments; i++) {
+        const a0 = (i / segments) * Math.PI * 2.0;
+        const a1 = ((i + 1) / segments) * Math.PI * 2.0;
+
+        const x0 = Math.sin(a0) * radius, z0 = Math.cos(a0) * radius;
+        const x1 = Math.sin(a1) * radius, z1 = Math.cos(a1) * radius;
+
+        // Center vertex
+        v.push(0, 0.035, 0, 0, 1, 0, ...shadowCenter);
+        // Perimeter vertex 0
+        v.push(x0, 0.035, z0, 0, 1, 0, ...shadowEdge);
+        // Perimeter vertex 1
+        v.push(x1, 0.035, z1, 0, 1, 0, ...shadowEdge);
+      }
+      return createMeshVao(v);
+    }
 
     function buildPaladinTankMesh(r, g, b) {
       const v = [];
@@ -4763,6 +5052,9 @@ function fireElementalProjectile() {
       nautilusGlobe: buildPhotorealisticEarthMesh(180.0),
       playableSectorTerrain: buildPlayableSectorTerrainMesh(),
       starfield: buildStarfieldMesh(1400, 3200.0),
+      runwayStrip: buildRunwayStripMesh(),
+      contactShadowDart: buildContactShadowMesh(12.0),
+      contactShadowSmall: buildContactShadowMesh(5.5),
       cityMetropolis: buildCityBlockMesh(0.24, 0.28, 0.34),
       militaryHangar: buildMilitaryHangarMesh(),
       radarControlTower: buildRadarControlTowerMesh(),
@@ -5830,7 +6122,8 @@ function fireElementalProjectile() {
       gl.uniform3f(uSkydomeSunDir, 0.52, 0.78, -0.34);
       gl.uniform1f(uSkydomeTime, now * 0.001);
       gl.uniform1f(uSkydomeOpacity, opacity);
-      gl.uniform1f(uSkydomeCloudCover, atlantis ? atlantisWeather.cover : 0.45);
+      const baseCover = atlantis ? atlantisWeather.cover : 0.45;
+      gl.uniform1f(uSkydomeCloudCover, baseCover * (0.35 + 0.65 * opacity));
       gl.uniform2f(uSkydomeCloudOffset,
         atlantis ? atlantisWeather.offsetX : now * 0.000008,
         atlantis ? atlantisWeather.offsetZ : now * 0.000003);
@@ -6192,9 +6485,7 @@ function fireElementalProjectile() {
       fetch(url + '/system_stats')
         .then(r => r.json())
         .then(data => {
-          alert('✅ Cloud ComfyUI Online!
-GPU: ' + (data.devices?.[0]?.name || 'NVIDIA L4') + '
-VRAM: ' + ((data.devices?.[0]?.vram_total || 0) / 1e9).toFixed(1) + ' GB');
+          alert('✅ Cloud ComfyUI Online!\nGPU: ' + (data.devices?.[0]?.name || 'NVIDIA L4') + '\nEndpoint: ' + cloudEndpoint);
         })
         .catch(e => alert('Cloud endpoint check: ' + e));
     }
@@ -6823,16 +7114,45 @@ VRAM: ' + ((data.devices?.[0]?.vram_total || 0) / 1e9).toFixed(1) + ' GB');
               drawMesh(atlantisSurface.fortress.mesh, mat4Model(0, 0, 0));
               drawMesh(pad.mesh, mat4Model(0, 0, 0));
 
+              // Render Asphalt Runway & Taxiways
+              if (meshes.runwayStrip) {
+                drawMesh(meshes.runwayStrip, mat4Model(0, 0, 0));
+              }
+
+              // Render Ground Contact Shadows
+              if (meshes.contactShadowDart) {
+                // Shadow under Dart on pad or ground
+                const dX = atlantisDart ? (atlantisDart.global ? 0 : pad.x + atlantisDart.x) : pad.x;
+                const dZ = atlantisDart ? (atlantisDart.global ? 0 : pad.z + atlantisDart.z) : pad.z;
+                const dAlt = atlantisDart ? atlantisDart.altitude : 0;
+                if (dAlt < 60) {
+                  const sFactor = Math.max(0.2, 1.0 - dAlt / 60.0);
+                  const shadowY = atlantisSurface.sample(dX, dZ);
+                  drawMesh(meshes.contactShadowDart, mat4Model(dX, shadowY + 0.02, dZ, 0, sFactor, 1.0, sFactor));
+                }
+
+                // Shadows under buildings and hangars
+                drawMesh(meshes.contactShadowDart, mat4Model(-65, atlantisSurface.sample(-65, -95) + 0.02, -95, 0, 2.2, 1.0, 2.8));
+                drawMesh(meshes.contactShadowDart, mat4Model(75, atlantisSurface.sample(75, -85) + 0.02, -85, 0, 2.2, 1.0, 2.8));
+                drawMesh(meshes.contactShadowDart, mat4Model(60, atlantisSurface.sample(60, 45) + 0.02, 45, 0, 1.2, 1.0, 1.2));
+                drawMesh(meshes.contactShadowDart, mat4Model(-70, atlantisSurface.sample(-70, 50) + 0.02, 50, 0, 1.8, 1.0, 1.6));
+              }
+
               // Render Local Atlantis Buildings & Hangars
               if (meshes.militaryHangar) {
                 drawMesh(meshes.militaryHangar, mat4Model(-65, atlantisSurface.sample(-65, -95), -95, 0.25));
                 drawMesh(meshes.militaryHangar, mat4Model(75, atlantisSurface.sample(75, -85), -85, -0.15));
+                // Additional Northern Sector Hangars
+                drawMesh(meshes.militaryHangar, mat4Model(-110, atlantisSurface.sample(-110, 140), 140, 0.0));
+                drawMesh(meshes.militaryHangar, mat4Model(110, atlantisSurface.sample(110, 140), 140, 0.0));
               }
               if (meshes.radarControlTower) {
                 drawMesh(meshes.radarControlTower, mat4Model(60, atlantisSurface.sample(60, 45), 45, now * 0.0003));
+                drawMesh(meshes.radarControlTower, mat4Model(-75, atlantisSurface.sample(-75, -180), -180, now * 0.0002));
               }
               if (meshes.civilComplex) {
                 drawMesh(meshes.civilComplex, mat4Model(-70, atlantisSurface.sample(-70, 50), 50, 0));
+                drawMesh(meshes.civilComplex, mat4Model(85, atlantisSurface.sample(85, -170), -170, 0.35));
               }
 
               // Render Dense 3D Gaussian Splat Vegetation on Atlantis Patch
@@ -6852,7 +7172,10 @@ VRAM: ' + ((data.devices?.[0]?.vram_total || 0) / 1e9).toFixed(1) + ' GB');
               const dartModel = mat4Model(atlantisDart?.global ? 0 : pad.x + (atlantisDart?.x ?? 0),
                 pad.deck + 0.85 + (atlantisDart?.altitude ?? 0), atlantisDart?.global ? 0 : pad.z + (atlantisDart?.z ?? 0),
                 -(atlantisDart?.heading ?? pad.heading ?? 0), 0.8, 0.8, 0.8);
-              drawMesh(meshes.dartFlight.hull, dartModel);
+              // Draw hull only when in third-person chase camera so cockpit view has clear unobstructed canopy view
+              if (!atlantisDart?.cockpitView) {
+                drawMesh(meshes.dartFlight.hull, dartModel);
+              }
               if ((atlantisDart?.altitude ?? 0) < 5) drawMesh(meshes.dartFlight.gear, dartModel);
               if (atlantisDart?.altitude > 0 &&
                   (atlantisDart.vy > 0.7 || Math.abs(atlantisDart.global?.speed ?? Math.hypot(atlantisDart.vx, atlantisDart.vz)) > 2)) {

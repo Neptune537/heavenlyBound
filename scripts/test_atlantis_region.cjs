@@ -47,3 +47,14 @@ for (const detail of [.25,.5,1]) {
 }
 assert.ok(counts[0]<counts[1] && counts[1]<counts[2]);
 console.log('Regional source grids, north-up imagery, terrain curvature, local collision alignment and LOD meshes passed.', counts);
+
+(async () => {
+  let browserTurn = false;
+  const pending = region.makeMeshAsync(0.25, anchor, frame, surface, grids, context.geoToSpherical);
+  setTimeout(() => { browserTurn = true; }, 0);
+  const actual = await pending;
+  const expected = region.makeMesh(0.25, anchor, frame, surface, grids, context.geoToSpherical);
+  assert.deepEqual(actual, expected, 'Incremental terrain must preserve exact geometry');
+  assert.ok(browserTurn, 'Terrain preparation must let the browser process another task');
+  console.log('Incremental terrain preparation yields without changing geometry.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

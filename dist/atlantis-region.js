@@ -41,7 +41,7 @@
     return points;
   }
 
-  function makeMesh(detail, anchor, frame, surface, grids, globePosition) {
+  function* meshSteps(detail, anchor, frame, surface, grids, globePosition) {
     const axis = meshAxes(detail), perDegree = metersPerDegree(anchor.lat);
     const points = [];
     for (const z of axis) {
@@ -66,6 +66,7 @@
         points.push([x + (projected.x - x) * curved, height + (projected.y - height) * curved,
           z + (projected.z - z) * curved, lon, lat]);
       }
+      yield;
     }
     const vertices = new Float32Array((axis.length - 1) ** 2 * 6 * 8);
     let offset = 0;
@@ -86,8 +87,31 @@
         triangle(points[i], points[j], points[i + 1]);
         triangle(points[i + 1], points[j], points[j + 1]);
       }
+      yield;
     }
     return vertices;
+  }
+
+  function makeMesh(...args) {
+    const steps = meshSteps(...args);
+    let result;
+    do { result = steps.next(); } while (!result.done);
+    return result.value;
+  }
+
+  async function makeMeshAsync(...args) {
+    const steps = meshSteps(...args);
+    const yieldFrame = () => new Promise(resolve => setTimeout(resolve, 0));
+    await yieldFrame();
+    let start = performance.now();
+    for (;;) {
+      const result = steps.next();
+      if (result.done) return result.value;
+      if (performance.now() - start >= 4) {
+        await yieldFrame();
+        start = performance.now();
+      }
+    }
   }
 
   const vertexSource = `#version 300 es
@@ -171,13 +195,13 @@
       if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.program));
       this.uniforms = Object.fromEntries(['viewProjection', 'model', 'bounds[0]', 'wide', 'middle', 'close', 'eye', 'sun']
         .map(name => [name, gl.getUniformLocation(this.program, 'u_' + name)]));
-      this.meshes[0] = this.upload(makeMesh(0.25, this.anchor, this.frame, this.surface, grids, this.globePosition));
+      this.meshes[0] = this.upload(await makeMeshAsync(0.25, this.anchor, this.frame, this.surface, grids, this.globePosition));
       await this.loadImage(base, 2);
       this.ready = true;
-      this.meshes[1] = this.upload(makeMesh(0.5, this.anchor, this.frame, this.surface, grids, this.globePosition));
+      this.meshes[1] = this.upload(await makeMeshAsync(0.5, this.anchor, this.frame, this.surface, grids, this.globePosition));
       await this.loadImage(base, 1);
       await new Promise(resolve => setTimeout(resolve, 0));
-      this.meshes[2] = this.upload(makeMesh(1, this.anchor, this.frame, this.surface, grids, this.globePosition));
+      this.meshes[2] = this.upload(await makeMeshAsync(1, this.anchor, this.frame, this.surface, grids, this.globePosition));
       await this.loadImage(base, 0);
     }
 
@@ -255,6 +279,6 @@
     }
   }
 
-  root.AtlantisRegion = { Region, sampleGrid, edgeWeight, metersPerDegree, meshAxes, makeMesh };
+  root.AtlantisRegion = { Region, sampleGrid, edgeWeight, metersPerDegree, meshAxes, makeMesh, makeMeshAsync };
   if (typeof module !== 'undefined') module.exports = root.AtlantisRegion;
 })(globalThis);
