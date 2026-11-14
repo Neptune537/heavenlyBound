@@ -680,12 +680,44 @@
     #combat-log-card { max-width: min(280px, 76vw); max-height: 100px; }
     #top-command-ribbon .hud-card, #hud-modular-controls, #left-telemetry-panel,
     #cnc-sidebar, #bottom-left-cluster .hud-card { box-shadow: none; }
+    #game-controls-toggle {
+      position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(94px + env(safe-area-inset-bottom));
+      z-index: 32; min-width: 48px; min-height: 44px; padding: 8px 12px;
+      color: #e8f8ff; background: rgba(5, 16, 29, .86); border: 1px solid #3f8198;
+      border-radius: 12px; font: 700 13px system-ui, sans-serif; touch-action: manipulation;
+    }
+    #game-controls {
+      position: fixed; right: max(10px, env(safe-area-inset-right)); bottom: calc(145px + env(safe-area-inset-bottom));
+      z-index: 32; width: min(212px, 42vw); padding: 10px; display: grid;
+      grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: rgba(5, 16, 29, .72); border: 1px solid #3f8198; border-radius: 14px;
+      backdrop-filter: blur(5px); touch-action: none;
+    }
+    #game-controls[hidden] { display: none; }
+    #game-controls button { min-height: 44px; color: #e8f8ff; background: rgba(20, 52, 70, .78);
+      border: 1px solid #43819a; border-radius: 9px; font: 700 14px system-ui, sans-serif; touch-action: none; }
+    #game-controls button[data-held="true"] { background: #087e9d; }
+    #game-controls .control-spacer { pointer-events: none; }
+    @media (max-height: 540px) {
+      #game-controls-toggle { bottom: calc(62px + env(safe-area-inset-bottom)); }
+      #game-controls { bottom: calc(110px + env(safe-area-inset-bottom)); }
+    }
 </style>
+  <script src="pause-dashboard.js"></script>
 </head>
 <body class="globe-focus">
+  <dialog id="dashboard-pause" aria-label="Dashboard pause menu" style="margin:auto;width:96vw;height:94vh;max-width:1600px;border:1px solid #267386;border-radius:16px;background:#07101d;color:white;padding:0;overflow:hidden">
+    <div style="height:48px;display:flex;align-items:center;gap:16px;padding:0 16px">
+      <strong>Dashboard · Game paused</strong>
+      <button id="pause-dashboard-resume" type="button">Resume game · Esc</button>
+      <a href="https://heavenlybound-lite.pages.dev/" target="_blank" rel="noopener" style="color:#7cddf5">Open Lite separately</a>
+    </div>
+    <iframe id="pause-dashboard-frame" title="HeavenlyBound Lite Dashboard" credentialless allow="autoplay; identity-credentials-get; fullscreen" style="border:0;width:100%;height:calc(100% - 48px)"></iframe>
+  </dialog>
   <output id="atlantis-globe-pin" hidden>Atlantis · Home</output>
   <div id="globe-view-bar" aria-label="Nautilus view controls">
     <span class="globe-view-title">NAUTILUS</span>
+    <button id="pause-dashboard-open" type="button" aria-expanded="false">Pause / Dashboard</button>
     <button id="globe-focus-toggle" type="button" aria-pressed="false" onclick="toggleGlobeFocus()">Tactical HUD</button>
     <button id="tactical-map-toggle" class="hud-toggle-btn" type="button" aria-pressed="false" onclick="setTacticalMap(!tacticalMapOpen)">Tactical map</button>
     <button id="globe-home" type="button" onclick="openVenuePreview('home')">Home</button>
@@ -700,6 +732,20 @@
     <button id="enter-warehouse-training" type="button" hidden onclick="enterWarehouseTraining()">Enter warehouse training sector</button>
   </div>
 
+  <button id="game-controls-toggle" type="button" aria-controls="game-controls" aria-expanded="false">Controls</button>
+  <div id="game-controls" role="group" aria-label="Movement and action controls" hidden>
+    <span class="control-spacer"></span><button type="button" data-game-key="w" aria-label="Forward">▲</button><span class="control-spacer"></span>
+    <button type="button" data-game-key="a" aria-label="Left or turn left">◀</button>
+    <button type="button" data-game-key="s" aria-label="Backward">▼</button>
+    <button type="button" data-game-key="d" aria-label="Right or turn right">▶</button>
+    <button type="button" data-game-key=" " aria-label="Jump or climb">Up</button>
+    <button type="button" data-game-key="c" aria-label="Descend">Down</button>
+    <button type="button" data-game-key="e" aria-label="Interact or board">Use</button>
+    <button type="button" data-game-key="r" aria-label="Return assistance">Return</button>
+    <button type="button" data-game-key="v" aria-label="Change view">View</button>
+    <button type="button" data-game-key="f" aria-label="Fire">Fire</button>
+  </div>
+
   <!-- WARZONE TACTICAL FPS COMPASS RIBBON (Image 1 & 2 Match) -->
   <div id="fps-tactical-compass">
     <div class="compass-tape-container">
@@ -707,57 +753,37 @@
       <div class="compass-tape" id="compass-tape-inner"></div>
     </div>
     <div class="compass-heading-badge" id="compass-heading-num">75</div>
-    <div class="compass-location-sub" id="compass-location-name">VERDANSK INTERNATIONAL AIRPORT</div>
+    <div class="compass-location-sub" id="compass-location-name">Atlantis</div>
   </div>
 
   <!-- WARZONE CIRCULAR RADAR MINIMAP (Image 1 & 2 Match) -->
   <div id="fps-circular-radar">
     <canvas id="fps-radar-canvas" width="145" height="145"></canvas>
-    <div class="radar-time-badge">⏱ 18:02</div>
+    <div class="radar-time-badge">Local tactical view</div>
   </div>
 
-  <!-- SQUAD ROSTER HUD (Image 1 & 2 Match) -->
+  <!-- Presence is only displayed after an authenticated live roster arrives. -->
   <div id="fps-squad-roster">
-    <div class="squad-member-card">
-      <span style="color:#22c55e; font-size:12px;">●</span>
-      <span class="member-name">VarukerS</span>
-      <span class="member-cash">$86,000</span>
-    </div>
-    <div class="squad-member-card">
-      <span style="color:#eab308; font-size:12px;">★</span>
-      <span class="member-name">Kaggann</span>
-      <span class="member-cash">$57,800</span>
-    </div>
-    <div class="squad-member-card">
-      <span style="color:#38bdf8; font-size:12px;">▲</span>
-      <span class="member-name">CaptionBarbosa</span>
-      <span class="member-cash">$58,700</span>
-    </div>
     <div class="squad-member-card self">
-      <span style="color:#00ff9d; font-size:12px;">◆</span>
-      <span class="member-name">YOU (Host)</span>
-      <span class="member-cash" id="fps-player-cash">$202,500</span>
+      <span class="member-name">Network roster unavailable</span>
     </div>
   </div>
 
   <!-- WEAPON / AMMO HUD (Image 1 & 2 Match) -->
   <div id="fps-tactical-ammo">
-    <div class="weapon-name-badge">M4A1 TACTICAL CARBINE // 5.56x45mm NATO</div>
+    <div class="weapon-name-badge">Training projectile</div>
     <div class="ammo-digits-row">
       <span class="ammo-clip-count" id="ammo-clip-val">20</span>
-      <span class="ammo-reserve-count">/ <span id="ammo-reserve-val">148</span></span>
+      <span class="ammo-reserve-count">local clip</span>
     </div>
     <div class="ammo-tactical-gear">
       <span>[LMB] FIRE</span>
       <span>[RMB] ADS ZOOM</span>
       <span>[V] TOGGLE GLOBE</span>
-      <span>💣 2</span>
-      <span>🛡 100%</span>
     </div>
   </div>
 
-  <!-- KILL / HIT FEEDBACK OVERLAY (+100 XP / Headshot Marker) -->
-  <div id="tactical-hit-feedback">+100 HEADSHOT</div>
+  <div id="tactical-hit-feedback"></div>
 
   <!-- ADS OPTICAL SCOPE OVERLAY -->
   <div id="tactical-ads-scope">
@@ -1398,7 +1424,7 @@
 
         // Check URL query parameters for deep-linked client store launch (?store=... or ?mode=...)
         const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.has('venue')) openVenuePreview(urlParams.get('venue'));
+        openVenuePreview(urlParams.get('venue') || 'atlantis');
         if (urlParams.has('store')) {
           setTimeout(() => {
             openAtlantisStoreModal();
@@ -1689,12 +1715,33 @@
     let warehouseApproach;
     let atlantisSurface;
     let atlantisGround = false;
+    let pendingAtlantisGroundMode = 'avatar';
     const ATLANTIS_DART_PAD = { x: 20, z: 12 };
     const ATLANTIS_FLIGHT_CEILING = 100_000;
     let atlantisDart = null;
     let atlantisCameraYaw = Math.PI;
     let atlantisCameraPitch = Math.atan2(0.6, 5.2);
     let lastAtlantisRoom;
+    const ATLANTIS_DUNGEON_MAX_FLOORS = 100;
+    let atlantisDungeonFloor = 0;
+    let dungeonPrincipalDid = 'guest';
+    let dungeonProgress = { left: false, right: false, guardian: false };
+    function dungeonProgressKey() { return 'heavenlybound:atlantis:dungeon:floor1:' + dungeonPrincipalDid; }
+    function loadDungeonProgress() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(dungeonProgressKey()) || '{}');
+        dungeonProgress = { left: saved.left === true, right: saved.right === true, guardian: saved.guardian === true };
+      } catch { dungeonProgress = { left: false, right: false, guardian: false }; }
+    }
+    function saveDungeonProgress() {
+      try { localStorage.setItem(dungeonProgressKey(), JSON.stringify(dungeonProgress)); }
+      catch (err) { console.warn('Dungeon local progress could not be saved', err); }
+    }
+    window.addEventListener('platform-auth-change', event => {
+      dungeonPrincipalDid = event.detail?.profile?.did || 'guest';
+      loadDungeonProgress();
+    });
+    loadDungeonProgress();
 
     // Interpolate around Earth, never along a chord through it (including antipodes).
     function blendGlobeCamera(from, to, progress) {
@@ -1888,11 +1935,13 @@
           if (!response.ok) throw new Error('Terrain unavailable');
           const grid = await response.json();
           const sample = createAtlantisTerrainSampler(grid, atlantisGlobeAnchor);
+          const fortress = buildAtlantisFortress(sample);
           atlantisSurface = {
             sample,
             mesh: buildPlayableSectorTerrainMesh(sample, 700, 100, true),
             frame: createAtlantisFrame(atlantisGlobeAnchor, sample(0, 0)),
-            fortress: buildAtlantisFortress(sample),
+            fortress,
+            dungeon: buildAtlantisDungeon(fortress.floor),
             dartPad: buildAtlantisDartPad(sample),
           };
           rebuildAtlantisGaussianSplats(sample);
@@ -1906,6 +1955,8 @@
             region.load().catch(error => console.warn('Atlantis regional imagery:', error));
           }
         }
+        // Keep the first ground frame consistent with the avatar used elsewhere.
+        await avatarReady;
         if (entry.hidden || cameraRegime !== 'globe' || xrSession || xrStarting || homeFlight || warehouseApproach) return;
         const frame = atlantisSurface.frame;
         warehouseApproach = {
@@ -1989,6 +2040,7 @@
     function finishAtlantisApproach(pose) {
       warehouseApproach = undefined;
       atlantisGround = true;
+      atlantisDungeonFloor = 0;
       lastAtlantisRoom = undefined;
       isDrivingRover = false;
       footmanPos.x = 0;
@@ -1998,7 +2050,8 @@
       atlantisCameraYaw = footmanHeading;
       atlantisCameraPitch = Math.atan2(pose.position.y - pose.target.y,
         Math.hypot(pose.position.x - pose.target.x, pose.position.z - pose.target.z));
-      setCameraRegime('avatar');
+      setCameraRegime(pendingAtlantisGroundMode);
+      pendingAtlantisGroundMode = 'avatar';
       camPos = pose.position;
       camLook = pose.target;
       setGlobeFocus(true);
@@ -2254,6 +2307,12 @@
     }
 
     function setCameraRegime(mode) {
+      if ((mode === 'avatar' || mode === 'fps') && cameraRegime === 'globe' && !atlantisGround &&
+          !document.getElementById('enter-atlantis').hidden && !warehouseApproach && !homeFlight) {
+        pendingAtlantisGroundMode = mode;
+        enterAtlantis();
+        return;
+      }
       if (atlantisDart && mode !== 'avatar') {
         document.getElementById('home-flight-status').textContent = 'Land and exit the Dart before changing views.';
         return;
@@ -2666,6 +2725,60 @@ function fireElementalProjectile() {
     }
 
     const keysDown = {};
+    const gameControls = document.getElementById('game-controls');
+    const gameControlsToggle = document.getElementById('game-controls-toggle');
+    const heldGamePointers = new Map();
+    function releaseGameControls() {
+      for (const [pointerId, key] of heldGamePointers) {
+        keysDown[key] = false;
+      }
+      heldGamePointers.clear();
+      for (const button of gameControls.querySelectorAll('[data-held]')) button.removeAttribute('data-held');
+    }
+    gameControlsToggle.addEventListener('click', () => {
+      const open = gameControls.hidden;
+      if (!open) releaseGameControls();
+      gameControls.hidden = !open;
+      gameControlsToggle.setAttribute('aria-expanded', String(open));
+      gameControlsToggle.textContent = open ? 'Hide controls' : 'Controls';
+    });
+    gameControls.addEventListener('pointerdown', event => {
+      const button = event.target.closest('[data-game-key]');
+      if (!button || window.GameDashboard?.paused) return;
+      event.preventDefault(); event.stopPropagation();
+      const key = button.dataset.gameKey;
+      button.setPointerCapture(event.pointerId);
+      heldGamePointers.set(event.pointerId, key);
+      button.dataset.held = 'true';
+      if (['e', 'r', 'v', 'f'].includes(key)) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      } else keysDown[key] = true;
+    });
+    function endGameControl(event) {
+      const key = heldGamePointers.get(event.pointerId);
+      if (key === undefined) return;
+      event.preventDefault(); event.stopPropagation();
+      heldGamePointers.delete(event.pointerId);
+      keysDown[key] = false;
+      event.currentTarget.removeAttribute('data-held');
+      if (['e', 'r', 'v', 'f'].includes(key)) window.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+    }
+    for (const button of gameControls.querySelectorAll('[data-game-key]')) {
+      button.addEventListener('pointerup', endGameControl);
+      button.addEventListener('pointercancel', endGameControl);
+      button.addEventListener('lostpointercapture', endGameControl);
+    }
+    window.addEventListener('game-pause-change',event=>{
+      releaseGameControls();
+      for(const key of Object.keys(keysDown)) delete keysDown[key];
+      isDragging = false; tacticalDrag = null; isAimingDownSights = false;
+      if(!event.detail.paused){
+        if(homeFlight) homeFlight.start += event.detail.duration;
+        if(warehouseApproach) warehouseApproach.start += event.detail.duration;
+        lastTime = performance.now();
+      }
+    });
+    window.GameDashboard.beforeOpen = async () => { if(xrSession) await xrSession.end(); };
     window.addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
       keysDown[k] = true;
@@ -2709,6 +2822,7 @@ function fireElementalProjectile() {
     }
     window.addEventListener('keyup', e => { keysDown[e.key.toLowerCase()] = false; });
     window.addEventListener('blur', () => {
+      releaseGameControls();
       for (const key of Object.keys(keysDown)) keysDown[key] = false;
     });
 
@@ -2752,6 +2866,7 @@ function fireElementalProjectile() {
       layout(location = 0) in vec3 a_pos;
       layout(location = 1) in vec3 a_normal;
       layout(location = 2) in vec4 a_color;
+      layout(location = 3) in vec2 a_uv;
 
       uniform mat4 u_viewProj;
       uniform mat4 u_model;
@@ -2759,12 +2874,14 @@ function fireElementalProjectile() {
       out vec3 v_worldPos;
       out vec3 v_normal;
       out vec4 v_color;
+      out vec2 v_uv;
 
       void main() {
         vec4 worldPos = u_model * vec4(a_pos, 1.0);
         v_worldPos = worldPos.xyz;
         v_normal = mat3(u_model) * a_normal;
         v_color = a_color;
+        v_uv = a_uv;
         gl_Position = u_viewProj * worldPos;
       }
     `;
@@ -2774,6 +2891,9 @@ function fireElementalProjectile() {
       in vec3 v_worldPos;
       in vec3 v_normal;
       in vec4 v_color;
+      in vec2 v_uv;
+      uniform bool u_hasBaseTexture;
+      uniform sampler2D u_baseTexture;
 
       uniform vec3 u_camPos;
       uniform float u_stormRadius;
@@ -2795,7 +2915,7 @@ function fireElementalProjectile() {
         float NdotH = max(dot(N, H), 0.0);
         float spec = pow(NdotH, 32.0) * 0.35;
 
-        vec3 baseCol = v_color.rgb;
+        vec3 baseCol = v_color.rgb * (u_hasBaseTexture ? texture(u_baseTexture, v_uv).rgb : vec3(1.0));
         bool brushedAlloy = abs(v_color.a - 0.30) < 0.005;
         bool flightGlass = abs(v_color.a - 0.38) < 0.005;
         bool lightPanel = abs(v_color.a - 0.23) < 0.005;
@@ -2929,6 +3049,17 @@ function fireElementalProjectile() {
           lit = mix(lit, skyScattering, clamp((distCam - 1200.0) / 2400.0, 0.0, 0.55));
         }
 
+        // AAAA Hemisphere IBL & Schlick Fresnel Reflection Bounce
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        vec3 skyIbl = mix(vec3(0.10, 0.12, 0.15), vec3(0.42, 0.62, 0.88), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+        vec3 reflectDir = reflect(-V, N);
+        vec3 envSpec = mix(vec3(0.18, 0.20, 0.24), vec3(0.68, 0.82, 0.98), clamp(reflectDir.y * 0.5 + 0.5, 0.0, 1.0));
+        lit += skyIbl * 0.08 * v_color.rgb + envSpec * fresnel * 0.28;
+
+        // ACES Filmic Tone Mapping
+        vec3 aces = (lit * (2.51 * lit + 0.03)) / (lit * (2.43 * lit + 0.59) + 0.14);
+        lit = clamp(aces, 0.0, 1.0);
+
         fragColor = vec4(lit, 1.0);
       }
     `;
@@ -2951,6 +3082,75 @@ function fireElementalProjectile() {
     const uFrontlineZ = gl.getUniformLocation(prog, 'u_frontlineZ');
     const uRayleigh = gl.getUniformLocation(prog, 'u_rayleigh');
     const uMie = gl.getUniformLocation(prog, 'u_mie');
+    const uHasBaseTexture = gl.getUniformLocation(prog, 'u_hasBaseTexture');
+    const uBaseTexture = gl.getUniformLocation(prog, 'u_baseTexture');
+
+    // =========================================================================
+    // AAAA HDR + EMISSIVE BLOOM POST-PROCESSING PIPELINE
+    // =========================================================================
+    const extColorFloat = gl.getExtension('EXT_color_buffer_float');
+    const postVsSource = `#version 300 es
+      precision highp float;
+      const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+      out vec2 v_uv;
+      void main() {
+        v_uv = POS[gl_VertexID] * 0.5 + 0.5;
+        gl_Position = vec4(POS[gl_VertexID], 0.0, 1.0);
+      }
+    `;
+    const postFsSource = `#version 300 es
+      precision highp float;
+      in vec2 v_uv;
+      uniform sampler2D u_sceneTex;
+      uniform vec2 u_texelSize;
+      out vec4 fragColor;
+
+      void main() {
+        vec3 base = texture(u_sceneTex, v_uv).rgb;
+        vec3 bloom = vec3(0.0);
+        for (int x = -1; x <= 1; x++) {
+          for (int y = -1; y <= 1; y++) {
+            vec3 s = texture(u_sceneTex, v_uv + vec2(float(x), float(y)) * u_texelSize * 2.5).rgb;
+            float lum = dot(s, vec3(0.2126, 0.7152, 0.0722));
+            bloom += max(s - vec3(0.72), vec3(0.0)) * smoothstep(0.65, 1.1, lum);
+          }
+        }
+        bloom /= 9.0;
+        vec3 col = base + bloom * 0.42;
+        fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }
+    `;
+    const postProg = gl.createProgram();
+    gl.attachShader(postProg, compileShader(gl.VERTEX_SHADER, postVsSource));
+    gl.attachShader(postProg, compileShader(gl.FRAGMENT_SHADER, postFsSource));
+    gl.linkProgram(postProg);
+    const uPostSceneTex = gl.getUniformLocation(postProg, 'u_sceneTex');
+    const uPostTexelSize = gl.getUniformLocation(postProg, 'u_texelSize');
+    const postVao = gl.createVertexArray();
+
+    let hdrFbo = null, hdrColorTex = null, hdrDepthRb = null, hdrW = 0, hdrH = 0;
+    function ensureHdrTarget(w, h) {
+      if (hdrFbo && hdrW === w && hdrH === h) return;
+      if (hdrFbo) gl.deleteFramebuffer(hdrFbo);
+      if (hdrColorTex) gl.deleteTexture(hdrColorTex);
+      if (hdrDepthRb) gl.deleteRenderbuffer(hdrDepthRb);
+      hdrW = w; hdrH = h;
+      hdrFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, hdrFbo);
+      hdrColorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, hdrColorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, extColorFloat ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, extColorFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, hdrColorTex, 0);
+      hdrDepthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, hdrDepthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, hdrDepthRb);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
 
     // =========================================================================
     // 3D GAUSSIAN SPLATTING VEGETATION & NATURE RENDER PASS
@@ -3081,6 +3281,8 @@ function fireElementalProjectile() {
       uniform vec3 u_camPos;
       uniform float u_time;
       uniform bool u_localFlight;
+      uniform vec3 u_globeSun;
+      uniform float u_cloudDrift;
       uniform sampler2D u_dayMap;
       uniform sampler2D u_specMap;
       uniform sampler2D u_lightsMap;
@@ -3091,7 +3293,7 @@ function fireElementalProjectile() {
       void main() {
         vec3 N = normalize(v_normal);
         vec3 V = normalize(u_camPos - v_worldPos);
-        vec3 L = normalize(vec3(0.55, 0.70, -0.45)); // Directional Sun Vector
+        vec3 L = normalize(u_globeSun);
 
         float NdotL = dot(N, L);
         // Soft terminator daylight gradient
@@ -3104,8 +3306,8 @@ function fireElementalProjectile() {
         vec4 lightsTex = texture(u_lightsMap, v_uv);
 
         // Volumetric drifting cloud deck with slow orbital rotation
-        vec2 cloudUv1 = vec2(v_uv.x + u_time * 0.000028, v_uv.y);
-        vec2 cloudUv2 = vec2(v_uv.x + u_time * 0.000042 + 0.12, v_uv.y);
+        vec2 cloudUv1 = vec2(v_uv.x + u_time * u_cloudDrift * 0.001, v_uv.y);
+        vec2 cloudUv2 = vec2(v_uv.x + u_time * u_cloudDrift * 0.0015 + 0.12, v_uv.y);
         vec4 cloudTex1 = texture(u_cloudsMap, cloudUv1);
         vec4 cloudTex2 = texture(u_cloudsMap, cloudUv2);
         float cloudAlpha = clamp(cloudTex1.r * 1.05 + cloudTex2.r * 0.25, 0.0, 1.0);
@@ -3154,6 +3356,8 @@ function fireElementalProjectile() {
     const uEarthViewProj = gl.getUniformLocation(earthProg, 'u_viewProj');
     const uEarthModel = gl.getUniformLocation(earthProg, 'u_model');
     const uEarthCamPos = gl.getUniformLocation(earthProg, 'u_camPos');
+    const uEarthSun = gl.getUniformLocation(earthProg, 'u_globeSun');
+    const uEarthCloudDrift = gl.getUniformLocation(earthProg, 'u_cloudDrift');
     const uEarthTime = gl.getUniformLocation(earthProg, 'u_time');
     const uEarthLocalFlight = gl.getUniformLocation(earthProg, 'u_localFlight');
     const uEarthDayMap = gl.getUniformLocation(earthProg, 'u_dayMap');
@@ -3342,6 +3546,18 @@ function fireElementalProjectile() {
       return tex;
     }
 
+    const globeRenderSpec = { version: 1, sunDirection: [0.55, 0.70, -0.45], cloudDriftTurnsPerSecond: 0.028 };
+    fetch('assets/globe-render-v1.json').then(response => {
+      if (!response.ok) throw new Error(`Globe contract HTTP ${response.status}`);
+      return response.json();
+    }).then(spec => {
+      if (spec.version !== 1 || spec.model !== 'WGS84' ||
+          !Array.isArray(spec.sunDirection) || spec.sunDirection.length !== 3 ||
+          !spec.sunDirection.every(Number.isFinite) ||
+          !Number.isFinite(spec.cloudDriftTurnsPerSecond)) throw new Error('Invalid globe contract');
+      globeRenderSpec.sunDirection = spec.sunDirection;
+      globeRenderSpec.cloudDriftTurnsPerSecond = spec.cloudDriftTurnsPerSecond;
+    }).catch(error => console.warn('Nautilus globe contract:', error));
     const earthTextures = {
       dayMap: createTexture('assets/earth_atmos_2048.jpg', 20, 50, 110),
       specMap: createTexture('assets/earth_specular_2048.jpg', 255, 255, 255),
@@ -3430,6 +3646,28 @@ function fireElementalProjectile() {
       return { vao, count: vertices.length / 10 };
     }
 
+    function createIndexedMeshVao(vertices, indices, parts = []) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+      const stride = 12 * 4;
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 3 * 4);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 6 * 4);
+      gl.enableVertexAttribArray(3);
+      gl.vertexAttribPointer(3, 2, gl.FLOAT, false, stride, 10 * 4);
+      const ebo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(indices), gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      return { vao, count: indices.length, indexType: gl.UNSIGNED_INT, parts };
+    }
+
     function pushBox(arr, cx, cy, cz, sx, sy, sz, r, g, b, a = 0.9) {
       const x0 = cx - sx * 0.5, x1 = cx + sx * 0.5;
       const y0 = cy - sy * 0.5, y1 = cy + sy * 0.5;
@@ -3494,7 +3732,10 @@ function fireElementalProjectile() {
     }
 
     function terrainHeight(x, z) {
-      if (atlantisGround) return atlantisSurface.dartPad.heightAt(x, z) ?? atlantisSurface.fortress.heightAt(x, z);
+      if (atlantisGround) {
+        if (atlantisDungeonFloor && atlantisSurface.dungeon.inside(x, z)) return atlantisSurface.dungeon.heightAt(x, z);
+        return atlantisSurface.dartPad.heightAt(x, z) ?? atlantisSurface.fortress.heightAt(x, z);
+      }
       // Natural undulation using multi-frequency sine/cosine octaves
       const h1 = Math.sin(x * 0.005) * Math.cos(z * 0.005) * 16.0;
       const h2 = Math.sin(x * 0.012 + 1.2) * Math.sin(z * 0.012) * 8.0;
@@ -3545,7 +3786,9 @@ function fireElementalProjectile() {
         box(side * 4, 3.65, -25, 0.32, 0.9, 3.5, bronze);
       }
       box(0, 3.8, -12.25, 5, 1.2, 0.5, stone);
-      box(0, 2.2, -43.75, 30, 4.4, 0.5, stone, true);
+      box(-8.2, 2.2, -43.75, 13.6, 4.4, 0.5, stone, true);
+      box(8.2, 2.2, -43.75, 13.6, 4.4, 0.5, stone, true);
+      box(0, 3.8, -43.75, 3, 1.2, 0.5, bronze);
       box(0, 6.7, -42, 3.2, 4.2, 3.2, stone);
       box(0, 9.0, -42, 2.8, 0.65, 2.8, blue);
       box(-9, 0.55, -31, 4.5, 1.1, 1.7, wood, true); // Home office desk
@@ -3589,16 +3832,106 @@ function fireElementalProjectile() {
       }
       function roomAt(x, z) {
         if (!inside(x, z)) return 'Fortress approach';
+        if (Math.abs(x) < 2.5 && z < -39) return 'Dungeon gate';
         if (x < -4) return z < -35 ? 'Meeting room' : 'Home Node office';
         if (x > 4) return z < -35 ? 'Arcade' : 'Game room';
         return z < -32 ? 'Command room' : 'Main hall';
       }
-      return { mesh: createMeshVao(vertices), inside, heightAt, clearPath, roomAt };
+      return { mesh: createMeshVao(vertices), floor, inside, heightAt, clearPath, roomAt };
+    }
+
+    function buildAtlantisDungeon(surfaceFloor) {
+      const vertices = [], obstacles = [];
+      const rock = [0.22, 0.25, 0.29], floorColor = [0.31, 0.35, 0.38];
+      const gold = [0.54, 0.38, 0.17], light = [0.45, 0.88, 1.0];
+      const inside = (x, z) => Math.abs(x) <= (z < -66 ? 12 : 2.5) && z <= -44 && z >= -100;
+      const heightAt = (x, z) => surfaceFloor - Math.min(8, Math.max(0, (-z - 44) * 8 / 22));
+      function box(x, y, z, sx, sy, sz, color, solid = false, alpha = 1) {
+        pushBox(vertices, x, y, z, sx, sy, sz, ...color, alpha);
+        if (solid) obstacles.push({ x, z, halfX: sx / 2, halfZ: sz / 2 });
+      }
+      for (let z = -44; z > -66; z -= 2) {
+        const y = heightAt(0, z - 1);
+        box(0, y - 0.2, z - 1, 5, 0.4, 2.1, floorColor);
+        for (const side of [-1, 1]) box(side * 2.65, y + 2, z - 1, 0.4, 4.4, 2.1, rock, true);
+        box(0, y + 4.15, z - 1, 5.7, 0.35, 2.1, rock);
+        if ((-z - 44) % 4 === 0) box(0, y + 3.92, z - 1, 2.6, 0.08, 0.55, light, false, 0.23);
+      }
+      const chamberY = surfaceFloor - 8;
+      box(0, chamberY - 0.2, -83, 24, 0.4, 34, floorColor);
+      box(0, chamberY + 5, -83, 24, 0.5, 34, rock);
+      for (const side of [-1, 1]) box(side * 12.2, chamberY + 2.5, -83, 0.5, 5, 34, rock, true);
+      box(0, chamberY + 2.5, -100, 24, 5, 0.5, rock, true);
+      for (const z of [-70, -78, -86, -94]) {
+        box(0, chamberY + 4.72, z, 7, 0.12, 0.6, light, false, 0.23);
+        box(0, chamberY + 0.02, z, 1.2, 0.04, 0.9, gold);
+      }
+      for (const side of [-1, 1]) for (const z of [-73, -83, -93])
+        box(side * 11.83, chamberY + 2.6, z, 0.1, 1.4, 0.65, light, false, 0.23);
+      for (const side of [-1, 1]) box(side * 7, chamberY + 1.2, -87, 1.2, 2.4, 1.2, gold, true);
+      // Three connected spaces: entry gallery, two seal alcoves, guardian end room.
+      for (const side of [-1, 1]) for (const z of [-72, -94])
+        box(side * 4.4, chamberY + 2.5, z, 0.45, 5, 9, rock, true);
+      function marker(x, z, color) {
+        const meshVerts = [];
+        pushBox(meshVerts, x, chamberY + 0.7, z, 1.1, 1.4, 1.1, ...color, 0.23);
+        pushBox(meshVerts, x, chamberY + 0.08, z, 2.3, 0.16, 2.3, ...gold, 1);
+        return createMeshVao(meshVerts);
+      }
+      const markers = {
+        left: marker(-9, -83, [0.22, 0.75, 1]),
+        right: marker(9, -83, [1, 0.42, 0.22]),
+        guardian: marker(0, -96, [0.8, 0.67, 1]),
+      };
+      const blocked = (x, z, radius = 0.3) => !inside(x, z) || obstacles.some(wall =>
+        Math.abs(x - wall.x) < wall.halfX + radius && Math.abs(z - wall.z) < wall.halfZ + radius);
+      function clearPath(fromX, fromZ, toX, toZ, radius) {
+        const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.2));
+        for (let step = 1; step <= steps; step++) {
+          const t = step / steps;
+          if (blocked(fromX + (toX - fromX) * t, fromZ + (toZ - fromZ) * t, radius)) return (step - 1) / steps;
+        }
+        return 1;
+      }
+      return { mesh: createMeshVao(vertices), markers, inside, heightAt, clearPath, maxFloors: ATLANTIS_DUNGEON_MAX_FLOORS };
     }
 
     function interactAtlantisFortress() {
       const { x, z } = footmanPos;
-      if (nearAtlantisDart()) interactAtlantisDart();
+      if (atlantisDungeonFloor && Math.abs(x) < 2.3 && z > -49) {
+        atlantisDungeonFloor = 0;
+        footmanPos.x = 0; footmanPos.z = -40;
+        footmanHeading = 0; atlantisCameraYaw = 0;
+        lastAtlantisRoom = undefined;
+        document.getElementById('home-flight-status').textContent = 'Returned to Atlantis fortress hall.';
+      } else if (!atlantisDungeonFloor && Math.abs(x) < 2.5 && z < -40 && z > -44) {
+        atlantisDungeonFloor = 1;
+        footmanPos.x = 0; footmanPos.z = -47;
+        footmanHeading = Math.PI; atlantisCameraYaw = Math.PI;
+        lastAtlantisRoom = undefined;
+        document.getElementById('home-flight-status').textContent = 'Dungeon floor 1 / 100 · Walk down the tunnel · E at the gate to return';
+      } else if (atlantisDungeonFloor) {
+        const status = document.getElementById('home-flight-status');
+        if (Math.hypot(x + 9, z + 83) < 2.5 && !dungeonProgress.left) {
+          dungeonProgress.left = true; saveDungeonProgress();
+          status.textContent = 'Water seal activated. Find the Fire seal across the chamber.';
+        } else if (Math.hypot(x - 9, z + 83) < 2.5 && !dungeonProgress.right) {
+          dungeonProgress.right = true; saveDungeonProgress();
+          status.textContent = 'Fire seal activated. Approach the guardian at the far end.';
+        } else if (Math.hypot(x, z + 96) < 3 && !dungeonProgress.guardian) {
+          if (!dungeonProgress.left || !dungeonProgress.right) {
+            status.textContent = 'The guardian remains sealed. Activate both side-room seals first.';
+          } else {
+            const roll = wasmExports?.lemuria_wasm_roll_squad_dice?.(20) || 0;
+            if (roll >= 8) {
+              dungeonProgress.guardian = true; saveDungeonProgress();
+              status.textContent = 'Guardian overcome · Floor 1 sigil recorded locally · d20: ' + roll;
+            } else status.textContent = 'Guardian resisted · d20: ' + roll + ' · Try again';
+          }
+        }
+        return;
+      }
+      else if (nearAtlantisDart()) interactAtlantisDart();
       else if (Math.hypot(x, z + 37) < 4) setTacticalMap(true);
       else if (Math.hypot(x - 9, z + 32) < 4) {
         const result = wasmExports?.lemuria_wasm_roll_squad_dice?.(20);
@@ -5163,12 +5496,14 @@ function fireElementalProjectile() {
         return out;
       }
 
-      const rawTris = [];
+      const rawVerts = [];
+      const triangleIndices = [];
+      const parts = [];
       let minX = Infinity, minY = Infinity, minZ = Infinity;
       let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
       const nodes = gltf.nodes || [];
 
-      function visitNode(nodeIdx, parentMat) {
+      async function visitNode(nodeIdx, parentMat) {
         const n = nodes[nodeIdx];
         if (!n) return;
         const localMat = n.matrix ? n.matrix : mat4FromTRS(n.translation, n.rotation, n.scale);
@@ -5180,29 +5515,33 @@ function fireElementalProjectile() {
             if (prim.attributes.POSITION === undefined) continue;
             const pos = readAcc(prim.attributes.POSITION);
             const norm = prim.attributes.NORMAL !== undefined ? readAcc(prim.attributes.NORMAL) : null;
+            const uv = prim.attributes.TEXCOORD_0 !== undefined ? readAcc(prim.attributes.TEXCOORD_0) : null;
             const idx = prim.indices !== undefined ? readAcc(prim.indices) : null;
 
             let matCol = [0.72, 0.74, 0.76];
             let hasGlbMaterial = false;
+            let imageIndex = null;
             if (prim.material !== undefined && gltf.materials && gltf.materials[prim.material]) {
-              const bcf = gltf.materials[prim.material].pbrMetallicRoughness?.baseColorFactor;
+              const pbr = gltf.materials[prim.material].pbrMetallicRoughness;
+              const bcf = pbr?.baseColorFactor;
               if (bcf) {
                 matCol = [bcf[0], bcf[1], bcf[2]];
                 hasGlbMaterial = true;
               }
+              const textureIndex = pbr?.baseColorTexture?.index;
+              if (uv && textureIndex !== undefined) imageIndex = gltf.textures?.[textureIndex]?.source ?? null;
             }
-            // For authentic GTA open-world realism, preserve the GLB model's natural PBR materials.
-            // Only apply subtle house faction accent tinting if the GLB material has no distinct color.
+            // Metallic/roughness, skinning and animation need a separate material/rig pipeline.
             const r = hasGlbMaterial ? matCol[0] : Math.min(1.0, matCol[0] * 0.70 + tintR * 0.30);
             const g = hasGlbMaterial ? matCol[1] : Math.min(1.0, matCol[1] * 0.70 + tintG * 0.30);
             const b = hasGlbMaterial ? matCol[2] : Math.min(1.0, matCol[2] * 0.70 + tintB * 0.30);
 
-            const count = idx ? idx.length : (pos.length / 3);
-            // Keep mobile GPU vertex buffer memory well within tablet limits for rock-solid 60fps
-            const stepTris = count > 90000 ? 6 : (count > 36000 ? 3 : 1);
-            for (let t = 0; t < count; t += 3 * stepTris) {
-              for (let k = 0; k < 3; k++) {
-                const vi = idx ? idx[t + k] : (t + k);
+            // Preserve complete triangles. Sparse triangle skipping left visible holes in
+            // the robot and vehicles; an index buffer shares vertices instead.
+            const vertexBase = rawVerts.length / 12;
+            const indexStart = triangleIndices.length;
+            for (let vi = 0; vi < pos.length / 3; vi++) {
+                if (vi && vi % 16384 === 0) await new Promise(resolve => setTimeout(resolve, 0));
                 const px = pos[vi * 3], py = pos[vi * 3 + 1], pz = pos[vi * 3 + 2];
                 const wx = worldMat[0]*px + worldMat[4]*py + worldMat[8]*pz + worldMat[12];
                 const wy = worldMat[1]*px + worldMat[5]*py + worldMat[9]*pz + worldMat[13];
@@ -5219,28 +5558,59 @@ function fireElementalProjectile() {
                 if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
                 if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
                 if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
-                rawTris.push(wx, wy, wz, nx, ny, nz, r, g, b, 0.96);
-              }
+                rawVerts.push(wx, wy, wz, nx, ny, nz, r, g, b, 0.96,
+                  uv ? uv[vi * 2] : 0, uv ? uv[vi * 2 + 1] : 0);
             }
+            const count = idx ? idx.length : pos.length / 3;
+            for (let t = 0; t + 2 < count; t += 3) {
+              const a = idx ? idx[t] : t;
+              const b = idx ? idx[t + 1] : t + 1;
+              const c = idx ? idx[t + 2] : t + 2;
+              if (a >= pos.length / 3 || b >= pos.length / 3 || c >= pos.length / 3) continue;
+              triangleIndices.push(vertexBase + a, vertexBase + b, vertexBase + c);
+            }
+            if (triangleIndices.length > indexStart) parts.push({ start: indexStart, count: triangleIndices.length - indexStart, imageIndex });
           }
         }
-        for (const cIdx of (n.children || [])) visitNode(cIdx, worldMat);
+        for (const cIdx of (n.children || [])) await visitNode(cIdx, worldMat);
       }
 
       const scene = gltf.scenes ? gltf.scenes[gltf.scene || 0] : { nodes: nodes.map((_, i) => i) };
-      for (const rootIdx of (scene.nodes || [])) visitNode(rootIdx, mat4Ident());
+      for (const rootIdx of (scene.nodes || [])) await visitNode(rootIdx, mat4Ident());
 
       const cx = (minX + maxX) * 0.5;
       const cz = (minZ + maxZ) * 0.5;
       const maxSpan = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
       const scale = targetSize / maxSpan;
 
-      for (let i = 0; i < rawTris.length; i += 10) {
-        rawTris[i]     = (rawTris[i] - cx) * scale;
-        rawTris[i + 1] = (rawTris[i + 1] - minY) * scale;
-        rawTris[i + 2] = (rawTris[i + 2] - cz) * scale;
+      for (let i = 0; i < rawVerts.length; i += 12) {
+        rawVerts[i]     = (rawVerts[i] - cx) * scale;
+        rawVerts[i + 1] = (rawVerts[i + 1] - minY) * scale;
+        rawVerts[i + 2] = (rawVerts[i + 2] - cz) * scale;
       }
-      return createMeshVao(rawTris);
+      const textures = [];
+      if (typeof createImageBitmap === 'function') {
+        for (const imageIndex of new Set(parts.map(part => part.imageIndex).filter(i => i !== null))) {
+          const image = gltf.images?.[imageIndex];
+          if (!image || image.bufferView === undefined) continue;
+          const view = gltf.bufferViews[image.bufferView];
+          const bytes = new Uint8Array(ab, binStart + (view.byteOffset || 0), view.byteLength);
+          try {
+            const bitmap = await createImageBitmap(new Blob([bytes], { type: image.mimeType || 'image/png' }));
+            const texture = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            bitmap.close();
+            textures[imageIndex] = texture;
+          } catch (err) { console.warn('[Lemuria GLB Loader] Image decode failed', url, imageIndex, err); }
+        }
+      }
+      const mesh = createIndexedMeshVao(rawVerts, triangleIndices, parts);
+      mesh.textures = textures;
+      return mesh;
     }
 
     const sirenAudioEl = document.getElementById('station-audio');
@@ -5264,7 +5634,14 @@ function fireElementalProjectile() {
     }
 
     let loadedGlbCount = 0;
+    let avatarReady = Promise.resolve();
     async function bootAll3dGlbAssets() {
+      avatarReady = loadGlbMeshVao('assets/models/sentinel_robot.glb', 12.0, 0.15, 0.95, 1.00)
+        .then(avatar => {
+          meshes.seraphAvatar = avatar;
+          loadedGlbCount++;
+        })
+        .catch(err => console.warn('[Lemuria GLB Loader] Fallback for seraphAvatar', err));
       // Fetch the pilot ship immediately so it does not wait for the sector props.
       const dartLoad = loadJsonCraftMeshVao('assets/models/originals/craft_nautilus_dart_v1.json', 22.0, 0.05, 0.95, 1.0)
         .then(hull => {
@@ -5287,7 +5664,6 @@ function fireElementalProjectile() {
         ['quantumPylon',    'assets/models/quantum_pylon.glb',          16.0, 0.00, 0.96, 1.00],
         ['stormDrone',      'assets/models/weapons/cyberpunk_katana.glb', 9.5, 0.10, 0.95, 1.00],
         ['flameDrone',      'assets/models/weapons/cyberpunk_katana.glb', 9.5, 1.00, 0.32, 0.10],
-        ['seraphAvatar',    'assets/models/sentinel_robot.glb',          12.0, 0.15, 0.95, 1.00],
         ['robotCharger',    'assets/models/simready/equipment_robot_charger_a01.glb', 7.5, 0.05, 0.92, 1.00],
         ['toolCart',        'assets/models/simready/equipment_mechanic_tool_cart_g01.glb', 5.0, 0.95, 0.65, 0.15],
         ['safetyTrolley',   'assets/models/simready/construction_fireSafetyPoint_trolley_a01.glb', 4.5, 1.00, 0.25, 0.10],
@@ -5298,7 +5674,7 @@ function fireElementalProjectile() {
           meshes[key] = await loadGlbMeshVao(url, sz, r, g, b);
           loadedGlbCount++;
           const aiEl = document.getElementById('t-ai');
-          if (aiEl) aiEl.textContent = `${loadedGlbCount}/${specs.length + 2} ASSETS LOADED`;
+          if (aiEl) aiEl.textContent = `${loadedGlbCount}/${specs.length + 3} ASSETS LOADED`;
         } catch (err) {
           console.warn('[Lemuria GLB Loader] Fallback for', key, url, err);
         }
@@ -5313,7 +5689,7 @@ function fireElementalProjectile() {
         console.warn('[Lemuria Craft Loader] Fallback for kuroshioTitan', err);
       }
       const aiEl = document.getElementById('t-ai');
-      if (aiEl) aiEl.textContent = `${loadedGlbCount}/${specs.length + 2} ASSETS LOADED`;
+      if (aiEl) aiEl.textContent = `${loadedGlbCount}/${specs.length + 3} ASSETS LOADED`;
     }
 
     function mat4Perspective(fovRad, aspect, near, far, jitterX = 0, jitterY = 0) {
@@ -5760,13 +6136,6 @@ function fireElementalProjectile() {
         life: 1.8
       });
 
-      // Show Warzone +100 XP / Headshot Feedback
-      const hitEl = document.getElementById('tactical-hit-feedback');
-      if (hitEl) {
-        hitEl.textContent = (Math.random() > 0.4) ? '+100 HEADSHOT' : '+100 KILL';
-        hitEl.classList.add('show');
-        setTimeout(() => hitEl.classList.remove('show'), 450);
-      }
     }
 
         function handleGroundTap(clientX, clientY) {
@@ -5806,6 +6175,8 @@ function fireElementalProjectile() {
     const tacticalContext = tacticalMap.getContext('2d');
     const tacticalMapStatus = document.getElementById('tactical-map-status');
     const tacticalSelection = new Set();
+    const atlantisAssignedUnitIds = new Set();
+    const atlantisPlacedBuildingPositions = [];
     let tacticalMapOpen = false;
     let tacticalZoom = 1;
     let tacticalCenter = { x: 0, z: 0 };
@@ -5997,6 +6368,7 @@ function fireElementalProjectile() {
           return;
         }
         const placed = wasmExports?.lemuria_wasm_construct_building(pendingBuildingCode, point.x, point.z);
+        if (placed && atlantisGround) atlantisPlacedBuildingPositions.push({ x: point.x, z: point.z });
         if (placed) pendingBuildingCode = null;
         tacticalMapStatus.textContent = placed ? 'Structure placed.' : 'Construction unavailable. Check your fuel.';
       } else if (drag) {
@@ -6029,6 +6401,7 @@ function fireElementalProjectile() {
           if (!issue || data.length > 65536) { tacticalMapStatus.textContent = 'Group orders are unavailable.'; return; }
           new Uint8Array(wasmMemory.buffer, wasmExports.lemuria_wasm_telemetry_input_ptr(), data.length).set(data);
           const count = issue(data.length, point.x, point.z);
+          if (count && atlantisGround) for (const id of tacticalSelection) atlantisAssignedUnitIds.add(id);
           tacticalMapStatus.textContent = count ? 'Move order sent to ' + count + ' unit' + (count === 1 ? '.' : 's.') : 'No selected units are available.';
         } else if (tacticalSelection.size) {
           tacticalMapStatus.textContent = 'Choose a destination inside the tactical area.';
@@ -6194,6 +6567,8 @@ function fireElementalProjectile() {
       const earthModelMat = mat4Model(0, 0, 0, 0, 1.0, 1.0, 1.0);
       gl.uniformMatrix4fv(uEarthModel, false, earthModelMat);
       gl.uniform3fv(uEarthCamPos, eyePosition);
+      gl.uniform3fv(uEarthSun, globeRenderSpec.sunDirection);
+      gl.uniform1f(uEarthCloudDrift, globeRenderSpec.cloudDriftTurnsPerSecond);
       gl.uniform1f(uEarthTime, now);
       gl.uniform1i(uEarthLocalFlight, Number(localFlight));
 
@@ -6220,6 +6595,8 @@ function fireElementalProjectile() {
     function drawTacticalGroundEntities(now) {
       // Structures and units share one match snapshot in sector and Atlantis views.
       for (const b of (matchState.buildings || [])) {
+        if (atlantisGround && !atlantisPlacedBuildingPositions.some(p =>
+          Math.hypot(p.x - b.position[0], p.z - b.position[2]) < 1)) continue;
         const p = b.position;
         const ty = terrainHeight(p[0], p[2]);
         const isStorm = b.faction === 'HouseStorm';
@@ -6236,6 +6613,7 @@ function fireElementalProjectile() {
 
       for (const u of (matchState.units || [])) {
         if (u.health <= 0) continue;
+        if (atlantisGround && !atlantisAssignedUnitIds.has(u.id)) continue;
         const p = u.position;
         const ty = terrainHeight(p[0], p[2]);
         const isStorm = u.faction === 'HouseStorm';
@@ -6303,7 +6681,20 @@ function fireElementalProjectile() {
     function drawMesh(mesh, modelMat) {
       gl.bindVertexArray(mesh.vao);
       gl.uniformMatrix4fv(uModel, false, modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      if (mesh.indexType && mesh.parts?.length) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform1i(uBaseTexture, 0);
+        for (const part of mesh.parts) {
+          const texture = mesh.textures?.[part.imageIndex];
+          gl.uniform1i(uHasBaseTexture, texture ? 1 : 0);
+          if (texture) gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.drawElements(gl.TRIANGLES, part.count, mesh.indexType, part.start * 4);
+        }
+      } else {
+        gl.uniform1i(uHasBaseTexture, 0);
+        if (mesh.indexType) gl.drawElements(gl.TRIANGLES, mesh.count, mesh.indexType, 0);
+        else gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      }
     }
 
     let xrSession = null;
@@ -6526,6 +6917,20 @@ function fireElementalProjectile() {
     let isMeshConnected = true;
     const localPeerId = 'peer-' + Math.random().toString(36).substring(2, 8);
     const remoteSquadPeers = new Map(); // peerId -> { x, y, z, heading, travelMode, lastSeen }
+    function currentPeerScene() {
+      return atlantisDungeonFloor ? 'Atlantis:dungeon:1' : atlantisGround ? 'Atlantis:surface' : 'Houston:sector';
+    }
+    function recordRemotePeer(sender, pose, scene) {
+      if (!sender || sender === localPeerId || scene !== currentPeerScene()) return;
+      if (![pose.x, pose.z, pose.heading].every(Number.isFinite)) return;
+      if (Math.abs(pose.x) > 10000 || Math.abs(pose.z) > 10000) return;
+      remoteSquadPeers.set(sender, {
+        x: pose.x, y: Number.isFinite(pose.y) ? pose.y : 0, z: pose.z,
+        heading: pose.heading, speed: Number.isFinite(pose.speed) ? Math.max(0, Math.min(pose.speed, 100)) : 0,
+        travelMode: pose.travelMode || 'FOOT', scene, lastSeen: performance.now()
+      });
+      updateSquadHudLabel();
+    }
     let rtcPeerConn = null;
     let rtcReliableChannel = null;
     let rtcUnreliableChannel = null;
@@ -6538,14 +6943,7 @@ function fireElementalProjectile() {
         if (!msg || msg.sender === localPeerId || !isMeshConnected) return;
 
         if (msg.type === 'SQUAD_MOVE') {
-          remoteSquadPeers.set(msg.sender, {
-            x: msg.x, y: msg.y, z: msg.z,
-            heading: msg.heading,
-            speed: msg.speed !== undefined ? msg.speed : 8.5,
-            travelMode: msg.travelMode || 0,
-            lastSeen: performance.now()
-          });
-          updateSquadHudLabel();
+          recordRemotePeer(msg.sender, msg, msg.scene);
         } else if (msg.type === 'SQUAD_DICE') {
           const display = document.getElementById('dice-result-display');
           if (display) {
@@ -6605,14 +7003,7 @@ function fireElementalProjectile() {
       try {
         const pkt = JSON.parse(raw);
         if (pkt.type === 'SQUAD_MOVE') {
-          remoteSquadPeers.set(pkt.sender, {
-            x: pkt.x, y: pkt.y, z: pkt.z,
-            heading: pkt.heading,
-            speed: pkt.speed !== undefined ? pkt.speed : 8.5,
-            travelMode: pkt.travelMode || 0,
-            lastSeen: performance.now()
-          });
-          updateSquadHudLabel();
+          recordRemotePeer(pkt.sender, pkt, pkt.scene);
         }
       } catch {}
     }
@@ -6640,12 +7031,8 @@ function fireElementalProjectile() {
           try {
             const msg = JSON.parse(ev.data);
             if (msg.type === 'FRAME_UPDATE' && msg.sender && msg.sender !== localPeerId) {
-              remoteSquadPeers.set(msg.sender, {
-                x: msg.x, y: msg.y, z: msg.z, heading: msg.heading,
-                speed: msg.isShip ? 40 : 0, travelMode: msg.isShip ? 'SHIP' : 'FOOT',
-                lastSeen: Date.now(),
-              });
-              updateSquadHudLabel();
+              const scene = msg.sector === 'Atlantis' ? 'Atlantis:surface' : 'Houston:sector';
+              recordRemotePeer(msg.sender, { ...msg, speed: msg.isShip ? 40 : 0 }, scene);
             } else if (msg.type === 'PRESENCE_SNAPSHOT') {
               worldPresencePlayers = msg.players || [];
               updateSquadHudLabel();
@@ -6667,7 +7054,8 @@ function fireElementalProjectile() {
 
     function broadcastSquadMovement(x, y, z, heading, speed = 0) {
       if (!isMeshConnected) return;
-      const pkt = { type: 'SQUAD_MOVE', sender: localPeerId, x, y, z, heading, speed, travelMode: currentTravelMode };
+      const pkt = { type: 'SQUAD_MOVE', sender: localPeerId, x, y, z, heading, speed,
+        travelMode: currentTravelMode, scene: currentPeerScene() };
       if (rtcUnreliableChannel && rtcUnreliableChannel.readyState === 'open') {
         rtcUnreliableChannel.send(JSON.stringify(pkt));
       } else if (meshSignalBus) {
@@ -6718,6 +7106,11 @@ function fireElementalProjectile() {
 
     function renderLoop(now, xrFrame) {
       if (xrSession ? xrFrame?.session !== xrSession : Boolean(xrFrame)) return;
+      if(window.GameDashboard?.paused){
+        lastTime = now;
+        requestAnimationFrame(renderLoop);
+        return;
+      }
       const elapsed = Math.max(0, (now - lastTime) / 1000);
       const dt = Math.min(elapsed, 0.08);
       lastTime = now;
@@ -6770,7 +7163,7 @@ function fireElementalProjectile() {
         } else if (isPlayerMoving) {
           const moveSpeed = curMoveSpeed; // sprint vs run
           const inputAngle = atlantisGround
-            ? atlantisCameraYaw + Math.atan2(-moveX, moveZ)
+            ? atlantisCameraYaw + Math.atan2(moveX, moveZ)
             : Math.atan2(moveX, moveZ);
           footmanHeading = inputAngle;
 
@@ -6786,7 +7179,9 @@ function fireElementalProjectile() {
           const withinTerrain = !atlantisGround || (Math.abs(nextX) <= 690 && Math.abs(nextZ) <= 690);
           if (withinTerrain && slopeGrade < 1.8) {
             const travel = atlantisGround
-              ? atlantisSurface.fortress.clearPath(footmanPos.x, footmanPos.z, nextX, nextZ, 0.3, atlantisSurface.dartPad.blocked)
+              ? atlantisDungeonFloor
+                ? atlantisSurface.dungeon.clearPath(footmanPos.x, footmanPos.z, nextX, nextZ, 0.3)
+                : atlantisSurface.fortress.clearPath(footmanPos.x, footmanPos.z, nextX, nextZ, 0.3, atlantisSurface.dartPad.blocked)
               : 1;
             footmanPos.x += (nextX - footmanPos.x) * travel;
             footmanPos.z += (nextZ - footmanPos.z) * travel;
@@ -6794,13 +7189,18 @@ function fireElementalProjectile() {
         }
 
         if (atlantisGround && !atlantisDart) {
-          const room = atlantisSurface.dartPad.inside(footmanPos.x, footmanPos.z)
+          const room = atlantisDungeonFloor ? 'Dungeon floor 1 / 100'
+            : atlantisSurface.dartPad.inside(footmanPos.x, footmanPos.z)
             ? 'Dart hangar' : atlantisSurface.fortress.roomAt(footmanPos.x, footmanPos.z);
           if (room !== lastAtlantisRoom) {
             lastAtlantisRoom = room;
             const action = room === 'Command room' ? ' · E at the map table'
               : room === 'Game room' ? ' · E at the game table rolls a d20'
               : room === 'Dart hangar' ? ' · E beside the Dart to board'
+              : room === 'Dungeon gate' ? ' · E to descend'
+              : room.startsWith('Dungeon floor')
+                ? dungeonProgress.guardian ? ' · Floor sigil recorded locally · E at tunnel gate to return'
+                  : ' · E at Water and Fire seals, then the guardian · E at gate to return'
               : room === 'Fortress approach' ? ' · Dart hangar southeast of touchdown' : '';
             document.getElementById('home-flight-status').textContent = room + action;
           }
@@ -6983,11 +7383,13 @@ function fireElementalProjectile() {
           if (atlantisGround) {
             const fortress = atlantisSurface.fortress;
             camLook = targetCamLook;
-            const fraction = fortress.clearPath(camLook.x, camLook.z, camPos.x, camPos.z, 0.36, atlantisSurface.dartPad.blocked);
+            const fraction = atlantisDungeonFloor
+              ? atlantisSurface.dungeon.clearPath(camLook.x, camLook.z, camPos.x, camPos.z, 0.36)
+              : fortress.clearPath(camLook.x, camLook.z, camPos.x, camPos.z, 0.36, atlantisSurface.dartPad.blocked);
             camPos.x = camLook.x + (camPos.x - camLook.x) * fraction;
             camPos.z = camLook.z + (camPos.z - camLook.z) * fraction;
             clearAtlantisCameraTerrain(camPos, camLook, terrainHeight);
-            if (fortress.inside(footmanPos.x, footmanPos.z)) camPos.y = Math.min(camPos.y, ty + 3.8);
+            if (atlantisDungeonFloor || fortress.inside(footmanPos.x, footmanPos.z)) camPos.y = Math.min(camPos.y, ty + 3.8);
           }
         } else if (cameraRegime === 'mech') {
           const mech = (matchState.units || []).find(u => u.unit_type === 'JulianAssaultMech');
@@ -7093,7 +7495,8 @@ function fireElementalProjectile() {
 
         const pose = xrFrame?.getViewerPose(xrSpace);
         const views = xrFrame ? (pose?.views ?? []) : [null];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, xrFrame ? xrLayer.framebuffer : null);
+        if (!xrFrame) ensureHdrTarget(canvas.width, canvas.height);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, xrFrame ? xrLayer.framebuffer : hdrFbo);
         gl.enable(gl.DEPTH_TEST);
         gl.clearColor(0.003, 0.005, 0.012, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -7165,13 +7568,20 @@ function fireElementalProjectile() {
             const atmosphere = 1 - Math.min(1, Math.max(0, (altitude - 1200) / 6800));
             if (!atlantisDart) drawDaySky(viewProj, eyePosition, now, atmosphere * atmosphere * (3 - 2 * atmosphere), true);
             const pad = atlantisSurface.dartPad;
-            const regionDrawn = atlantisSurface.region?.draw(viewProj, eyePosition, terrainFrame,
-              atlantisDart?.altitude ?? altitude) ?? false;
+            const regionDrawn = !atlantisDungeonFloor && (atlantisSurface.region?.draw(viewProj, eyePosition, terrainFrame,
+              atlantisDart?.altitude ?? altitude) ?? false);
             document.getElementById('atlantis-region-credit').hidden = !regionDrawn;
             gl.useProgram(prog);
             if (!atlantisDart || (!atlantisDart.global && atlantisDart.altitude < 3500)) {
-              if (!regionDrawn) drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
+              if (!regionDrawn && !atlantisDungeonFloor) drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
               drawMesh(atlantisSurface.fortress.mesh, mat4Model(0, 0, 0));
+              if (atlantisDungeonFloor) {
+                const dungeon = atlantisSurface.dungeon;
+                drawMesh(dungeon.mesh, mat4Model(0, 0, 0));
+                if (!dungeonProgress.left) drawMesh(dungeon.markers.left, mat4Model(0, 0, 0));
+                if (!dungeonProgress.right) drawMesh(dungeon.markers.right, mat4Model(0, 0, 0));
+                if (!dungeonProgress.guardian) drawMesh(dungeon.markers.guardian, mat4Model(0, 0, 0));
+              }
               drawMesh(pad.mesh, mat4Model(0, 0, 0));
 
               // Render Asphalt Runway & Taxiways
@@ -7374,8 +7784,9 @@ function fireElementalProjectile() {
                 updateSquadHudLabel();
                 continue;
               }
+              if (peer.scene !== currentPeerScene()) continue;
               const peerTy = terrainHeight(peer.x, peer.z);
-              const peerSpeed = peer.speed !== undefined ? peer.speed : 6.5;
+              const peerSpeed = peer.speed || 0;
               drawArticulatedCharacter(meshes.rigSeraphCoop, peer.x, peerTy, peer.z, peer.heading || 0, peerSpeed, now, 1.85, false);
             }
 
@@ -7441,7 +7852,12 @@ function fireElementalProjectile() {
             // Render Player's SimReady Seraph Avatar on Ground (when not embarked inside the Hovercar Rover)
             if (!isDrivingRover && cameraRegime !== 'fps') {
               const fTy = terrainHeight(footmanPos.x, footmanPos.z);
-              drawArticulatedCharacter(
+              if (meshes.seraphAvatar) {
+                const scale = 1.85 / 12;
+                const bob = curMoveSpeed > 0 ? Math.abs(Math.sin(now * 0.008)) * 0.045 : 0;
+                drawMesh(meshes.seraphAvatar, mat4Model(footmanPos.x, fTy + bob,
+                  footmanPos.z, footmanHeading, scale, scale, scale));
+              } else drawArticulatedCharacter(
                 meshes.rigSeraphStorm,
                 footmanPos.x,
                 fTy,
@@ -7579,6 +7995,20 @@ function fireElementalProjectile() {
         if (frameCounter % 4 === 0) updateHudAndTelemetry();
       }
 
+      if (!xrFrame && hdrFbo) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(postProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, hdrColorTex);
+        gl.uniform1i(uPostSceneTex, 0);
+        gl.uniform2f(uPostTexelSize, 1.0 / Math.max(1, canvas.width), 1.0 / Math.max(1, canvas.height));
+        gl.bindVertexArray(postVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindVertexArray(null);
+        gl.enable(gl.DEPTH_TEST);
+      }
       if (xrSession) xrSession.requestAnimationFrame(renderLoop);
       else requestAnimationFrame(renderLoop);
     }
@@ -7801,6 +8231,10 @@ function fireElementalProjectile() {
         let deg = Math.floor(((fpsYaw * 180.0 / Math.PI) % 360 + 360) % 360);
         const headingNumEl = document.getElementById('compass-heading-num');
         if (headingNumEl) headingNumEl.textContent = deg;
+        const locationEl = document.getElementById('compass-location-name');
+        if (locationEl) locationEl.textContent = atlantisGround
+          ? atlantisDungeonFloor ? 'Atlantis · dungeon floor 1' : 'Atlantis · surface'
+          : 'Training sector';
 
         // Render dynamic compass bearing tape
         const tapeEl = document.getElementById('compass-tape-inner');
@@ -7967,7 +8401,18 @@ function fireElementalProjectile() {
 
     bootAll3dGlbAssets();
     bootLemuriaWasm().then(() => requestAnimationFrame(renderLoop));
+    window.ClubScene = () => atlantisGround
+      ? atlantisDungeonFloor ? 'Atlantis:dungeon:1' : 'Atlantis:surface'
+      : 'Atlantis:surface';
+    window.addEventListener('club-presence-update', event => {
+      if (event.detail?.scene !== 'Atlantis:surface') return;
+      const count = Number(event.detail.count);
+      document.getElementById('atlantis-globe-pin').textContent =
+        'Atlantis · Home' + (Number.isInteger(count) && count > 0 ? ` · ${count} in club` : '');
+    });
   </script>
+<script src="platform-auth.js"></script>
+<script src="club-comms.js"></script>
 <script src="sonar-client.js?v=signed-telemetry-1"></script>
 </body>
 </html>
