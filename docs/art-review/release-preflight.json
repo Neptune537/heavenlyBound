@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-11-15T14:51:39.129823+00:00",
+  "generated_utc": "2026-11-15T15:03:55.708566+00:00",
   "scope": "local source and optional local browser only",
   "tests": {
     "test_avatar_animation.cjs": {

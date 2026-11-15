@@ -1,6 +1,9 @@
 (() => {
   let paused = false, openedAt = 0, loaded = false;
-  const dashboardURL = 'https://heavenlybound-lite.pages.dev/?embed=heavenlybound';
+  // Prefer local relative dashboard bundle if present to avoid 403 on Cloudflare Pages
+  const dashboardURL = window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1') || window.location.origin.includes('web.app') || window.location.origin.includes('firebaseapp.com')
+    ? (window.location.origin + '/lite/?embed=heavenlybound')
+    : 'https://heavenlybound-lite.pages.dev/?embed=heavenlybound';
   const origin = new URL(dashboardURL).origin;
   let dialog, frame, trigger;
   async function open() {
