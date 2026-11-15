@@ -34,3 +34,6 @@ game assets/
 *.rar
 *.7z
 *.msi
+
+dist/lite/
+
