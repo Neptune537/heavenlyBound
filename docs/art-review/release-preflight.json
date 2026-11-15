@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-11-15T14:31:12.521925+00:00",
+  "generated_utc": "2026-11-15T14:51:39.129823+00:00",
   "scope": "local source and optional local browser only",
   "tests": {
     "test_avatar_animation.cjs": {
@@ -34,7 +34,7 @@
   "assets": {
     "avatar_bytes": 8015064,
     "avatar_sha256": "bbee3767811eb6c55091f95b2a1864d88cdaa4903731f4c28e753f9527a39d43",
-    "client_sha256": "34a88cc557975416ab54120b2b7a68efa3cc8ebda94d3c21aee0d1cdeb9a3e9e",
+    "client_sha256": "134f3c7995bb6ce7b4de6ade57831079db5b6da52c2f8624623777ff2ae66d4f",
     "simulation_wasm_sha256": "ea7cb54911d74a83e6946af24303ed44df0a7ee077081d1c84b85d9706b71da6",
     "region_manifest_sha256": "1adf86f3ce51d41ed22288a68560d641d7d371fc5da444f2e42ab5a25446d1d8",
     "region_layers": 3,

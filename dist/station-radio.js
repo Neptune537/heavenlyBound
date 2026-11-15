@@ -33,9 +33,26 @@ stationAudio.addEventListener("playing", () => {
 stationAudio.addEventListener("waiting", () => {
   stationStatus.textContent = "Buffering live radio…";
 });
-stationAudio.addEventListener("pause", () => {
-  stationStatus.textContent = "Radio paused";
-});
+async function pollRadioStatus() {
+  try {
+    const statusApiUrl = isLoopback ? "http://127.0.0.1:8080/api/status" : "https://radio.tr7n7t7.com/api/status";
+    const res = await fetch(statusApiUrl, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.now_playing) {
+        const title = data.now_playing.title || "Unknown Track";
+        const host = data.now_playing.speaker || (data.active_daughter && data.active_daughter.name) || "Seven Daughters";
+        if (!stationAudio.paused && stationAudio.currentTime > 0) {
+          stationStatus.textContent = `📻 [${host}] ${title}`;
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+setInterval(pollRadioStatus, 10000);
+pollRadioStatus();
+
 stationAudio.addEventListener("error", () => {
   if (isLoopback && stationAudio.src.includes(":8080/")) {
     stationUrl.value = "http://127.0.0.1:8082/live.mp3";
