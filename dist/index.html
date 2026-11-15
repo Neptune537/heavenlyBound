@@ -5621,6 +5621,23 @@ function fireElementalProjectile() {
       return createMeshVao(v);
     }
 
+    function buildSurveillanceRingMesh(r = 0.0, g = 0.95, b = 1.0) {
+      const v = [];
+      const segments = 24;
+      const radius = 8.0;
+      const thickness = 0.35;
+      for (let i = 0; i < segments; i++) {
+        const theta1 = (i / segments) * Math.PI * 2;
+        const theta2 = ((i + 1) / segments) * Math.PI * 2;
+        const x1 = Math.cos(theta1) * radius, z1 = Math.sin(theta1) * radius;
+        const x2 = Math.cos(theta2) * radius, z2 = Math.sin(theta2) * radius;
+        const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
+        const segLen = Math.hypot(x2 - x1, z2 - z1);
+        pushBox(v, mx, 0.2, mz, thickness, 0.4, segLen, r, g, b, 0.88);
+      }
+      return createMeshVao(v);
+    }
+
     function buildRadarControlTowerMesh() {
       const v = [];
       const concrete = [0.26, 0.28, 0.30], glass = [0.18, 0.45, 0.58], dark = [0.12, 0.14, 0.18];
@@ -5852,6 +5869,8 @@ function fireElementalProjectile() {
       globeFleetMarker: buildGlobeMarker(0.62, 0.76, 0.98),
       globeLiveMarker: buildGlobeMarker(0.38, 1.0, 0.72),
       satelliteStarlink: buildStarlinkSatelliteMesh(),
+      surveillanceRingWeather: buildSurveillanceRingMesh(1.0, 0.72, 0.0),
+      surveillanceRingSat: buildSurveillanceRingMesh(0.0, 0.95, 1.0),
       orbitalPlatform: buildOrbitalStationMesh(),
       sunDisk: buildSunDiskMesh(),
       stealthBomber: buildStealthBomberMesh(),
@@ -7071,9 +7090,19 @@ function fireElementalProjectile() {
         if (!track.geo || !activeLayers.has(track.layer)) continue;
         const { lon_deg, lat_deg, alt_meters } = track.geo;
         const isSat = track.layer === 'OrbitalSatellites';
+        const isWeather = track.layer === 'SeismicWildfireWeather';
         const mesh = isSat ? (meshes.satelliteStarlink || meshes.globeLiveMarker) : meshes.globeLiveMarker;
         const size = isSat ? 0.0055 : 0.008;
         marker(mesh, lon_deg, lat_deg, Math.max(1.5, alt_meters * metresToGlobe), size);
+
+        // Visual bounding rings for active orbital satellites and weather vectors
+        if (isSat && meshes.surveillanceRingSat) {
+          const pulse = 1.0 + Math.sin(now * 0.003) * 0.15;
+          marker(meshes.surveillanceRingSat, lon_deg, lat_deg, Math.max(1.5, alt_meters * metresToGlobe), 0.0035 * pulse, (now * 0.001) % (Math.PI * 2));
+        } else if (isWeather && meshes.surveillanceRingWeather) {
+          const pulse = 1.0 + Math.cos(now * 0.002) * 0.22;
+          marker(meshes.surveillanceRingWeather, lon_deg, lat_deg, Math.max(0.4, alt_meters * metresToGlobe), 0.006 * pulse, (now * -0.0008) % (Math.PI * 2));
+        }
       }
     }
 
