@@ -1,0 +1,30 @@
+{
+  "$schema": "https://kuroshio.network/schemas/app-manifest-v1.json",
+  "appId": "kuroshio.core.guest_v1",
+  "name": "Kuroshio Core Lumeria Guest SDK",
+  "version": "1.0.0",
+  "publisherDid": "did:atlantis:slipstream-founder-master",
+  "securityTier": "ClubVerified",
+  "capabilities": [
+    "LocationCoarse",
+    "NetworkP2pChat",
+    "UiOverlay",
+    "StoreCatalogReadOnly",
+    "StoreInitiateCheckout"
+  ],
+  "wasmEntry": "assets/wasm_guests/kuroshio_guest_bg.wasm",
+  "jsGlueEntry": "assets/wasm_guests/kuroshio_guest.js",
+  "abi": {
+    "linearMemoryTelemetryByteOffset": 0,
+    "packedTelemetrySizeBytes": 64,
+    "requiredExports": [
+      "memory",
+      "next_seq_nonce",
+      "compute_aoi_dist_sq",
+      "fnv_mix"
+    ],
+    "optionalExports": [
+      "on_skill_check"
+    ]
+  }
+}
