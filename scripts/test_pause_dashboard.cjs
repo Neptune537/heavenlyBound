@@ -1,0 +1,35 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {test}=require('node:test');
+const source=fs.readFileSync('heavenlyBound/dist/pause-dashboard.js','utf8');
+const html=fs.readFileSync('heavenlyBound/dist/index.html','utf8');
+test('pause loads Lite lazily, resumes and rejects foreign frame commands',async()=>{
+  const events={},changes=[],shares=[];
+  const node=()=>({listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},setAttribute(){},focus(){},showModal(){this.open=true;},close(){this.open=false;}});
+  const nodes=Object.fromEntries(['dashboard-pause','pause-dashboard-frame','pause-dashboard-open','pause-dashboard-resume','nautilus-viewport'].map(id=>[id,node()]));
+  nodes['pause-dashboard-frame'].contentWindow={};
+  const document={addEventListener(name,fn){if(name==='DOMContentLoaded')fn();},getElementById:id=>nodes[id],exitPointerLock(){}};
+  const window={addEventListener(name,fn){(events[name]??=[]).push(fn);},dispatchEvent(event){changes.push(event.detail);},PlatformAuth:{shareSession:(target,origin)=>shares.push(origin)}};
+  let clock=10;
+  vm.runInNewContext(source,{window,document,URL,performance:{now:()=>clock},CustomEvent:class{constructor(type,opts){this.detail=opts.detail;}}});
+  assert.equal(nodes['pause-dashboard-frame'].src,undefined);
+  await window.GameDashboard.open();
+  assert.ok(window.GameDashboard.paused);
+  assert.ok(nodes['dashboard-pause'].open);
+  assert.equal(nodes['pause-dashboard-frame'].src,'https://heavenlybound-lite.pages.dev/?embed=heavenlybound');
+  const message=events.message[0];
+  message({origin:'https://evil.example',source:nodes['pause-dashboard-frame'].contentWindow,data:{type:'kuroshio-dashboard-resume'}});
+  assert.ok(window.GameDashboard.paused);
+  message({origin:'https://heavenlybound-lite.pages.dev',source:{},data:{type:'kuroshio-dashboard-resume'}});
+  assert.ok(window.GameDashboard.paused);
+  clock=110;
+  message({origin:'https://heavenlybound-lite.pages.dev',source:nodes['pause-dashboard-frame'].contentWindow,data:{type:'kuroshio-dashboard-resume'}});
+  assert.ok(!window.GameDashboard.paused);
+  assert.equal(changes.at(-1).duration,100);
+});
+test('actual game loop performs no simulation step while paused',()=>{
+  const body=html.match(/    function renderLoop\(now, xrFrame\) {[\s\S]*?\n    }/)[0];
+  let scheduled=0, ticks=0;
+  const context={window:{GameDashboard:{paused:true}},xrSession:null,lastTime:0,frameCounter:0,requestAnimationFrame:()=>scheduled++,wasmExports:{lemuria_wasm_tick:()=>ticks++}};
+  vm.runInNewContext(body+';renderLoop(1000);',context);
+  assert.equal(ticks,0);assert.equal(context.frameCounter,0);assert.equal(context.lastTime,1000);assert.equal(scheduled,1);
+});

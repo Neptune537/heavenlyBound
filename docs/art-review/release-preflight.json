@@ -1,0 +1,55 @@
+{
+  "generated_utc": "2026-11-15T14:31:12.521925+00:00",
+  "scope": "local source and optional local browser only",
+  "tests": {
+    "test_avatar_animation.cjs": {
+      "passed": true,
+      "output": "Robot and original civilian animation tracks and transform math passed.\nOptimized owned avatar skin, budget and movement passed."
+    },
+    "test_glb_geometry.cjs": {
+      "passed": true,
+      "output": "GLB geometry intact: robot 216677 triangles, vehicle 132283 triangles"
+    },
+    "test_globe_camera.cjs": {
+      "passed": true,
+      "output": "Inline scripts parse; camera paths pass same-direction, opposite-side, pole and endpoint checks.\nSurface marker alignment and normal-height offsets pass at equator, Atlantis and poles.\nBuilt WASM and Earth mesh agree; 92km altitude preserves Earth scale at all tested latitudes.\nAtlantis descent starts on the globe, clears the DEM and ends at the walking camera pose.\nWalking camera clears an intervening ridge and recovers from below the Atlantis DEM."
+    },
+    "test_atlantis_command.cjs": {
+      "passed": true,
+      "output": "Atlantis command table, order, construction, return, and shared ground draw passed against shipped WASM."
+    },
+    "test_atlantis_dart.cjs": {
+      "passed": true,
+      "output": "Dart controls, terrain handoff, circumnavigation, polar flight and antipodal return passed."
+    },
+    "test_atlantis_region.cjs": {
+      "passed": true,
+      "output": "Regional source grids, north-up imagery, terrain curvature, local collision alignment and LOD meshes passed. [ 18150, 69984, 279936 ]\nIncremental terrain preparation yields without changing geometry."
+    },
+    "test_atlantis_dungeon.cjs": {
+      "passed": true,
+      "output": "Atlantis dungeon gate, connected rooms, seal objective, guardian, save and return passed."
+    }
+  },
+  "assets": {
+    "avatar_bytes": 8015064,
+    "avatar_sha256": "bbee3767811eb6c55091f95b2a1864d88cdaa4903731f4c28e753f9527a39d43",
+    "client_sha256": "34a88cc557975416ab54120b2b7a68efa3cc8ebda94d3c21aee0d1cdeb9a3e9e",
+    "simulation_wasm_sha256": "ea7cb54911d74a83e6946af24303ed44df0a7ee077081d1c84b85d9706b71da6",
+    "region_manifest_sha256": "1adf86f3ce51d41ed22288a68560d641d7d371fc5da444f2e42ab5a25446d1d8",
+    "region_layers": 3,
+    "region_credit": "USGS, USDA, The National Map: Orthoimagery. January 09, 2025."
+  },
+  "checks": {
+    "avatar_under_10mb": true,
+    "region_has_three_lods": true,
+    "region_has_credit": true
+  },
+  "pending_acceptance": [
+    "Android frame time and memory",
+    "Quest 3 frame time and input",
+    "real two-account presence/chat",
+    "owner Node browser worker and stream",
+    "hosted game deployment"
+  ]
+}

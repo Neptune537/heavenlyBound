@@ -26,6 +26,9 @@ thread_local! {
     static ZERO_COPY_INGEST_BUFFER: std::cell::RefCell<[u8; 64]> = const {
         std::cell::RefCell::new([0; 64])
     };
+    static TOTEM_RGBA8_BUFFER: std::cell::RefCell<[u8; 64 * 114 * 4]> = const {
+        std::cell::RefCell::new([0; 64 * 114 * 4])
+    };
 }
 
 #[no_mangle]
@@ -179,7 +182,7 @@ impl VirtualStorefrontState {
             },
             TotemTierPackage {
                 tier_id: "SRV-NODE-COMPACT-100".to_string(),
-                name: "Atlantis Compact Radio Node Box ($100)".to_string(),
+                name: "TR7N7T7 Compact Radio Node Box ($100)".to_string(),
                 description: "Entry-level plug-and-play in-store audio node: pre-configured Raspberry Pi with 24/7 Siren Radio, offline music buffer & Google Pay $12 annual stake.".to_string(),
                 price_amount: 100.0,
                 asset: AtlantisAsset::Usdc,
@@ -187,7 +190,7 @@ impl VirtualStorefrontState {
             },
             TotemTierPackage {
                 tier_id: "SRV-NODE-PRO-150".to_string(),
-                name: "Atlantis Pro Commercial Radio & AI Jingle Node Box ($150)".to_string(),
+                name: "TR7N7T7 Pro Commercial Radio & AI Jingle Node Box ($150)".to_string(),
                 description: "Commercial audio appliance: anodized armor case, DAC audio output, automated voice promo jingles, Google Pay $12 annual stake & local AI gate.".to_string(),
                 price_amount: 150.0,
                 asset: AtlantisAsset::Usdc,
@@ -195,7 +198,7 @@ impl VirtualStorefrontState {
             },
             TotemTierPackage {
                 tier_id: "SRV-COMMERCIAL-RADIO-NODE".to_string(),
-                name: "Atlantis Enterprise Club Fortress Node Box ($299)".to_string(),
+                name: "TR7N7T7 Enterprise Club Fortress Node Box ($299)".to_string(),
                 description: "Full dual-butler appliance: private GPS privacy vault, ZK-Geo location fog, officer governance, 24/7 radio broadcasting & Google Pay staking.".to_string(),
                 price_amount: 299.0,
                 asset: AtlantisAsset::Usdc,
@@ -2861,5 +2864,51 @@ mod tests {
         // Restore Humanoid Default Mode (0)
         assert_eq!(lemuria_wasm_set_player_mode(0), 0);
     }
+
+    #[test]
+    fn test_wasm_totem_reel_buffer_export() {
+        let len = lemuria_wasm_totem_frame_len();
+        assert_eq!(len, 64 * 114 * 4);
+        let written = lemuria_wasm_tick_totem_reel(2.5, 528.0, 1);
+        assert_eq!(written, len);
+        let ptr = lemuria_wasm_totem_frame_ptr();
+        assert!(!ptr.is_null());
+        // Safety: pointer points into thread-local 64*114*4 byte buffer on the current test thread.
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+        assert!(bytes.iter().any(|&b| b != 0));
+    }
+}
+
+/// Returns the linear WASM memory pointer to the `64x114` RGBA8 procedural 3D Video Totem buffer.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_totem_frame_ptr() -> *const u8 {
+    TOTEM_RGBA8_BUFFER.with(|buf| buf.borrow().as_ptr())
+}
+
+/// Returns the byte length (`29,184` bytes = `64 * 114 * 4`) of the procedural 3D Video Totem buffer.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_totem_frame_len() -> usize {
+    lemuria_engine::post_process::PureRustTotemReelGenerator::WIDTH
+        * lemuria_engine::post_process::PureRustTotemReelGenerator::HEIGHT
+        * 4
+}
+
+/// Ticks the Pure-Rust `PureRustTotemReelGenerator` into `TOTEM_RGBA8_BUFFER` and returns byte length.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_tick_totem_reel(
+    time_secs: f32,
+    siren_freq_hz: f32,
+    daughter_idx: u32,
+) -> usize {
+    TOTEM_RGBA8_BUFFER.with(|buf| {
+        let mut guard = buf.borrow_mut();
+        lemuria_engine::post_process::PureRustTotemReelGenerator::render_rgba8_frame(
+            time_secs,
+            siren_freq_hz,
+            daughter_idx,
+            &mut *guard,
+        );
+        guard.len()
+    })
 }
 

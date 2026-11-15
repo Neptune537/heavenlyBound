@@ -37,6 +37,7 @@ const worldDraws = [];
 const player = { x: 0, z: -35 };
 const context = vm.createContext({
   atlantisGround: true, footmanPos: player,
+  atlantisDungeonFloor: 0,
   atlantisDart: null, ATLANTIS_DART_PAD: { x: 20, z: 12 },
   xrSession: null, xrStarting: false, warehouseApproach: null, homeFlight: null,
   pendingBuildingCode: null, ionCannonArmed: false,
@@ -105,4 +106,8 @@ function wasDrawnAt(x, z, y = context.terrainHeight(x, z)) {
 }
 assert.ok(wasDrawnAt(50, 33), 'The structure must render on Atlantis terrain');
 assert.ok(wasDrawnAt(moving.position[0], moving.position[2]), 'The ordered unit must render at its new position');
+const unassigned = context.matchState.units.find(unit => unit.health > 0 && unit.id !== moving.id &&
+  Math.hypot(unit.position[0] - moving.position[0], unit.position[2] - moving.position[2]) > 3);
+assert.ok(unassigned && !wasDrawnAt(unassigned.position[0], unassigned.position[2]),
+  'Unassigned sector units must not appear beside the Home Node player');
 console.log('Atlantis command table, order, construction, return, and shared ground draw passed against shipped WASM.');

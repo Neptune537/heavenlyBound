@@ -133,6 +133,7 @@ pub mod combined_arms;
 pub mod physics_audio;
 pub mod procedural_crafts;
 pub mod rendering_xr;
+pub mod post_process;
 pub mod sentai_chassis;
 pub mod studio_fabrication;
 pub mod tactical_frontline_br;

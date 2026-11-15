@@ -6,16 +6,19 @@ const source = fs.readFileSync('heavenlyBound/dist/platform-auth.js','utf8');
 assert.equal(source, fs.readFileSync('dashboard/platform-auth.js','utf8'));
 function client(config, handler) {
   const events = [], calls = [];
-  const window = {dispatchEvent:e => events.push(e.detail)};
+  const handlers={};
+  const window = {dispatchEvent:e => {events.push(e.detail); for(const handler of handlers[e.type] || []) handler(e);},addEventListener:(type,handler)=>(handlers[type]??=[]).push(handler)};
+  window.parent=window;
   const google = {accounts:{id:{initialize:options => google.options=options,prompt(){},renderButton(){google.rendered=true;}}}};
   window.google = google;
+  const document={referrer:'',getElementById:()=>window.peerFrame,createElement:()=>({style:{},append(){},showModal(){},close(){},remove(){}}),body:{append(){}}};
   vm.runInNewContext(source, {window, google, location:{hostname:'localhost'}, URL, TextEncoder,
-    CustomEvent:class {constructor(type,opts){this.detail=opts.detail;}},setInterval(){},
-    document:{createElement:()=>({style:{},append(){},showModal(){},close(){},remove(){}}),body:{append(){}}}, fetch:async (url,options) => {
+    CustomEvent:class {constructor(type,opts){this.type=type;this.detail=opts.detail;}},setInterval(){},
+    document, fetch:async (url,options) => {
       calls.push({url,options});
       return {ok:true,status:200,json:async()=>url==='auth-config.json'?config:handler(url,options)};
     }});
-  return {auth:window.PlatformAuth,window,google,events,calls};
+  return {auth:window.PlatformAuth,window,google,events,calls,handlers,document};
 }
 const flush = () => new Promise(resolve=>setImmediate(resolve));
 test('unconfigured and insecure deployments cannot claim sign-in', async()=>{
@@ -73,7 +76,7 @@ test('portal sign-in opens Lite and old game links use the current release',()=>
   });
   elements['google-login-btn'].click();
   assert.equal(destination,'https://heavenlybound-lite.pages.dev/?signin=google');
-  assert.equal(links[0].href,'https://heavenlysent-680ac.web.app/?venue=atlantis');
+  assert.equal(links[0].href,'https://play.tr7n7t7.com/?venue=atlantis');
 });
 test('Lite handles the portal sign-in intent inside the destination app',()=>{
   const html=fs.readFileSync('dashboard/index.html','utf8');
@@ -87,4 +90,27 @@ test('Lite handles the portal sign-in intent inside the destination app',()=>{
   });
   assert.equal(requested,'google');
   assert.equal(cleaned,'/');
+});
+
+test('embedded account sharing requires a trusted frame and revalidates the bearer with the API',async()=>{
+  const peer={};
+  const c=client({apiOrigin:'https://accounts.example',googleClientId:'client'},(url,options)=>{
+    assert.ok(url.endsWith('/api/auth/me'));
+    assert.equal(options.headers.Authorization,'Bearer '+'ef'.repeat(32));
+    return {principal_did:'did:atlantis:server-verified',linked_solana_wallet:null};
+  });
+  c.window.peerFrame={contentWindow:peer};
+  const message={source:peer,origin:'https://heavenlybound-lite.pages.dev',data:{type:'kuroshio-auth-session',token:'ef'.repeat(32),expires:Date.now()/1000+300,profile:{did:'untrusted-claim'}}};
+  await c.handlers.message[0]({...message,origin:'https://attacker.example'});
+  await c.handlers.message[0]({...message,source:{}});
+  assert.equal(c.calls.length,0);
+  await c.handlers.message[0](message);
+  assert.equal(c.events.at(-1).profile.did,'did:atlantis:server-verified');
+  let sent;
+  const target={postMessage:(data,origin)=>sent={data,origin}};
+  assert.equal(c.auth.shareSession(target,'https://attacker.example'),false);
+  assert.equal(sent,undefined);
+  assert.equal(c.auth.shareSession(target,message.origin),true);
+  assert.equal(sent.data.type,'kuroshio-auth-session');
+  assert.equal(sent.origin,message.origin);
 });

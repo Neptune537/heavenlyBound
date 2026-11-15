@@ -175,6 +175,9 @@
         return response.json();
       }
       this.manifest = await json(base + 'manifest.json');
+      const wideImage = new Image();
+      wideImage.src = base + this.manifest.layers[2].image;
+      const wideDecode = wideImage.decode().then(() => ({ ok: true }), error => ({ ok: false, error }));
       const grids = await Promise.all(this.manifest.layers.map(layer => json(base + layer.dem)));
       for (const grid of grids) {
         if (grid.width !== 257 || grid.height !== 257 || grid.heights.length !== 257 * 257 ||
@@ -196,7 +199,7 @@
       this.uniforms = Object.fromEntries(['viewProjection', 'model', 'bounds[0]', 'wide', 'middle', 'close', 'eye', 'sun']
         .map(name => [name, gl.getUniformLocation(this.program, 'u_' + name)]));
       this.meshes[0] = this.upload(await makeMeshAsync(0.25, this.anchor, this.frame, this.surface, grids, this.globePosition));
-      await this.loadImage(base, 2);
+      await this.loadImage(base, 2, wideImage, wideDecode);
       this.ready = true;
       this.meshes[1] = this.upload(await makeMeshAsync(0.5, this.anchor, this.frame, this.surface, grids, this.globePosition));
       await this.loadImage(base, 1);
@@ -218,11 +221,16 @@
       return { vao, buffer, count: vertices.length / 8 };
     }
 
-    async loadImage(base, index) {
+    async loadImage(base, index, preparedImage, preparedDecode) {
       const layer = this.manifest.layers[index];
-      const image = new Image();
-      image.src = base + layer.image;
-      await image.decode();
+      const image = preparedImage || new Image();
+      if (!preparedImage) image.src = base + layer.image;
+      if (preparedDecode) {
+        const result = await preparedDecode;
+        if (!result.ok) throw result.error;
+      } else {
+        await image.decode();
+      }
       const gl = this.gl, texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D,texture);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);

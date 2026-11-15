@@ -2,6 +2,16 @@
 
 ## Active runtime and validation
 
+Local source update 2026-11-14: the owned optimized humanoid is the browser default
+with basic standing, walking, running, cast and turn clips. The avatar renderer
+supports four weighted joints per vertex; the ground pose follows nearby terrain
+slope but does not perform per-foot IK. The office dialog probes an authenticated
+Node-browser capability endpoint, which reports unavailable until an isolated
+browser worker and private stream are deployed. Use
+`scripts/release_preflight.py --browser` for local checks and
+`docs/DEVICE_ACCEPTANCE_ROUTE.md` for later device acceptance. Do not describe
+the office screen as a live remote browser or these captures as phone/Quest QA.
+
 Reviewed 2026-11-11. Use [platform runtime status](../PLATFORM_RUNTIME_STATUS.md) for the current playable path and its limits. The browser build combines Rust/WASM simulation with JavaScript navigation, mesh construction and WebGL2 rendering in dist/index.html and dist/atlantis-region.js. The architecture and feature catalog below describe target capabilities and engine components. Verify that the active entry point executes a component before describing that capability as delivered.
 
 Preserve the Atlantis command table, shared tactical/ground state, walkable Dart hangar, W/S thrust, A/D heading, Space/C altitude, R return, drag camera, wheel zoom and X camera reset. Keep globe geometry on WGS84, label spherical flight-route approximations, preserve private location disclosure and retain the regional imagery attribution.
@@ -199,3 +209,5 @@ Account web integration reviewed 2026-11-11: platform-auth.js uses verified API 
 Auth deployment reviewed 2026-11-11 Chicago: seed Pi zero@10.0.0.60 runs a separate auth-only container on loopback 8087, routed through the apex /api/auth paths. Google client ID and API origin are configured in the shared web clients. The portal Firebase popup was replaced with the Google FedCM button; preserve the game isolation headers. Public negative-auth/CORS checks passed; real Google account/device acceptance remains open, and Sonar still returned 403. See the platform runtime status and Atlantis/deploy/auth_seed_release_20261111.json for the dated record.
 
 Portal flow reviewed 2026-11-11: portal sign-in must open Lite and complete authentication there; keep bearer tokens out of navigation URLs/storage. Legacy /game.html forwards to the current Firebase game. Preserve incremental regional mesh preparation and run the terrain geometry/yield regression after changes. Device and real-account acceptance remain separate from local tests.
+
+Pause integration reviewed 2026-11-13: local Esc / Pause Dashboard opens embedded Lite and stops local match stepping until Resume. Preserve origin AND window checks for session/resume messaging and API revalidation of transferred sessions. This change is staged locally, not published; domain activation and publishing were blocked by automatic approval review usage limits. See portal/APP_DOMAINS.md in the projects root for pending acceptance and deployment steps.

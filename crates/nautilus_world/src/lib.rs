@@ -46,6 +46,100 @@ pub fn bayer_dither_sample_4x4(x: u32, y: u32) -> f32 {
     BAYER_MATRIX_4X4[row][col]
 }
 
+#[cfg(test)]
+mod tile_anchor_validation_tests {
+    use super::*;
+
+    #[test]
+    fn tile_center_is_stable_at_geodetic_edges() {
+        for (min_lat, max_lat, min_lon, max_lon) in [
+            (-90.0, -89.9, -180.0, -179.9),
+            (89.9, 90.0, 179.9, 180.0),
+            (29.6, 29.7, -95.2, -95.1),
+        ] {
+            let tile = SphericalQuadtreeTile::try_new(8, 12, 24,
+                min_lat, max_lat, min_lon, max_lon).unwrap();
+            assert_eq!(tile.verify_anchor(), Ok(()));
+            let mut shifted = tile.clone();
+            shifted.center_ecef.x += 0.002;
+            assert_eq!(shifted.verify_anchor(), Err(TileAnchorError::InvalidCenter));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_bounds_and_indices_before_indexing() {
+        let make = |level, x, min_lat, max_lat, min_lon, max_lon| {
+            SphericalQuadtreeTile::try_new(level, x, 0, min_lat, max_lat, min_lon, max_lon)
+        };
+        assert_eq!(make(2, 4, 0.0, 1.0, 0.0, 1.0).unwrap_err(),
+            TileAnchorError::InvalidLevelOrIndex);
+        assert_eq!(make(64, 0, 0.0, 1.0, 0.0, 1.0).unwrap_err(),
+            TileAnchorError::InvalidLevelOrIndex);
+        for bounds in [
+            (f64::NAN, 1.0, 0.0, 1.0),
+            (2.0, 1.0, 0.0, 1.0),
+            (-91.0, 1.0, 0.0, 1.0),
+            (0.0, 1.0, 179.0, 181.0),
+            (0.0, 1.0, 1.0, 1.0),
+        ] {
+            assert_eq!(make(2, 0, bounds.0, bounds.1, bounds.2, bounds.3).unwrap_err(),
+                TileAnchorError::InvalidBounds);
+        }
+    }
+
+    #[test]
+    fn ecef_round_trip_error_is_measured_in_meters() {
+        for lat in [-90.0, -89.999, -45.0, 0.0, 29.614699, 89.999, 90.0] {
+            for lon in [-180.0, -95.19318, 0.0, 179.999] {
+                for alt in [-100.0, 0.0, 100_000.0] {
+                    let original = Wgs84GeoCoord::new(lat, lon, alt);
+                    let restored = Wgs84GeoCoord::from_ecef(original.to_ecef_dvec3());
+                    let error = original.to_ecef_dvec3().distance(restored.to_ecef_dvec3());
+                    assert!(error <= 0.001, "round-trip error {error} m at {lat}, {lon}, {alt}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn streamer_covers_both_sides_of_antimeridian_and_fails_closed() {
+        let mut streamer = DemTerrainTileStreamer::new(1);
+        streamer.view_mode = NautilusGlobeViewMode::CompleteGlobe;
+        streamer.update_for_camera(Wgs84GeoCoord::new(0.0, 179.9, 0.0));
+        assert_eq!(streamer.active_leaf_tiles.len(), 2);
+        assert!(streamer.active_leaf_tiles.iter().any(|tile| tile.max_lon_deg == 180.0));
+        assert!(streamer.active_leaf_tiles.iter().any(|tile| tile.min_lon_deg == -180.0));
+        assert!(streamer.active_leaf_tiles.iter().all(|tile| tile.verify_anchor().is_ok()));
+        streamer.update_for_camera(Wgs84GeoCoord::new(0.0, f64::NAN, 0.0));
+        assert!(streamer.active_leaf_tiles.is_empty());
+        assert!(streamer.locked_game_field_origin_ecef.is_none());
+    }
+
+    #[test]
+    fn invalid_3d_tile_bounds_never_enter_draw_set() {
+        let center = ATLANTIS_HOME.to_ecef_dvec3();
+        let mut root = Tile3dNode {
+            id: "atlantis".into(),
+            bounding_volume: Tile3dBoundingVolume::Sphere([center.x, center.y, center.z, 100.0]),
+            geometric_error: 0.0,
+            refine: Tile3dRefineStrategy::Replace,
+            content_uri: Some("atlantis.glb".into()),
+            children: Vec::new(),
+        };
+        let mut streamer = RealEarthAssetTileStreamer::new(1024, 1000.0);
+        streamer.update(ATLANTIS_HOME, 0.0, 1080.0, 1.0, Some(&root));
+        assert_eq!(streamer.selected_tile_uris, ["atlantis.glb"]);
+        streamer.update(Wgs84GeoCoord::new(f64::NAN, 0.0, 0.0), 0.0, 1080.0, 1.0, Some(&root));
+        assert!(streamer.selected_tile_uris.is_empty());
+        streamer.update(ATLANTIS_HOME, 0.0, 1080.0, 1.0, Some(&root));
+        root.bounding_volume = Tile3dBoundingVolume::Sphere([f64::NAN, center.y, center.z, 100.0]);
+        streamer.update(ATLANTIS_HOME, 0.0, 1080.0, 1.0, Some(&root));
+        assert!(streamer.selected_tile_uris.is_empty());
+        root.bounding_volume = Tile3dBoundingVolume::Region([0.0, 1.0, 0.1, 0.9, 0.0, 10.0]);
+        assert!(!root.bounding_volume.is_valid());
+    }
+}
+
 /// Evaluates whether a pixel should be dither-discarded based on continuous opacity progress `[0.0, 1.0]`.
 #[inline]
 pub fn should_dither_discard(progress: f32, x: u32, y: u32) -> bool {
@@ -358,7 +452,55 @@ pub struct SphericalQuadtreeTile {
     pub center_ecef: DVec3,
 }
 
+/// Numerical validation of a tile's WGS84 bounds and stored ECEF center.
+/// This does not attest the source or accuracy of terrain imagery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileAnchorError {
+    InvalidLevelOrIndex,
+    InvalidBounds,
+    InvalidCenter,
+}
+
 impl SphericalQuadtreeTile {
+    /// Constructs a tile from external metadata without accepting non-finite,
+    /// out-of-range or inverted geodetic bounds.
+    pub fn try_new(
+        level: u8, x: u32, y: u32,
+        min_lat_deg: f64, max_lat_deg: f64,
+        min_lon_deg: f64, max_lon_deg: f64,
+    ) -> Result<Self, TileAnchorError> {
+        let count = 1_u64.checked_shl(level as u32).ok_or(TileAnchorError::InvalidLevelOrIndex)?;
+        if u64::from(x) >= count || u64::from(y) >= count {
+            return Err(TileAnchorError::InvalidLevelOrIndex);
+        }
+        if ![min_lat_deg, max_lat_deg, min_lon_deg, max_lon_deg]
+            .iter().all(|value| value.is_finite())
+            || !(-90.0..=90.0).contains(&min_lat_deg)
+            || !(-90.0..=90.0).contains(&max_lat_deg)
+            || !(-180.0..=180.0).contains(&min_lon_deg)
+            || !(-180.0..=180.0).contains(&max_lon_deg)
+            || min_lat_deg >= max_lat_deg || min_lon_deg >= max_lon_deg
+        {
+            return Err(TileAnchorError::InvalidBounds);
+        }
+        Ok(Self::new(level, x, y, min_lat_deg, max_lat_deg, min_lon_deg, max_lon_deg))
+    }
+
+    /// Rejects a tile whose stored center no longer matches its WGS84 bounds.
+    /// The 1 mm threshold concerns numeric representation, not source survey accuracy.
+    pub fn verify_anchor(&self) -> Result<(), TileAnchorError> {
+        Self::try_new(self.level, self.x, self.y, self.min_lat_deg, self.max_lat_deg,
+            self.min_lon_deg, self.max_lon_deg)?;
+        let expected = Wgs84GeoCoord::new(
+            0.5 * (self.min_lat_deg + self.max_lat_deg),
+            0.5 * (self.min_lon_deg + self.max_lon_deg), 0.0,
+        ).to_ecef_dvec3();
+        if !self.center_ecef.is_finite() || self.center_ecef.distance(expected) > 0.001 {
+            return Err(TileAnchorError::InvalidCenter);
+        }
+        Ok(())
+    }
+
     pub fn new(
         level: u8,
         x: u32,
@@ -595,6 +737,14 @@ impl DemTerrainTileStreamer {
     /// Updates the quadtree LOD hierarchy based on the camera's geodetic coordinate and locks/unlocks
     /// the local `(0,0,0)` game field origin using the continuous 450m -> 550m transition zone.
     pub fn update_for_camera(&mut self, camera_geo: Wgs84GeoCoord) {
+        if !camera_geo.lat_deg.is_finite() || !(-90.0..=90.0).contains(&camera_geo.lat_deg)
+            || !camera_geo.lon_deg.is_finite() || !(-180.0..=180.0).contains(&camera_geo.lon_deg)
+            || !camera_geo.alt_meters.is_finite()
+        {
+            self.active_leaf_tiles.clear();
+            self.locked_game_field_origin_ecef = None;
+            return;
+        }
         let camera_ecef = camera_geo.to_ecef_dvec3();
         let transition = compute_ground_lock_transition(camera_geo.alt_meters);
         let new_regime = transition.regime;
@@ -610,26 +760,28 @@ impl DemTerrainTileStreamer {
             }
         };
 
-        let root_tile = SphericalQuadtreeTile::new(
-            if self.view_mode == NautilusGlobeViewMode::CompleteGlobe { 1 } else { 4 },
-            0,
-            0,
-            (camera_geo.lat_deg - root_span).clamp(-89.9, 89.9),
-            (camera_geo.lat_deg + root_span).clamp(-89.9, 89.9),
-            (camera_geo.lon_deg - root_span).max(-180.0),
-            (camera_geo.lon_deg + root_span).min(180.0),
-        );
-
+        let min_lat = (camera_geo.lat_deg - root_span).clamp(-89.9, 89.9);
+        let max_lat = (camera_geo.lat_deg + root_span).clamp(-89.9, 89.9);
+        let min_lon = camera_geo.lon_deg - root_span;
+        let max_lon = camera_geo.lon_deg + root_span;
+        let lon_spans = if min_lon < -180.0 {
+            vec![(-180.0, max_lon), (min_lon + 360.0, 180.0)]
+        } else if max_lon > 180.0 {
+            vec![(min_lon, 180.0), (-180.0, max_lon - 360.0)]
+        } else {
+            vec![(min_lon, max_lon)]
+        };
         let mut leaves = Vec::new();
-        Self::collect_leaves_recursive_sse(
-            root_tile,
-            camera_ecef,
-            self.max_lod_level,
-            self.viewport_height_px,
-            self.fov_y_rad,
-            self.sse_threshold_pixels,
-            &mut leaves,
-        );
+        for (index, (west, east)) in lon_spans.into_iter().enumerate() {
+            let level = if self.view_mode == NautilusGlobeViewMode::CompleteGlobe { 1 } else { 4 };
+            let Ok(root_tile) = SphericalQuadtreeTile::try_new(
+                level, index as u32, 0, min_lat, max_lat, west, east,
+            ) else { continue };
+            Self::collect_leaves_recursive_sse(
+                root_tile, camera_ecef, self.max_lod_level, self.viewport_height_px,
+                self.fov_y_rad, self.sse_threshold_pixels, &mut leaves,
+            );
+        }
 
         // If in SectorSlice mode, filter active tiles to only the slice within sector_slice_radius_meters
         if self.view_mode == NautilusGlobeViewMode::SectorSlice {
@@ -909,6 +1061,22 @@ pub enum Tile3dBoundingVolume {
 }
 
 impl Tile3dBoundingVolume {
+    /// Checks finite WGS84/ECEF metadata before a tile enters the draw set.
+    /// This is numerical validation, not a source signature or terrain survey.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            Self::Box(values) => values.iter().all(|value| value.is_finite()),
+            Self::Sphere(values) => values.iter().all(|value| value.is_finite()) && values[3] > 0.0,
+            Self::Region(values) => values.iter().all(|value| value.is_finite())
+                && values[0].abs() <= std::f64::consts::PI
+                && values[2].abs() <= std::f64::consts::PI
+                && values[1] >= -std::f64::consts::FRAC_PI_2
+                && values[3] <= std::f64::consts::FRAC_PI_2
+                && values[1] <= values[3]
+                && values[4] <= values[5],
+        }
+    }
+
     /// Returns the center coordinate in 64-bit ECEF space.
     pub fn center_ecef(&self) -> DVec3 {
         match self {
@@ -1042,6 +1210,17 @@ impl RealEarthAssetTileStreamer {
         fov_y_rad: f32,
         tileset_root: Option<&Tile3dNode>,
     ) {
+        if !camera_geo.lat_deg.is_finite() || !(-90.0..=90.0).contains(&camera_geo.lat_deg)
+            || !camera_geo.lon_deg.is_finite() || !(-180.0..=180.0).contains(&camera_geo.lon_deg)
+            || !camera_geo.alt_meters.is_finite() || !camera_speed_mps.is_finite()
+            || !viewport_height_px.is_finite() || viewport_height_px <= 0.0
+            || !fov_y_rad.is_finite() || fov_y_rad <= 0.0
+        {
+            self.selected_tile_uris.clear();
+            self.loaded_asset_ids.clear();
+            self.current_memory_bytes = 0;
+            return;
+        }
         let camera_ecef = camera_geo.to_ecef_dvec3();
         // Dynamic streaming radius: expands with camera speed (e.g. mach jet vs walking avatar)
         let dynamic_radius = (self.streaming_radius_meters + camera_speed_mps * 3.0).max(100.0);
@@ -1098,6 +1277,11 @@ impl RealEarthAssetTileStreamer {
         sse_threshold: f32,
         out_uris: &mut Vec<String>,
     ) {
+        if !node.bounding_volume.is_valid()
+            || !node.geometric_error.is_finite() || node.geometric_error < 0.0
+        {
+            return;
+        }
         let sse = node.compute_screen_space_error_pixels(camera_ecef, viewport_height_px, fov_y_rad);
         if sse > sse_threshold && !node.children.is_empty() {
             // Subdivide to higher LOD children
@@ -2159,6 +2343,64 @@ impl GodsEyeGlobalState {
 // 6. Comprehensive Unit Tests
 // ============================================================================
 
+// ============================================================================
+// Solar Ephemeris (f64 ECEF & ENU Sun Direction)
+// ============================================================================
+
+/// IEEE-754 `f64` solar ephemeris shared between client renderers and authoritative servers
+/// for deterministic planetary day/night lighting and atmospheric scattering angles.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SolarEphemeris;
+
+impl SolarEphemeris {
+    /// Computes the normalized sun direction unit vector in 64-bit WGS84 ECEF coordinates
+    /// for a given Unix timestamp in seconds.
+    pub fn compute_sun_direction_ecef(unix_timestamp_secs: i64) -> DVec3 {
+        let days_since_j2000 = (unix_timestamp_secs as f64 - 946_728_000.0) / 86_400.0;
+        let mean_lon_deg = (280.460 + 0.985_647_4 * days_since_j2000).rem_euclid(360.0);
+        let mean_anom_rad = (357.528 + 0.985_600_3 * days_since_j2000)
+            .rem_euclid(360.0)
+            .to_radians();
+
+        let ecliptic_lon_rad = (mean_lon_deg
+            + 1.915 * mean_anom_rad.sin()
+            + 0.020 * (2.0 * mean_anom_rad).sin())
+        .to_radians();
+        let obliquity_rad = (23.439 - 0.000_000_4 * days_since_j2000).to_radians();
+
+        let sin_ecl = ecliptic_lon_rad.sin();
+        let cos_ecl = ecliptic_lon_rad.cos();
+        let ra_rad = (obliquity_rad.cos() * sin_ecl).atan2(cos_ecl);
+        let dec_rad = (obliquity_rad.sin() * sin_ecl).asin();
+
+        let gmst_deg = (280.460_618_37 + 360.985_647_366_29 * days_since_j2000).rem_euclid(360.0);
+        let hour_angle_rad = ra_rad - gmst_deg.to_radians();
+
+        let cos_dec = dec_rad.cos();
+        DVec3::new(
+            cos_dec * hour_angle_rad.cos(),
+            cos_dec * hour_angle_rad.sin(),
+            dec_rad.sin(),
+        )
+        .normalize()
+    }
+
+    /// Computes local `(elevation_deg, azimuth_deg)` relative to a WGS84 observer's `LocalTangentFrame`.
+    pub fn compute_local_sun_elevation_azimuth(
+        coord: Wgs84GeoCoord,
+        unix_timestamp_secs: i64,
+    ) -> (f64, f64) {
+        let frame = LocalTangentFrame::new(coord);
+        let sun_ecef = Self::compute_sun_direction_ecef(unix_timestamp_secs);
+        let east = sun_ecef.dot(frame.east_axis);
+        let north = sun_ecef.dot(frame.north_axis);
+        let up = sun_ecef.dot(frame.up_axis);
+        let elevation_deg = up.clamp(-1.0, 1.0).asin().to_degrees();
+        let azimuth_deg = east.atan2(north).to_degrees().rem_euclid(360.0);
+        (elevation_deg, azimuth_deg)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2622,5 +2864,23 @@ mod tests {
         // 6. Voice / AI Query filter
         let matched = gods_eye.execute_gods_eye_query("starlink");
         assert_eq!(matched.as_deref(), Some("tle_starlink_gyre_77"));
+    }
+
+    #[test]
+    fn test_solar_ephemeris_ecef_unit_vector() {
+        let noon_equinox_ts = 1_710_936_000; // 2024-03-20T12:00:00Z
+        let sun_ecef = SolarEphemeris::compute_sun_direction_ecef(noon_equinox_ts);
+        assert!((sun_ecef.length() - 1.0).abs() < 1e-12);
+
+        let tokyo = Wgs84GeoCoord::new(35.6762, 139.6503, 40.0);
+        let (elev_deg, azim_deg) =
+            SolarEphemeris::compute_local_sun_elevation_azimuth(tokyo, noon_equinox_ts);
+        assert!(elev_deg >= -90.0 && elev_deg <= 90.0);
+        assert!(azim_deg >= 0.0 && azim_deg < 360.0);
+
+        let evening_ts = noon_equinox_ts + 21_600;
+        let sun_evening = SolarEphemeris::compute_sun_direction_ecef(evening_ts);
+        assert!((sun_evening.length() - 1.0).abs() < 1e-12);
+        assert!(sun_ecef.dot(sun_evening).abs() < 0.2);
     }
 }

@@ -1,6 +1,41 @@
 /* Shared web authentication: no persistent bearer tokens or client-generated identity. */
 (() => {
   let token = '', profile = null, expires = 0, configPromise, gisPromise, initialized = false, loginDialog;
+  let receivingPeer = false;
+  const peerOrigins = new Set(['https://heavenlysent-680ac.web.app','https://heavenlybound-lite.pages.dev','https://play.tr7n7t7.com','https://lite.tr7n7t7.com']);
+  function shareSession(target, origin) {
+    if(receivingPeer || !target || !peerOrigins.has(origin)) return false;
+    target.postMessage(token && expires > Date.now()/1000
+      ? {type:'kuroshio-auth-session',token,expires}
+      : {type:'kuroshio-auth-clear'},origin);
+    return true;
+  }
+  function embeddedParentOrigin() {
+    if(window.parent===window || !window.parent) return '';
+    try { const origin=new URL(document.referrer).origin; return peerOrigins.has(origin)?origin:''; } catch { return ''; }
+  }
+  window.addEventListener?.('message',async event=>{
+    if(!peerOrigins.has(event.origin)) return;
+    const frame=document.getElementById?.('pause-dashboard-frame');
+    const fromFrame=Boolean(frame?.contentWindow && event.source===frame.contentWindow);
+    const fromParent=Boolean(window.parent && window.parent!==window && event.source===window.parent && event.origin===embeddedParentOrigin());
+    if(!fromFrame && !fromParent) return;
+    if(event.data?.type==='kuroshio-auth-clear') {
+      receivingPeer=true; try { clear(); } finally {receivingPeer=false;} return;
+    }
+    if(event.data?.type!=='kuroshio-auth-session' || !/^[0-9a-f]{64}$/.test(event.data.token || '') ||
+      !Number.isFinite(event.data.expires) || event.data.expires<=Date.now()/1000) return;
+    receivingPeer=true;
+    try {
+      const c=await config();
+      const response=await fetch(c.apiOrigin+'/api/auth/me',{credentials:'omit',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+event.data.token}});
+      if(!response.ok) throw Error('Dashboard session is no longer valid');
+      const me=await response.json();
+      if(!me.principal_did?.startsWith('did:atlantis:')) throw Error('Invalid account response');
+      token=event.data.token;expires=event.data.expires;
+      profile={did:me.principal_did,wallet:base58(me.linked_solana_wallet),provider:'google'};emit();
+    } catch(error) { emit(error.message); } finally { receivingPeer=false; }
+  });
   const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
   function base58(value) {
     if (!/^[0-9a-f]{64}$/i.test(value || '')) return '';
@@ -12,6 +47,7 @@
   }
   function emit(error = '') {
     window.dispatchEvent(new CustomEvent('platform-auth-change', {detail: {profile, error}}));
+    const parentOrigin=embeddedParentOrigin(); if(parentOrigin) shareSession(window.parent,parentOrigin);
   }
   function clear() { token = ''; profile = null; expires = 0; emit(); }
   async function config() {
@@ -92,6 +128,7 @@
     try { if (token) await request('/api/auth/logout', {all_sessions:all}); clear(); }
     catch(e) { emit('Server logout failed; session remains active. Retry logout.'); }
   }
-  window.PlatformAuth = Object.freeze({signIn, linkWallet, signOut});
+  window.PlatformAuth = Object.freeze({signIn, linkWallet, signOut, shareSession,
+    get profile(){return profile;}, request});
   setInterval(() => { if (token && Date.now()/1000 >= expires) clear(); }, 15000);
 })();

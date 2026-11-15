@@ -5,10 +5,11 @@ const stationUrl = document.getElementById("station-url");
 const stationAudio = document.getElementById("station-audio");
 const stationStatus = document.getElementById("station-status");
 
-if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
-  stationUrl.value = "http://127.0.0.1:8082/live.mp3";
+const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+if (isLoopback) {
+  stationUrl.value = "http://127.0.0.1:8080/live.mp3";
 } else {
-  stationUrl.value = "https://theater-radio-streamer.onrender.com/live.mp3";
+  stationUrl.value = "https://radio.tr7n7t7.com/live.mp3";
 }
 
 stationForm.addEventListener("submit", (event) => {
@@ -36,5 +37,14 @@ stationAudio.addEventListener("pause", () => {
   stationStatus.textContent = "Radio paused";
 });
 stationAudio.addEventListener("error", () => {
+  if (isLoopback && stationAudio.src.includes(":8080/")) {
+    stationUrl.value = "http://127.0.0.1:8082/live.mp3";
+    stationAudio.src = stationUrl.value;
+    stationStatus.textContent = "Retrying local fallback (8082)…";
+    stationAudio.play().catch(() => {
+      stationStatus.textContent = "Live stream unavailable.";
+    });
+    return;
+  }
   stationStatus.textContent = "Live stream unavailable.";
 });
