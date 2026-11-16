@@ -164,6 +164,28 @@ class LumeriaGuestHost {
   }
 
   /**
+   * Evaluates elemental combo interaction at (x, y)
+   */
+  onElementInteract(casterElem, tileElem, x, y) {
+    if (this.instance?.exports.on_element_interact) {
+      return this.instance.exports.on_element_interact(casterElem, tileElem, x, y);
+    }
+    return casterElem;
+  }
+
+  /**
+   * Native A* / Dijkstra pathfinding over tactical grid
+   */
+  onPathfind(startX, startY, targetX, targetY) {
+    if (this.instance?.exports.on_pathfind) {
+      return this.instance.exports.on_pathfind(startX, startY, targetX, targetY);
+    }
+    const dx = Math.abs(targetX - startX);
+    const dy = Math.abs(targetY - startY);
+    return dx + dy;
+  }
+
+  /**
    * ABI Utility: next_seq_nonce(i32) -> i32
    */
   nextSeqNonce(seq) {

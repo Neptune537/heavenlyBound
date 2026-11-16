@@ -1923,15 +1923,56 @@
     let dungeonPrincipalDid = 'guest';
     let dungeonProgress = { left: false, right: false, guardian: false };
     function dungeonProgressKey() { return 'heavenlybound:atlantis:dungeon:floor1:' + dungeonPrincipalDid; }
-    function loadDungeonProgress() {
+    async function loadDungeonProgress() {
       try {
         const saved = JSON.parse(localStorage.getItem(dungeonProgressKey()) || '{}');
         dungeonProgress = { left: saved.left === true, right: saved.right === true, guardian: saved.guardian === true };
       } catch { dungeonProgress = { left: false, right: false, guardian: false }; }
+
+      // When authenticated with the Home Node, fetch server-authoritative progress
+      if (globalThis.PlatformAuth?.profile?.sessionToken) {
+        try {
+          const res = await PlatformAuth.request('/api/auth/dungeon/progress');
+          if (res && Array.isArray(res.cleared_floors)) {
+            if (res.cleared_floors.includes(1)) {
+              dungeonProgress.left = true;
+              dungeonProgress.right = true;
+              dungeonProgress.guardian = true;
+              saveDungeonProgress(false);
+            }
+          }
+        } catch (err) {
+          console.warn('Authoritative dungeon sync deferred:', err);
+        }
+      }
     }
-    function saveDungeonProgress() {
+    function saveDungeonProgress(syncToServer = true) {
       try { localStorage.setItem(dungeonProgressKey(), JSON.stringify(dungeonProgress)); }
       catch (err) { console.warn('Dungeon local progress could not be saved', err); }
+
+      if (syncToServer && dungeonProgress.guardian && globalThis.PlatformAuth?.profile?.sessionToken) {
+        PlatformAuth.request('/api/auth/dungeon/clear', {
+          method: 'POST',
+          body: { floor: 1, sigil: 'SIGIL_ATLANTIS_WATER_FIRE_V1' }
+        }).then(res => {
+          const status = document.getElementById('home-flight-status');
+          if (status) status.textContent = 'Guardian overcome · Floor 1 sigil authenticated & saved to Home Node.';
+        }).catch(err => {
+          console.warn('Home node dungeon clear sync failed:', err);
+        });
+      }
+    }
+    async function submitCombatIntent(element, skill, target, posX, posZ) {
+      if (!globalThis.PlatformAuth?.profile?.sessionToken) return null;
+      try {
+        return await PlatformAuth.request('/api/auth/combat/intent', {
+          method: 'POST',
+          body: { element, skill, target, pos_x: posX, pos_z: posZ }
+        });
+      } catch (err) {
+        console.warn('Combat intent rejected by server:', err);
+        return null;
+      }
     }
     window.addEventListener('platform-auth-change', event => {
       dungeonPrincipalDid = event.detail?.profile?.did || 'guest';
@@ -2879,6 +2920,15 @@ function fireElementalProjectile() {
       if (wasmExports && wasmExports.lemuria_wasm_fire_avatar_elemental_burst) {
         const sealCode = ELEMENTAL_SEALS.indexOf(playerElementalSeal);
         wasmExports.lemuria_wasm_fire_avatar_elemental_burst(footmanPos.x, footmanPos.z, footmanHeading, Math.max(0, sealCode));
+      }
+      if (window.lumeriaGuest && window.lumeriaGuest.onElementInteract) {
+        const sealMap = { 'Water': 1, 'Fire': 2, 'Earth': 3, 'Air': 4 };
+        const casterElem = sealMap[playerElementalSeal] || 1;
+        const gx = Math.min(17, Math.max(0, Math.floor((footmanPos.x + 50) / 5.5)));
+        const gy = Math.min(13, Math.max(0, Math.floor((footmanPos.z + 50) / 7.1)));
+        const comboResult = window.lumeriaGuest.onElementInteract(casterElem, 0, gx, gy);
+        const estCost = window.lumeriaGuest.onPathfind(0, 0, gx, gy);
+        console.log(`[ElementalBending] Tile (${gx},${gy}) combo: ${comboResult}, pathCost: ${estCost}`);
       }
       avatarGestureUntil = performance.now() + 480;
       activeDualQuatClipName = 'Cast';
@@ -4338,9 +4388,11 @@ function fireElementalProjectile() {
         const status = document.getElementById('home-flight-status');
         if (Math.hypot(x + 9, z + 83) < 2.5 && !dungeonProgress.left) {
           dungeonProgress.left = true; saveDungeonProgress();
+          submitCombatIntent('water', 'seal', 'water_seal', x, z);
           status.textContent = 'Water seal activated. Find the Fire seal across the chamber.';
         } else if (Math.hypot(x - 9, z + 83) < 2.5 && !dungeonProgress.right) {
           dungeonProgress.right = true; saveDungeonProgress();
+          submitCombatIntent('fire', 'seal', 'fire_seal', x, z);
           status.textContent = 'Fire seal activated. Approach the guardian at the far end.';
         } else if (Math.hypot(x, z + 96) < 3 && !dungeonProgress.guardian) {
           if (!dungeonProgress.left || !dungeonProgress.right) {
@@ -4349,8 +4401,12 @@ function fireElementalProjectile() {
             const roll = wasmExports?.lemuria_wasm_roll_squad_dice?.(20) || 0;
             if (roll >= 8) {
               dungeonProgress.guardian = true; saveDungeonProgress();
-              status.textContent = 'Guardian overcome · Floor 1 sigil recorded locally · d20: ' + roll;
-            } else status.textContent = 'Guardian resisted · d20: ' + roll + ' · Try again';
+              submitCombatIntent('water', 'burst', 'guardian', x, z);
+              status.textContent = 'Guardian overcome · Floor 1 sigil recorded · d20: ' + roll;
+            } else {
+              submitCombatIntent('water', 'strike', 'guardian', x, z);
+              status.textContent = 'Guardian resisted · d20: ' + roll + ' · Try again';
+            }
           }
         }
         return;
@@ -8984,6 +9040,7 @@ function fireElementalProjectile() {
 <script src="assets/wasm_guests/lumeria_guest_host.js"></script>
 <script src="club-comms.js"></script>
 <script src="sonar-client.js?v=signed-telemetry-1"></script>
+<script src="device-metrics.js"></script>
 </body>
 </html>
 

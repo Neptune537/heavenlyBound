@@ -18,6 +18,7 @@ const context = vm.createContext({
   lastAtlantisRoom: undefined,
   dungeonProgress: { left: false, right: false, guardian: false },
   saveDungeonProgress: () => saves++,
+  submitCombatIntent: () => Promise.resolve(null),
   wasmExports: { lemuria_wasm_roll_squad_dice: sides => { assert.equal(sides, 20); return 9; } },
   document: { getElementById: () => status },
   pushBox: (vertices, ...args) => vertices.push(...args),

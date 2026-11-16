@@ -2,7 +2,7 @@
   "$schema": "https://kuroshio.network/schemas/app-manifest-v1.json",
   "appId": "kuroshio.core.guest_v1",
   "name": "Kuroshio Core Lumeria Guest SDK",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisherDid": "did:atlantis:slipstream-founder-master",
   "securityTier": "ClubVerified",
   "capabilities": [
@@ -10,7 +10,9 @@
     "NetworkP2pChat",
     "UiOverlay",
     "StoreCatalogReadOnly",
-    "StoreInitiateCheckout"
+    "StoreInitiateCheckout",
+    "ElementalBendingGrid",
+    "NativeCostMapPathfinding"
   ],
   "wasmEntry": "assets/wasm_guests/kuroshio_guest_bg.wasm",
   "jsGlueEntry": "assets/wasm_guests/kuroshio_guest.js",
@@ -21,10 +23,18 @@
       "memory",
       "next_seq_nonce",
       "compute_aoi_dist_sq",
-      "fnv_mix"
+      "fnv_mix",
+      "on_element_interact",
+      "on_pathfind"
     ],
     "optionalExports": [
-      "on_skill_check"
+      "on_skill_check",
+      "on_init",
+      "on_update",
+      "on_tactical_tick",
+      "on_combat_turn",
+      "on_input",
+      "on_dispose"
     ]
   }
 }

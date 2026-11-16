@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-11-15T15:35:38.222209+00:00",
+  "generated_utc": "2026-11-16T00:21:01.219436+00:00",
   "scope": "local source and optional local browser only",
   "tests": {
     "test_avatar_animation.cjs": {
@@ -29,12 +29,16 @@
     "test_atlantis_dungeon.cjs": {
       "passed": true,
       "output": "Atlantis dungeon gate, connected rooms, seal objective, guardian, save and return passed."
+    },
+    "local_browser_route": {
+      "passed": true,
+      "output": "Avatar render: {'animated': True, 'skinned': True, 'clips': ['Cast', 'Run', 'standing', 'TurnLeft', 'TurnRight', 'Walk'], 'shaderLinked': True, 'helper': 'object', 'vertexTextureUnits': 16, 'glError': 0, 'mesh': True}\nLeft thigh/shin track delta: 2.5878684744238853\nSkin joint transform delta: 8.069419145584106\nAnimation texture update GL error: 0\nC:\\Users\\blue-\\projects\\heavenlyBound\\docs\\art-review\\art-review-ground.png\nC:\\Users\\blue-\\projects\\heavenlyBound\\docs\\art-review\\art-review-path.png\nC:\\Users\\blue-\\projects\\heavenlyBound\\docs\\art-review\\art-review-interior.png\nC:\\Users\\blue-\\projects\\heavenlyBound\\docs\\art-review\\art-review-office-console.png\nC:\\Users\\blue-\\projects\\heavenlyBound\\docs\\art-review\\art-review-hangar.png\nC:\\Users\\blue-\\projects\\heavenlyBound\\docs\\art-review\\art-review-walk.png\nC:\\Users\\blue-\\projects\\heavenlyBound\\docs\\art-review\\art-review-dungeon.png"
     }
   },
   "assets": {
     "avatar_bytes": 8015064,
     "avatar_sha256": "bbee3767811eb6c55091f95b2a1864d88cdaa4903731f4c28e753f9527a39d43",
-    "client_sha256": "255eb54291f864ef573ec37cce62a77923a20e1dcaf2754b2b08da50df4a2e09",
+    "client_sha256": "f57774d1e8b8e381d4f3e6343b9cf7cc83f315af9110668fb86ec6ba8c6bf7f0",
     "simulation_wasm_sha256": "ea7cb54911d74a83e6946af24303ed44df0a7ee077081d1c84b85d9706b71da6",
     "region_manifest_sha256": "1adf86f3ce51d41ed22288a68560d641d7d371fc5da444f2e42ab5a25446d1d8",
     "region_layers": 3,

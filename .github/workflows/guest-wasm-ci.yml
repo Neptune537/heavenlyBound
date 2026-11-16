@@ -1,0 +1,36 @@
+name: Build & Publish Kuroshio Guest WASM
+
+on:
+  push:
+    paths:
+      - 'crates/kuroshio_guest/**'
+      - '.github/workflows/guest-wasm-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-opt (Binaryen)
+        run: sudo apt-get update && sudo apt-get install -y binaryen
+
+      - name: Compile Guest WASM
+        run: |
+          cd crates/kuroshio_guest
+          cargo build --target wasm32-unknown-unknown --release
+          mkdir -p ../../dist/assets/wasm_guests
+          wasm-opt -Oz --strip-debug target/wasm32-unknown-unknown/release/kuroshio_guest.wasm -o ../../dist/assets/wasm_guests/kuroshio_guest_bg.wasm
+
+      - name: Upload Guest WASM Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kuroshio-guest-wasm
+          path: dist/assets/wasm_guests/

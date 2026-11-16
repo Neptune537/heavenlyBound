@@ -19,6 +19,7 @@ CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 PORT = 9229
 parser = argparse.ArgumentParser()
 parser.add_argument('--trace-webgl', action='store_true', help='record the first WebGL error and its call stack')
+parser.add_argument('--device-metrics', action='store_true', help='verify the opt-in device report in Chrome')
 args = parser.parse_args()
 
 WEBGL_TRACE = r"""
@@ -132,7 +133,8 @@ try:
         command(ws, "Runtime.enable")
         if args.trace_webgl:
             command(ws, "Page.addScriptToEvaluateOnNewDocument", {"source": WEBGL_TRACE})
-        command(ws, "Page.navigate", {"url": "http://127.0.0.1:8765/?venue=atlantis"})
+        query = "?venue=atlantis&deviceMetrics=1" if args.device_metrics else "?venue=atlantis"
+        command(ws, "Page.navigate", {"url": "http://127.0.0.1:8765/" + query})
         for _ in range(60):
             if evaluate(ws, "typeof enterAtlantis === 'function' && !!matchState"):
                 break
@@ -146,6 +148,12 @@ try:
             time.sleep(0.5)
         else:
             raise RuntimeError("Atlantis descent did not finish")
+        if args.device_metrics:
+            metrics = evaluate(ws, "window.HeavenlyBoundDeviceMetrics?.report() || null")
+            print("Device metrics:", json.dumps(metrics, indent=2))
+            if not metrics or metrics['overall']['count'] < 10 or metrics['overall']['p95Ms'] is None:
+                raise RuntimeError("Device metrics report did not collect frame intervals")
+            raise SystemExit(0)
         if args.trace_webgl:
             trace = evaluate(ws, "window.__webglErrorTrace || null")
             print(json.dumps(trace, indent=2))

@@ -25,3 +25,13 @@ Run `python heavenlyBound/scripts/release_preflight.py --browser` first with a
 local server on port 8765. Save the JSON report and device measurements with
 the build hash. Any change to the avatar asset, shader, terrain or controls
 requires repeating the affected device leg before release.
+
+For a device run, add `deviceMetrics=1` to the game URL. A compact **Metrics**
+button appears at the top right; expand it, select each route stage and press
+**Mark** as you enter it, then press **Save JSON** at the end. The panel is absent
+from normal game URLs. Its p50/p95 values are browser main-thread frame
+intervals, not GPU timings. `peakJsHeapBytes` is present only when the browser
+exposes `performance.memory`; it is not total process or GPU memory. Record
+Quest/Android process memory with device tooling when available, along with
+network condition, visual defects, controls and build hash. The JSON contains
+no account token or authenticated endpoint.

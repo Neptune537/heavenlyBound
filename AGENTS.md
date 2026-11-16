@@ -185,6 +185,42 @@ All agents contributing to HeavenlyBound MUST adhere to the **Lemuria V2 Archite
 - **Wasm C-ABI Entrypoints:**
   - `lemuria_wasm_toggle_gods_eye_layer`, `lemuria_wasm_lock_gods_eye_target`, and `lemuria_wasm_claim_gods_eye_bounty` drive live 3D WebGL2/WebGPU globe rendering and guild bounty claims directly in `dist/index.html`.
 
+### K. Kuroshio Guest WASM & Dual Game-Loop Drop-In Standard
+- **Closed-Core / Open-Extension Boundary:**
+  - Third-party app developers, external guild creators, and AI Studio environments build against `lumeria_app_sdk` / `kuroshio_mesh` and deliver compiled WebAssembly binaries without providing private `.rs` source code.
+  - Ephemeral cloud containers (e.g., Google AI Studio Cloud Run nodes) do not contain a pre-installed `rustc`/`wasm-pack` toolchain. To support this, three compilation and deployment paths are established:
+    1. **GitHub Actions CI (`.github/workflows/guest-wasm-ci.yml`)**: Automatically triggers on changes to `crates/kuroshio_guest/**`, spins up an Ubuntu VM with `rustup` (`wasm32-unknown-unknown`) and `binaryen` (`wasm-opt`), compiles `--release`, strips debug symbols, and uploads artifacts. The frontend pulls via `VITE_KUROSHIO_WASM_CDN_URL`.
+    2. **Local Workstation / Seed Pi Compiler (Fastest Development Loop)**: Devs compile locally (`cargo build --target wasm32-unknown-unknown --release` or `wasm-pack build --target web --release`) and publish stripped artifacts to `dist/assets/wasm_guests/` hosted on the production CDN ([`https://heavenlysent-680ac.web.app/assets/wasm_guests/`](https://heavenlysent-680ac.web.app/assets/wasm_guests/)).
+    3. **Multi-Stage Container (`Dockerfile.multistage`)**: Builder stage (`rust:1.82-slim` + `wasm-pack` + `binaryen`) compiles crates and strips symbols; Runner stage (`node:22-slim`) hosts the client on Port 3000 for standalone Cloud Run or Docker deployments.
+- **Client Drop-In Directory & Manifest:**
+  - Artifacts drop directly into `dist/assets/wasm_guests/`: `kuroshio_guest_bg.wasm`, `kuroshio_guest.js`, `kuroshio_guest.d.ts`, and `app.manifest.json`.
+  - Manifest declares security tier (`ClubVerified`), capabilities (`LocationCoarse`, `NetworkP2pChat`, `UiOverlay`, `StoreCatalogReadOnly`, `StoreInitiateCheckout`, `ElementalBendingGrid`, `NativeCostMapPathfinding`), and entrypoints.
+- **Dual Game-Loop Lifecycle & Zero-Copy Telemetry:**
+  - Host loader (`dist/assets/wasm_guests/lumeria_guest_host.js`) wires into both loops:
+    - `on_init()` — Invoked once on viewport mount.
+    - `on_update(delta_seconds: f32)` (or `tick`) — Invoked per frame in the Open World 3D loop.
+    - `on_tactical_tick(delta_seconds: f32)` — Invoked per frame in Tactical Battlemap (falls back to `on_update`).
+    - `on_combat_turn(round: u32, turn_index: u32)` — Invoked on tactical turn advances.
+    - `on_input(event_code: i32, arg0: f32, arg1: f32) -> i32` — Event dispatch hook.
+    - `on_dispose()` — Teardown hook.
+  - Zero-Copy `PackedTelemetryFrame` (64 bytes, `#[repr(C)]`) is written to linear memory offset `0` prior to each `on_update`:
+    - `f32[0..7]` (bytes 0..31): `[rel_x, rel_y, rel_z, heading_rad, pitch_rad, bank_rad, speed_mps, hp_ratio]`
+    - `u32[8..9]` (bytes 32..39): `[flags_bitmask, sequence_num]` (bit 0 = flight mode, bit 1 = VTOL active)
+  - Math/Hash ABI exports: `next_seq_nonce(i32) -> i32`, `compute_aoi_dist_sq(f32, f32) -> f32`, `fnv_mix(i32, i32) -> i32`, and `on_skill_check(dc: u8, advantage: u8, proficiency: u8) -> u8`.
+- **Elemental Bending System & Native Rust A* Cost-Map Pathfinder:**
+  - **Deterministic Combo Matrix (`on_element_interact`)**:
+    - `Water(1) + Fire(2) -> Steam Cloud(10)` (blocks line of sight in fog raycasting for 2 rounds).
+    - `Water(1) + Earth(3) -> Mud/Quagmire(11)` (halves monster reachTiles; cost penalty 12).
+    - `Fire(2) + Air(4) -> Firestorm Whirlwind(12)` (expands AoE blast radius +1 tile).
+    - Direct actions: `Ice Wall / Frost Slick(1)` (cost 4), `Fire/Smolder(2)` (cost 8), `Earth Pillar(3)` (impassable wall, cost 255).
+  - **Native Cost-Map Pathfinder (`on_pathfind(sx, sy, tx, ty) -> u32`)**:
+    - Embedded Dijkstra/A* evaluating tactical path distance across the 18×14 occupancy grid (`TACTICAL_GRID_COSTS`), eliminating host JavaScript path reconstruction overhead and guaranteeing deterministic monster navigation around hazard choke points across all multiplayer clients.
+  - **COOP / COEP Isolation Standard**:
+    - Hosting configured with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` enabling true `+atomics` `WebAssembly.Memory({ shared: true })` zero-copy worker execution.
+- **Authoritative Escrow & Home Node Ingress:**
+  - `POST /api/marketplace/tasks` and `GET /api/marketplace/tasks` handle double-entry Coral escrow creation (`action: "create"`) and ZK-HTLC settlement (`action: "claim"` with `groth16ProofHex`).
+  - Private network addresses (`10.0.0.60:8081`) require public tunnel routing (`KUROSHIO_HOME_NODE_URL=https://tr7n7t7.com`) when accessed by external or cloud-hosted clients; otherwise, clients fall back to local persistence.
+
 ---
 
 ## 5. Build, Test & Deployment Workflow
