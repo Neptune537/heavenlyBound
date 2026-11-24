@@ -53,3 +53,27 @@ flowchart TD
 - `c:\Users\blue-\projects\heavenlyBound\tools\Charakuru`: Official repo clone & extracted v1.1.0 release package (`skills/`, `scripts/`, `donor/`, Node.js server).
 - `c:\Users\blue-\projects\heavenlyBound\tools\kimodo_pipeline`: Contains `kimodo_to_lemuria.py` and the newly authored `vrm_to_lemuria.py`.
 - `c:\Users\blue-\projects\theater\studio_mcp_harness`: Augmented to bridge Charakuru scripts over TCP port 9988.
+
+## Workstation setup and current verification
+
+- The official Charakuru v1.1.0 distribution was verified against the publisher’s SHA-256 and extracted as a standalone workstation tool under `/home/zero/projects/charakuru-kit/`. Its user service, `charakuru-local.service`, serves the app at `http://127.0.0.1:8766/`. The home page returned HTTP 200, and the listener was verified on loopback. The service is transient and can be started again from the extracted kit with `npm start`. [Official release](https://github.com/nanocle/Charakuru/releases/tag/v1.1.0)
+- The workstation runs Blender 5.3.0. The official VRM extension is enabled, and Blender exposes both VRM import and export operators. [VRM extension](https://extensions.blender.org/add-ons/vrm/)
+- The first end-to-end acceptance run still needs an authorized source illustration and a signed-in Tripo browser, or a creator-owned VRM export for the local retargeting path. Blender MCP and the Lemuria retargeting bridge remain to be validated with that input. The Windows Studio harness paths above describe the original design.
+
+### VRM round-trip check · 2026-11-24
+
+Blender 5.3 imported the official VRM 1.0 constraint sample and exported a new VRM. The Rust inspection reports matched, with 54 mapped humanoid bones, 18 preset expressions including blink and all five vowel shapes, and 22 springs. The check validates the container and humanoid node references and inventories expression and spring metadata. Visual deformation, spring response, and playback inside Lemuria remain unverified. [VRM sample and license](https://github.com/vrm-c/vrm-specification/tree/master/samples/VRM1_Constraint_Twist_Sample)
+
+Run the local input check from HeavenlyBound.
+
+```sh
+cargo run --locked -p lemuria_engine --example inspect_vrm -- /path/to/avatar.vrm
+```
+
+Charakuru serves the local UI. No Blender MCP listener was observed on the planned local ports during this check. The existing experimental retargeter accepts prepared tracks, and the game still needs a verified VRM-to-animation handoff for creator-owned avatars. Live face tracking, audio-driven expression playback, and stream output are separate acceptance steps.
+
+### Team 7 avatar authoring standard
+
+Charakuru is the standard authoring workflow for the registered Team 7 roster. Boardroom’s [Agent Avatar Studio](http://127.0.0.1:8899/agent-avatars) holds the roster concepts and release checks. Use individual source sheets and VRM 1.0 exports with a humanoid rig, blink, and the five vowel shapes. Run the local Rust inspection and verify movement, expressions, and springs in Lemuria before replacing a deployed avatar. The team lineup is concept art.
+
+Team 7 produced briefs for all 11 registered agents. Echo is the first rigging pilot on Blackboard card `bb_1795524825`. The approved workflow should be proven on the [individual Echo source sheet](../../charakuru-kit/team7/echo-source.png) before converting the rest of the roster. Production still needs a signed-in Tripo browser and a verified Blender MCP bridge.

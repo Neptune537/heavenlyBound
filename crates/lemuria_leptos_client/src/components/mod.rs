@@ -1,3 +1,6 @@
 pub mod marketplace;
 
-pub use marketplace::{MarketplaceItem, MarketplaceTab, SevenDaughtersRadioHost, TheaterRadioState};
+pub use marketplace::{
+    CinemaScheduleSlot, CinemaServerOption, CinemaTheaterState, MarketplaceItem, MarketplaceTab,
+    SevenDaughtersRadioHost, TheaterRadioState,
+};

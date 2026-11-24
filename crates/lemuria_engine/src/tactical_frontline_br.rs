@@ -511,6 +511,33 @@ impl FactionWarState {
     }
 }
 
+const RECOVERY_SECONDS: f32 = 60.0;
+const RECOVERY_DRONES: u32 = 3;
+const RECOVERY_ALLIES: u32 = 2;
+const RECLAIM_SECTOR: &str = "SEC-ALPHA";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecoveryPhase {
+    Hospital,
+    Reclaiming,
+    Reclaimed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CampaignRecovery {
+    pub phase: RecoveryPhase,
+    pub location: String,
+    pub treatment_remaining: f32,
+    pub drones: u32,
+    pub allies: u32,
+    pub drones_required: u32,
+    pub allies_required: u32,
+    pub target_sector: String,
+    survivors: Vec<TacticalUnit>,
+    drone_ids: Vec<Uuid>,
+}
+
 /// Complete Frontline Tactical Battle Royale Match Session
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrontlineTacticalMatch {
@@ -528,6 +555,10 @@ pub struct FrontlineTacticalMatch {
     pub match_elapsed_seconds: f32,
     pub frontline_boundary_z: f32,
     pub combat_log: Vec<String>,
+    #[serde(default)]
+    pub recovery: Option<CampaignRecovery>,
+    #[serde(default)]
+    player_base_destroyed: bool,
     ai_spawn_timer: f32,
     supply_drop_timer: f32,
 }
@@ -732,6 +763,8 @@ impl FrontlineTacticalMatch {
             ],
             ai_spawn_timer: 8.0,
             supply_drop_timer: 18.0,
+            recovery: None,
+            player_base_destroyed: false,
         };
 
         match_state.seed_initial_bases_and_squads();
@@ -1109,6 +1142,9 @@ impl FrontlineTacticalMatch {
         world_x: f32,
         world_z: f32,
     ) -> Result<Uuid, String> {
+        if self.recovery.as_ref().is_some_and(|r| r.phase != RecoveryPhase::Reclaimed) {
+            return Err("Reclaim Alpha before rebuilding field structures".into());
+        }
         let cost = building_type.fuel_cost();
         let f_idx = self
             .factions
@@ -1126,6 +1162,7 @@ impl FrontlineTacticalMatch {
         self.factions[f_idx].fuel_stockpile -= cost;
         let pos = Vec3::new(world_x, 0.0, world_z);
         let id = self.spawn_building_internal(building_type, self.player_faction, pos);
+        self.player_base_destroyed = false;
         self.push_log(format!(
             "[C&C CONYARD] Constructed {} at ({:.0}, {:.0})",
             building_type.display_name(),
@@ -1137,6 +1174,9 @@ impl FrontlineTacticalMatch {
 
     /// Player C&C War Factory / Barracks / Drone Uplink production command.
     pub fn produce_unit(&mut self, unit_type: TacticalUnitType) -> Result<Uuid, String> {
+        if self.in_hospital() {
+            return self.prepare_hospital_reinforcement(unit_type);
+        }
         let cost = unit_type.fuel_cost();
         let f_idx = self
             .factions
@@ -1189,6 +1229,9 @@ impl FrontlineTacticalMatch {
 
     /// Issues a tactical move/attack-move order to all selected player units (or all combat units if none selected).
     pub fn issue_tactical_order(&mut self, world_x: f32, world_z: f32) -> usize {
+        if self.in_hospital() {
+            return self.launch_reclaim(world_x, world_z);
+        }
         let any_selected = self
             .units
             .iter()
@@ -1201,7 +1244,7 @@ impl FrontlineTacticalMatch {
     }
 
     fn issue_matching_order(&mut self, world_x: f32, world_z: f32, include: impl Fn(&TacticalUnit) -> bool) -> usize {
-        if !world_x.is_finite() || !world_z.is_finite() {
+        if self.in_hospital() || !world_x.is_finite() || !world_z.is_finite() {
             return 0;
         }
 
@@ -1231,6 +1274,9 @@ impl FrontlineTacticalMatch {
 
     /// Fires the C&C Orbital Ion Cannon superweapon at `(world_x, world_z)`.
     pub fn fire_orbital_ion_cannon(&mut self, world_x: f32, world_z: f32) -> Result<usize, String> {
+        if self.in_hospital() {
+            return Err("Field attacks are unavailable during hospital recovery".into());
+        }
         let f_idx = self
             .factions
             .iter()
@@ -1298,11 +1344,138 @@ impl FrontlineTacticalMatch {
         }
     }
 
+    pub fn in_hospital(&self) -> bool {
+        self.recovery.as_ref().is_some_and(|recovery| recovery.phase == RecoveryPhase::Hospital)
+    }
+
+    fn check_campaign_defeat(&mut self) {
+        if !self.player_base_destroyed || self.in_hospital() || self.buildings.iter().any(|b| b.faction == self.player_faction && b.health > 0.0) {
+            return;
+        }
+        if self.units.iter().any(|unit| {
+            unit.faction == self.player_faction
+                && unit.unit_type != TacticalUnitType::HarvesterRefineryRover
+                && unit.health > unit.max_health * 0.25
+        }) {
+            return;
+        }
+        let mut survivors = Vec::new();
+        self.units.retain_mut(|unit| {
+            if unit.faction != self.player_faction {
+                return true;
+            }
+            if unit.health > 0.0 {
+                unit.target_position = None;
+                unit.target_entity_id = None;
+                unit.is_selected = false;
+                survivors.push(unit.clone());
+            }
+            false
+        });
+        for sector in &mut self.sectors {
+            if sector.code == RECLAIM_SECTOR
+                && sector.status == FrontlineSectorStatus::Uncontested(self.player_faction)
+            {
+                sector.status = FrontlineSectorStatus::Neutral;
+            }
+        }
+        self.recovery = Some(CampaignRecovery {
+            phase: RecoveryPhase::Hospital,
+            location: "Houston Medical District".into(),
+            treatment_remaining: RECOVERY_SECONDS,
+            drones: 0,
+            allies: 0,
+            drones_required: RECOVERY_DRONES,
+            allies_required: RECOVERY_ALLIES,
+            target_sector: RECLAIM_SECTOR.into(),
+            survivors,
+            drone_ids: Vec::new(),
+        });
+        self.push_log("[HOSPITAL] Houston Medical District. Stage 3 Recon UAVs. Allies join during treatment, then the team returns to Alpha.".into());
+    }
+
+    fn prepare_hospital_reinforcement(&mut self, unit_type: TacticalUnitType) -> Result<Uuid, String> {
+        let recovery = self.recovery.as_mut().expect("hospital phase checked");
+        if unit_type != TacticalUnitType::FrontlineCombatDroneUAV || recovery.drones >= RECOVERY_DRONES {
+            return Err("Use Recon UAV production to stage up to 3 drones. Allies join during treatment.".into());
+        }
+        let id = Uuid::new_v4();
+        recovery.drone_ids.push(id);
+        recovery.drones += 1;
+        let message = format!("[HOSPITAL] Staged {}/{} drones and {}/{} allies. The team departs once treatment is complete.",
+            recovery.drones, RECOVERY_DRONES, recovery.allies, RECOVERY_ALLIES);
+        self.push_log(message);
+        Ok(id)
+    }
+
+    fn launch_reclaim(&mut self, x: f32, z: f32) -> usize {
+        let Some(sector) = self.sectors.iter().find(|sector| sector.code == RECLAIM_SECTOR) else { return 0; };
+        let target = sector.local_pos;
+        if !x.is_finite() || !z.is_finite() || (x - target.x).hypot(z - target.z) > sector.capture_radius_meters {
+            return 0;
+        }
+        let recovery = self.recovery.as_mut().expect("hospital phase checked");
+        if recovery.treatment_remaining > 0.0 || recovery.drones < RECOVERY_DRONES || recovery.allies < RECOVERY_ALLIES {
+            self.push_log("[HOSPITAL] Finish treatment and stage the full reclaim team before departure.".into());
+            return 0;
+        }
+        recovery.phase = RecoveryPhase::Reclaiming;
+        recovery.location = "Alpha reclaim expedition".into();
+        let survivors = std::mem::take(&mut recovery.survivors);
+        let drones = std::mem::take(&mut recovery.drone_ids);
+        let origin = target + Vec3::new(0.0, 0.0, -80.0);
+        let mut deployed = 0;
+        for mut unit in survivors {
+            unit.health = unit.max_health;
+            unit.position = origin + Vec3::X * (deployed as f32 * 3.0);
+            unit.velocity = Vec3::ZERO;
+            unit.target_position = Some(target);
+            self.units.push(unit);
+            deployed += 1;
+        }
+        for id in drones {
+            self.spawn_unit_internal(TacticalUnitType::FrontlineCombatDroneUAV, self.player_faction, origin + Vec3::X * (deployed as f32 * 3.0), Some(target));
+            self.units.last_mut().expect("drone spawned").id = id;
+            deployed += 1;
+        }
+        for _ in 0..RECOVERY_ALLIES {
+            self.spawn_unit_internal(TacticalUnitType::SaboteurSpecialForces, self.player_faction, origin + Vec3::X * (deployed as f32 * 3.0), Some(target));
+            deployed += 1;
+        }
+        self.push_log("[RECLAIM] Houston relief force deployed. Capture Alpha to reclaim the district.".into());
+        deployed
+    }
+
     /// Simulation step (60Hz deterministic tick): updates storm zone, harvester logistics,
     /// unit movement, frontline sector capture, turret/unit weapons, and ticket bleed.
     pub fn tick(&mut self, dt_seconds: f32) {
+        self.tick_with_avatar(dt_seconds, None);
+    }
+
+    /// Counts the local House Storm avatar alongside the other units when contesting a sector.
+    pub fn tick_with_avatar(&mut self, dt_seconds: f32, avatar_position: Option<Vec3>) {
         let dt = dt_seconds.clamp(0.001, 0.1);
+        let avatar_position = if self.in_hospital() { None } else { avatar_position };
+        if let Some(recovery) = self.recovery.as_mut().filter(|r| r.phase == RecoveryPhase::Hospital) {
+            recovery.treatment_remaining = (recovery.treatment_remaining - dt).max(0.0);
+            let volunteers = ((RECOVERY_SECONDS - recovery.treatment_remaining) / 20.0) as u32;
+            recovery.allies = recovery.allies.max(volunteers.min(RECOVERY_ALLIES));
+        }
+        if self.in_hospital()
+            && self.recovery.as_ref().is_some_and(|r| {
+                r.treatment_remaining == 0.0
+                    && r.drones == RECOVERY_DRONES
+                    && r.allies == RECOVERY_ALLIES
+            })
+        {
+            if let Some(target) = self.sectors.iter().find(|s| s.code == RECLAIM_SECTOR).map(|s| s.local_pos) {
+                self.launch_reclaim(target.x, target.z);
+            }
+        }
+        let previous_ticket_interval = (self.match_elapsed_seconds / 2.0).floor();
         self.match_elapsed_seconds += dt;
+        let ticket_interval_elapsed =
+            (self.match_elapsed_seconds / 2.0).floor() > previous_ticket_interval;
         self.storm_zone.update(dt);
 
         // 1. Update tracer lifetimes
@@ -1333,6 +1506,12 @@ impl FrontlineTacticalMatch {
             // Count units inside capture radius
             let mut storm_presence = 0.0f32;
             let mut flame_presence = 0.0f32;
+            if avatar_position.is_some_and(|position| {
+                let offset = position - sector.local_pos;
+                offset.x.hypot(offset.z) <= sector.capture_radius_meters
+            }) {
+                storm_presence += 1.2;
+            }
             for u in &self.units {
                 if u.health <= 0.0 {
                     continue;
@@ -1450,25 +1629,25 @@ impl FrontlineTacticalMatch {
             self.frontline_boundary_z = -160.0;
         }
 
-        // Update sector counts & perpetual reinforcement wave cycle (game never ends)
+        // Keep the frontline active through recurring reinforcements.
+        let mut reinforced = None;
         for f in &mut self.factions {
-            if f.faction == TacticalFaction::HouseStorm {
-                f.frontline_sectors_held = storm_sectors;
-                if flame_sectors > storm_sectors && (self.match_elapsed_seconds as u32) % 2 == 0 {
-                    f.respawn_tickets -= 1;
-                }
+            let (held, opposing) = match f.faction {
+                TacticalFaction::HouseStorm => (storm_sectors, flame_sectors),
+                TacticalFaction::HouseFlame => (flame_sectors, storm_sectors),
+                _ => continue,
+            };
+            f.frontline_sectors_held = held;
+            if ticket_interval_elapsed && held < opposing {
+                f.respawn_tickets = f.respawn_tickets.saturating_sub(1);
                 if f.respawn_tickets <= 100 {
                     f.respawn_tickets = 600;
-                }
-            } else if f.faction == TacticalFaction::HouseFlame {
-                f.frontline_sectors_held = flame_sectors;
-                if storm_sectors > flame_sectors {
-                    f.respawn_tickets -= 1;
-                }
-                if f.respawn_tickets <= 100 {
-                    f.respawn_tickets = 600;
+                    reinforced = Some(f.faction);
                 }
             }
+        }
+        if let Some(faction) = reinforced {
+            self.push_log(format!("{} received frontline reinforcements.", faction.display_name()));
         }
 
         // 4. Harvester Logistics & Unit Kinematics + Combat
@@ -1712,8 +1891,22 @@ impl FrontlineTacticalMatch {
 
         // Remove destroyed units and buildings
         let before_count = self.units.len();
+        if self.buildings.iter().any(|b| b.faction == self.player_faction && b.health <= 0.0)
+            && !self.buildings.iter().any(|b| b.faction == self.player_faction && b.health > 0.0)
+        {
+            self.player_base_destroyed = true;
+        }
         self.units.retain(|u| u.health > 0.0);
         self.buildings.retain(|b| b.health > 0.0);
+        self.check_campaign_defeat();
+        if self.sectors.iter().any(|sector| sector.code == RECLAIM_SECTOR
+            && sector.status == FrontlineSectorStatus::Uncontested(self.player_faction)) {
+            if let Some(recovery) = self.recovery.as_mut().filter(|r| r.phase == RecoveryPhase::Reclaiming) {
+                recovery.phase = RecoveryPhase::Reclaimed;
+                recovery.location = "Alpha reclaimed".into();
+                self.push_log("[RECLAIM] Alpha is yours again. Destroyed structures still need rebuilding.".into());
+            }
+        }
         let lost = before_count.saturating_sub(self.units.len());
         if lost > 0 {
             self.recalculate_power_grid();
@@ -1731,7 +1924,8 @@ impl FrontlineTacticalMatch {
             .filter(|b| b.faction == TacticalFaction::HouseFlame)
             .count();
 
-        if storm_buildings < 3 {
+        if storm_buildings < 3 && (self.player_faction != TacticalFaction::HouseStorm
+            || (!self.player_base_destroyed && self.recovery.is_none())) {
             self.spawn_building_internal(
                 TacticalBuildingType::ConstructionYard,
                 TacticalFaction::HouseStorm,
@@ -1750,7 +1944,8 @@ impl FrontlineTacticalMatch {
             self.push_log("[C&C MCV] House Storm MCV redeployed southern command base.".to_string());
         }
 
-        if flame_buildings < 3 {
+        if flame_buildings < 3 && (self.player_faction != TacticalFaction::HouseFlame
+            || (!self.player_base_destroyed && self.recovery.is_none())) {
             self.spawn_building_internal(
                 TacticalBuildingType::ConstructionYard,
                 TacticalFaction::HouseFlame,
@@ -1775,7 +1970,7 @@ impl FrontlineTacticalMatch {
         }
 
         // Ensure Julian "Jules" Vance Hero Mech & Harvesters always respawn if destroyed
-        if !self.units.iter().any(|u| {
+        if (self.player_faction != TacticalFaction::HouseStorm || (!self.player_base_destroyed && self.recovery.is_none())) && !self.units.iter().any(|u| {
             u.faction == TacticalFaction::HouseStorm
                 && u.unit_type == TacticalUnitType::JulianAssaultMech
         }) {
@@ -1789,6 +1984,9 @@ impl FrontlineTacticalMatch {
         }
 
         for fac in [TacticalFaction::HouseStorm, TacticalFaction::HouseFlame] {
+            if fac == self.player_faction && (self.player_base_destroyed || self.recovery.is_some()) {
+                continue;
+            }
             if !self.units.iter().any(|u| {
                 u.faction == fac && u.unit_type == TacticalUnitType::HarvesterRefineryRover
             }) {
@@ -1820,7 +2018,7 @@ impl FrontlineTacticalMatch {
             let wave_house = TacticalFaction::ALL_HOUSES[house_idx];
 
             // Keep active field dense across all 7 Elemental Houses while keeping total active mobile entities smooth
-            if self.units.len() < 48 {
+            if self.units.len() < 48 && (wave_house != self.player_faction || (!self.player_base_destroyed && self.recovery.is_none())) {
                 let spawn_z = match wave_house {
                     TacticalFaction::HouseStorm
                     | TacticalFaction::HouseTide
@@ -1840,6 +2038,11 @@ impl FrontlineTacticalMatch {
         self.supply_drop_timer -= dt;
         if self.supply_drop_timer <= 0.0 {
             self.supply_drop_timer = 22.0;
+            const MAX_ACTIVE_DROPS: usize = 4;
+            if self.supply_drops.len() >= MAX_ACTIVE_DROPS {
+                let expired = self.supply_drops.len() - MAX_ACTIVE_DROPS + 1;
+                self.supply_drops.drain(..expired);
+            }
             let drop_x = ((self.match_elapsed_seconds * 31.0).sin()) * 140.0;
             let drop_z = self.frontline_boundary_z
                 + ((self.match_elapsed_seconds * 19.0).cos()) * 80.0;
@@ -1857,26 +2060,25 @@ impl FrontlineTacticalMatch {
             ));
         }
 
-        // Descend & claim orbital supply drops
+        // Award landed supplies to the nearest unit or on-foot avatar within reach.
         for drop in &mut self.supply_drops {
             if drop.altitude_meters > 0.0 {
                 drop.altitude_meters = (drop.altitude_meters - 45.0 * dt).max(0.0);
             } else if !drop.claimed {
-                if let Some(claimer) = self.units.iter().find(|u| {
-                    Vec3::new(
-                        u.position.x - drop.position.x,
-                        0.0,
-                        u.position.z - drop.position.z,
-                    )
-                    .length()
-                        <= 28.0
-                }) {
+                let distance = |position: Vec3| {
+                    let offset = position - drop.position;
+                    offset.x.hypot(offset.z)
+                };
+                let claimer = self.units
+                    .iter()
+                    .filter(|unit| unit.health > 0.0)
+                    .map(|unit| (unit.faction, distance(unit.position)))
+                    .chain(avatar_position.map(|position| (TacticalFaction::HouseStorm, distance(position))))
+                    .filter(|(_, distance)| *distance <= 28.0)
+                    .min_by(|(_, a), (_, b)| a.total_cmp(b));
+                if let Some((faction, _)) = claimer {
                     drop.claimed = true;
-                    if let Some(f) = self
-                        .factions
-                        .iter_mut()
-                        .find(|f| f.faction == claimer.faction)
-                    {
+                    if let Some(f) = self.factions.iter_mut().find(|f| f.faction == faction) {
                         f.fuel_stockpile += drop.fuel_bonus;
                         f.respawn_tickets += drop.ticket_bonus;
                     }
@@ -1998,6 +2200,85 @@ impl FrontlineTacticalMatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_defeated_campaign_in_houston_until_reclaim_force_is_ready() {
+        let mut campaign = FrontlineTacticalMatch::new(DVec3::ZERO);
+        let faction = campaign.player_faction;
+        for building in campaign.buildings.iter_mut().filter(|b| b.faction == faction) {
+            building.health = 0.0;
+        }
+        for unit in campaign.units.iter_mut().filter(|u| u.faction == faction) {
+            unit.health = unit.max_health * 0.1;
+        }
+        campaign.tick(0.05);
+        assert!(campaign.in_hospital());
+        assert!(campaign.buildings.iter().all(|b| b.faction != faction));
+        assert!(campaign.units.iter().all(|u| u.faction != faction));
+        let target = campaign.sectors.iter().find(|s| s.code == RECLAIM_SECTOR).unwrap().local_pos;
+        assert_eq!(campaign.issue_tactical_order(target.x, target.z), 0);
+
+        let staged = (0..RECOVERY_DRONES)
+            .map(|_| campaign.produce_unit(TacticalUnitType::FrontlineCombatDroneUAV).unwrap())
+            .collect::<Vec<_>>();
+        let bytes = serde_json::to_vec(&campaign).unwrap();
+        let mut campaign: FrontlineTacticalMatch = serde_json::from_slice(&bytes).unwrap();
+        assert!(campaign.in_hospital());
+        assert_eq!(campaign.issue_tactical_order(target.x, target.z), 0);
+        campaign.recovery.as_mut().unwrap().treatment_remaining = 0.04;
+        campaign.tick(0.05);
+        assert_eq!(campaign.recovery.as_ref().unwrap().phase, RecoveryPhase::Reclaiming);
+        assert!(campaign.buildings.iter().all(|b| b.faction != faction));
+        assert!(staged.iter().all(|id| campaign.units.iter().any(|unit| unit.id == *id)));
+        assert_eq!(campaign.units.iter().filter(|unit| unit.faction == faction &&
+            unit.unit_type == TacticalUnitType::SaboteurSpecialForces).count(), RECOVERY_ALLIES as usize);
+    }
+
+    #[test]
+    fn avatar_contests_sectors_and_outnumbered_houses_lose_tickets_on_schedule() {
+        for (leader, trailing) in [
+            (TacticalFaction::HouseStorm, TacticalFaction::HouseFlame),
+            (TacticalFaction::HouseFlame, TacticalFaction::HouseStorm),
+        ] {
+            let mut campaign = FrontlineTacticalMatch::new(DVec3::ZERO);
+            campaign.units.clear();
+            campaign.buildings.clear();
+            campaign.sectors.truncate(1);
+            campaign.sectors[0].status = FrontlineSectorStatus::Uncontested(leader);
+            let tickets = |campaign: &FrontlineTacticalMatch| {
+                campaign
+                    .factions
+                    .iter()
+                    .find(|state| state.faction == trailing)
+                    .unwrap()
+                    .respawn_tickets
+            };
+            let initial_tickets = tickets(&campaign);
+            for _ in 0..19 {
+                campaign.tick(0.1);
+            }
+            assert_eq!(tickets(&campaign), initial_tickets);
+            for _ in 0..2 {
+                campaign.tick(0.1);
+            }
+            assert_eq!(tickets(&campaign), initial_tickets - 1);
+
+            if leader == TacticalFaction::HouseFlame {
+                let position = campaign.sectors[0].local_pos;
+                campaign.tick_with_avatar(0.1, Some(position));
+                assert!(matches!(campaign.sectors[0].status, FrontlineSectorStatus::Contested {
+                    attacking_faction: TacticalFaction::HouseStorm, ..
+                }));
+                for _ in 0..90 {
+                    campaign.tick_with_avatar(0.1, Some(position));
+                }
+                assert_eq!(
+                    campaign.sectors[0].status,
+                    FrontlineSectorStatus::Uncontested(TacticalFaction::HouseStorm)
+                );
+            }
+        }
+    }
 
     #[test]
     fn test_frontline_tactical_match_lifecycle_and_cnc_economy() {

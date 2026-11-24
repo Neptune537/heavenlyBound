@@ -5,13 +5,13 @@ members = [
     "crates/lemuria_engine",
     "crates/nautilus_world",
     "crates/lemuria_leptos_client",
+    "crates/lemuria_server",
 ]
 
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
 authors = ["Reincarnated in a Different World (Forgotten Angels Guild) Contributors"]
-license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 atlantis_protocol = { path = "third_party/atlantis_protocol" }

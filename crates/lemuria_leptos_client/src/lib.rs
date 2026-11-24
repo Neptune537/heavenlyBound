@@ -29,6 +29,21 @@ thread_local! {
     static TOTEM_RGBA8_BUFFER: std::cell::RefCell<[u8; 64 * 114 * 4]> = const {
         std::cell::RefCell::new([0; 64 * 114 * 4])
     };
+    static VR_SCREEN_MANAGER: std::cell::RefCell<Option<lemuria_engine::VrNodeScreenManager>> = const {
+        std::cell::RefCell::new(None)
+    };
+    static VR_SCREEN_INPUT_BUFFER: std::cell::RefCell<[u8; 65_536]> = const {
+        std::cell::RefCell::new([0; 65_536])
+    };
+    static VR_SCREEN_STATE_BUFFER: std::cell::RefCell<Vec<u8>> = const {
+        std::cell::RefCell::new(Vec::new())
+    };
+    static VR_SCREEN_RGBA8_BUFFER: std::cell::RefCell<[u8; 128 * 72 * 4]> = const {
+        std::cell::RefCell::new([0; 128 * 72 * 4])
+    };
+    static VR_SCREEN_LAST_EVENT_BUFFER: std::cell::RefCell<Vec<u8>> = const {
+        std::cell::RefCell::new(Vec::new())
+    };
 }
 
 #[no_mangle]
@@ -63,8 +78,14 @@ pub extern "C" fn lemuria_wasm_expire_telemetry_tracks(now_ms: f64) {
     }
 }
 
+pub mod celestial_oracle;
 pub mod components;
-pub use components::{MarketplaceItem, MarketplaceTab, SevenDaughtersRadioHost, TheaterRadioState};
+mod continuity;
+pub mod herdr_office;
+pub use components::{
+    CinemaScheduleSlot, CinemaServerOption, CinemaTheaterState, MarketplaceItem, MarketplaceTab,
+    SevenDaughtersRadioHost, TheaterRadioState,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GoogleAuthSession {
@@ -964,7 +985,7 @@ use lemuria_engine::{
         GaussianSplattingPass, GpuComputeCullingPipeline, WgslTemporalUpscaler,
     },
     tactical_frontline_br::{
-        FrontlineSectorStatus, FrontlineTacticalMatch, TacticalBuildingType, TacticalFaction, TacticalUnitType,
+        FrontlineTacticalMatch, TacticalBuildingType, TacticalFaction, TacticalUnitType,
     },
     apply_widebody_to_vehicle_physics, generate_widebody_printable_stl, DoubleBufferedFrameAllocator,
     DrawIndexedIndirectCommand, LemuriaEcsWorld, PlayerControlMode, SplatShelfProduct,
@@ -1051,6 +1072,10 @@ pub struct LemuriaNautilusFrameTelemetry {
     pub nautilus_view_mode: NautilusGlobeViewMode,
     pub nautilus_quadtree_leaf_tiles: usize,
     pub nautilus_locked_origin: bool,
+    #[serde(default)]
+    pub nautilus_dem_cache_stats: nautilus_world::dem_cache::DemCacheStats,
+    #[serde(default)]
+    pub nautilus_dem_cached_tiles: usize,
     pub atmospheric_scattering: AtmosphericScatteringState,
     pub route_ribbon_points: Vec<[f32; 3]>,
     pub google_maps_handoff_url: String,
@@ -1077,6 +1102,9 @@ pub struct LemuriaNautilusFrameTelemetry {
     pub simready_avatar: SimReadyAvatarTelemetry,
     // Studio CAD Fabrication, Widebody Kit & Pi 24/7 Radio Node Telemetry
     pub studio_workshop: StudioWorkshopTelemetry,
+    // Sovereign Cinema Theater Viewing Area (`:8085/tr7n7t7`)
+    #[serde(default)]
+    pub cinema_theater: CinemaTheaterState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1095,6 +1123,7 @@ struct GlobalLemuriaRuntime {
     julian_kcc: KinematicCharacterController,
     seraph_avatar_kcc: KinematicCharacterController,
     simready_avatar: SimReadyAvatarTelemetry,
+    avatar_sample_remaining: f32,
     pacejka_rover: PacejkaVehicleDynamics,
     splat_collider: SplatConvexHullCollider,
     acoustic_engine: SirenAcousticEngine,
@@ -1120,6 +1149,7 @@ struct GlobalLemuriaRuntime {
     vr_rig_pose_ecef: [f64; 3],
     gods_eye: GodsEyeGlobalState,
     studio_workshop: StudioWorkshopTelemetry,
+    cinema_theater: CinemaTheaterState,
     last_printable_stl: Vec<u8>,
     last_snapshot_json: Vec<u8>,
 }
@@ -1182,7 +1212,7 @@ where
         let upscaler = WgslTemporalUpscaler::new_half_scale(2560, 1440);
         // The web renderer draws a fixed Earth mesh and a separate local DEM.
         // Bound the diagnostic quadtree so it cannot rebuild millions of leaves per tick.
-        let max_lod = if cfg!(target_arch = "wasm32") { 7 } else { 15 };
+        let max_lod = if cfg!(any(target_arch = "wasm32", test)) { 7 } else { 15 };
         let mut dem_streamer = DemTerrainTileStreamer::new(max_lod);
         dem_streamer.update_for_camera(base_geo);
 
@@ -1199,13 +1229,8 @@ where
             Wgs84GeoCoord::new(35.6793, 139.6507, 42.0), // Echo Northern Citadel
         ];
         let tactical_route = TacticalRouteSpline::new(route_waypoints);
-        let mut storefront =
+        let storefront =
             VirtualStorefrontState::new("nautilus-command-citadel", "Nautilus Forward Command");
-        storefront.update_customer_distance(
-            1.4,
-            None,
-            ("qwen2.5-coder-14b-local", "gyre-home-node.local"),
-        );
 
         let tangent_frame = LocalTangentFrame::new(base_geo);
 
@@ -1226,9 +1251,11 @@ where
                 }),
                 250.0,
             ),
+            AnchoredSpatialOverlay::atlantis_cinema_theater_overlay(),
         ];
         let initial_rig_ecef = tangent_frame.enu_to_ecef(Vec3::new(0.0, 1.7, 0.0)).to_array();
         let studio_workshop = StudioWorkshopTelemetry::default();
+        let cinema_theater = CinemaTheaterState::default();
         let last_printable_stl = generate_widebody_printable_stl(&studio_workshop.widebody_config);
 
         let mut rt = GlobalLemuriaRuntime {
@@ -1239,6 +1266,7 @@ where
             julian_kcc,
             seraph_avatar_kcc,
             simready_avatar,
+            avatar_sample_remaining: 0.0,
             pacejka_rover,
             splat_collider,
             acoustic_engine,
@@ -1264,6 +1292,7 @@ where
             vr_rig_pose_ecef: initial_rig_ecef,
             gods_eye: GodsEyeGlobalState::awaiting_live_feeds(),
             studio_workshop,
+            cinema_theater,
             last_printable_stl,
             last_snapshot_json: Vec::new(),
         };
@@ -1364,9 +1393,6 @@ impl GlobalLemuriaRuntime {
     }
 
     fn step_all_subsystems(&mut self, dt_seconds: f32) {
-        // 1. Flip 16MB Zero-GC Double-Buffered Frame Allocator
-        self.frame_allocator.flip_frame();
-
         // 2. Step 60Hz Deterministic Physics Accumulator, Pacejka Vehicle & KCC
         let throttle = self.rover_throttle;
         let steer = self.rover_steer;
@@ -1374,7 +1400,16 @@ impl GlobalLemuriaRuntime {
         let (substeps, _alpha) = self
             .physics_stepper
             .accumulate_and_step(dt_seconds, |fixed_dt, _tick| {
-                self.tactical_match.tick(fixed_dt);
+                let avatar_present = self.avatar_sample_remaining > 0.0
+                    && self.studio_workshop.active_player_mode == PlayerControlMode::HumanoidDefault
+                    && self.dem_streamer.view_mode != NautilusGlobeViewMode::CompleteGlobe;
+                let avatar_position = avatar_present.then_some(self.seraph_avatar_kcc.position);
+                self.tactical_match.tick_with_avatar(fixed_dt, avatar_position);
+                self.avatar_sample_remaining = (self.avatar_sample_remaining - fixed_dt).max(0.0);
+                if avatar_present && self.simready_avatar.is_charging_station_docked {
+                    self.simready_avatar.shield = (self.simready_avatar.shield + 35.0 * fixed_dt).min(100.0);
+                    self.simready_avatar.energy = (self.simready_avatar.energy + 49.0 * fixed_dt).min(100.0);
+                }
                 self.pacejka_rover.step_vehicle(steer, throttle, brake, 0.0, fixed_dt);
             });
 
@@ -1401,6 +1436,12 @@ impl GlobalLemuriaRuntime {
             );
             self.julian_kcc.position = mech.position;
         }
+
+        self.refresh_snapshot(substeps);
+    }
+
+    fn refresh_snapshot(&mut self, substeps: u32) {
+        self.frame_allocator.flip_frame();
 
         // 3. Build 32-byte cache-aligned FlatBVH over all active Units, Buildings & Sector Totems
         let mut entity_aabbs = Vec::with_capacity(
@@ -1562,6 +1603,8 @@ impl GlobalLemuriaRuntime {
             nautilus_view_mode: self.dem_streamer.view_mode,
             nautilus_quadtree_leaf_tiles: self.dem_streamer.active_leaf_tiles.len(),
             nautilus_locked_origin: self.dem_streamer.locked_game_field_origin_ecef.is_some(),
+            nautilus_dem_cache_stats: self.dem_streamer.dem_cache.stats.clone(),
+            nautilus_dem_cached_tiles: self.dem_streamer.dem_cache.cached_tile_count(),
             atmospheric_scattering: scattering,
             route_ribbon_points: ribbon_pts,
             google_maps_handoff_url: self
@@ -1589,6 +1632,7 @@ impl GlobalLemuriaRuntime {
             gods_eye: self.gods_eye.clone(),
             simready_avatar: self.simready_avatar.clone(),
             studio_workshop: self.studio_workshop.clone(),
+            cinema_theater: self.cinema_theater.clone(),
         };
 
         let payload = FullLemuriaClientPayload {
@@ -1655,8 +1699,9 @@ pub extern "C" fn lemuria_wasm_produce_unit(unit_code: u32) -> u32 {
         _ => TacticalUnitType::SaboteurSpecialForces,
     };
     with_runtime(|rt| {
+        let in_hospital = rt.tactical_match.in_hospital();
         let ok = rt.tactical_match.produce_unit(unit_type).is_ok();
-        if ok {
+        if ok && !in_hospital {
             rt.relay_kuroshio_tactical_comm(
                 "SEC-CHARLIE",
                 "WAR-FACTORY",
@@ -1872,7 +1917,7 @@ pub extern "C" fn lemuria_wasm_enter_warehouse_training() -> u32 {
 
 #[no_mangle]
 pub extern "C" fn lemuria_wasm_atlantis_home_coordinate(component: u32) -> f64 {
-    let anchor = nautilus_world::ATLANTIS_HOME;
+    let anchor = nautilus_world::fortress::KUROSHIO_FORTRESS_SITE;
     match component {
         0 => anchor.lat_deg,
         1 => anchor.lon_deg,
@@ -1933,6 +1978,43 @@ pub extern "C" fn lemuria_wasm_set_globe_view_mode(mode: u32) -> u32 {
         rt.step_all_subsystems(0.001);
         mode
     })
+}
+
+/// Ingests verified `NAUTDEM1` binary DEM tile bytes into `DemTerrainTileStreamer::dem_cache`.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_dem_cache_ingest_ndem(
+    level: u32,
+    x: u32,
+    y: u32,
+    ptr: *const u8,
+    len: usize,
+) -> u32 {
+    if ptr.is_null() || len == 0 || len > 4 * 1024 * 1024 {
+        return 0;
+    }
+    let level_u8 = match u8::try_from(level) {
+        Ok(v) => v,
+        Err(_) => return 0,
+    };
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    with_runtime(|rt| {
+        let key = nautilus_world::dem_cache::DemTileKey {
+            level: level_u8,
+            x,
+            y,
+        };
+        if rt.dem_streamer.dem_cache.ingest_ndem_bytes(key, bytes).is_some() {
+            1
+        } else {
+            0
+        }
+    })
+}
+
+/// Returns the number of ready cached DEM height tiles in `AsyncDemTileCache`.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_dem_cache_cached_tiles() -> u32 {
+    with_runtime(|rt| rt.dem_streamer.dem_cache.cached_tile_count() as u32)
 }
 
 /// Toggles an active VR spectator broadcast beacon on one of the 1:1 grounded venues (`venue_index`),
@@ -2139,9 +2221,7 @@ pub extern "C" fn lemuria_wasm_claim_gods_eye_bounty(entity_index: u32, house_co
     })
 }
 
-/// Updates the authoritative SimReady Default Avatar (`seraph_default_avatar_v1`) state in the 60Hz
-/// Deterministic Physics Stepper, evaluating capsule sweep collisions, recharge station proximity,
-/// and active animation clip selection (`standing`, `Walk`, `Run`, `Shield walk`, `Trans pose`).
+/// Records the local avatar pose, station proximity and locomotion clip.
 /// `seal_code`: 0 = Water, 1 = Fire, 2 = Earth, 3 = Air.
 /// Returns `1` if the avatar is currently docked at a SimReady Recharge Station, `0` otherwise.
 #[no_mangle]
@@ -2154,11 +2234,13 @@ pub extern "C" fn lemuria_wasm_update_simready_avatar(
     seal_code: u32,
 ) -> u32 {
     with_runtime(|rt| {
-        let clamped_x = pos_x.clamp(-550.0, 550.0);
-        let clamped_z = pos_z.clamp(-550.0, 550.0);
-        let pos = Vec3::new(clamped_x, pos_y, clamped_z);
+        let pos = Vec3::new(pos_x, pos_y, pos_z);
+        if !pos.is_finite() || !heading_rad.is_finite() || !speed_mps.is_finite() {
+            return 0;
+        }
+        rt.avatar_sample_remaining = 0.15;
         rt.seraph_avatar_kcc.position = pos;
-        rt.simready_avatar.position = [clamped_x, pos_y, clamped_z];
+        rt.simready_avatar.position = pos.to_array();
         rt.simready_avatar.heading_rad = heading_rad;
         rt.simready_avatar.speed_mps = speed_mps.max(0.0);
 
@@ -2190,7 +2272,7 @@ pub extern "C" fn lemuria_wasm_update_simready_avatar(
         let mut min_dist = f32::MAX;
 
         for (name, st_pos) in stations.iter() {
-            let dist = ((clamped_x - st_pos.x).powi(2) + (clamped_z - st_pos.z).powi(2)).sqrt();
+            let dist = (pos_x - st_pos.x).hypot(pos_z - st_pos.z);
             if dist < min_dist {
                 min_dist = dist;
                 nearest_name = name;
@@ -2203,70 +2285,19 @@ pub extern "C" fn lemuria_wasm_update_simready_avatar(
         rt.simready_avatar.is_charging_station_docked = is_docked;
         rt.simready_avatar.nearest_station_name = nearest_name.to_string();
 
-        if is_docked {
-            rt.simready_avatar.shield = (rt.simready_avatar.shield + 2.5).min(100.0);
-            rt.simready_avatar.energy = (rt.simready_avatar.energy + 3.5).min(100.0);
-        }
-
-        // Frontline Sector Contesting & Capture by the SimReady Avatar
-        for sec in rt.tactical_match.sectors.iter_mut() {
-            let s_dist = ((clamped_x - sec.local_pos.x).powi(2) + (clamped_z - sec.local_pos.z).powi(2)).sqrt();
-            if s_dist <= sec.capture_radius_meters {
-                match sec.status {
-                    FrontlineSectorStatus::Uncontested(fac) if fac != TacticalFaction::HouseStorm => {
-                        sec.status = FrontlineSectorStatus::Contested {
-                            progress_pct: 25.0,
-                            attacking_faction: TacticalFaction::HouseStorm,
-                            defending_faction: fac,
-                        };
-                    }
-                    FrontlineSectorStatus::Neutral => {
-                        sec.status = FrontlineSectorStatus::Contested {
-                            progress_pct: 50.0,
-                            attacking_faction: TacticalFaction::HouseStorm,
-                            defending_faction: TacticalFaction::HouseFlame,
-                        };
-                    }
-                    FrontlineSectorStatus::Contested {
-                        mut progress_pct,
-                        attacking_faction,
-                        defending_faction,
-                    } => {
-                        if attacking_faction == TacticalFaction::HouseStorm {
-                            progress_pct += 15.0;
-                            if progress_pct >= 100.0 {
-                                sec.status = FrontlineSectorStatus::Uncontested(TacticalFaction::HouseStorm);
-                            } else {
-                                sec.status = FrontlineSectorStatus::Contested {
-                                    progress_pct,
-                                    attacking_faction,
-                                    defending_faction,
-                                };
-                            }
-                        } else {
-                            progress_pct -= 15.0;
-                            if progress_pct <= 0.0 {
-                                sec.status = FrontlineSectorStatus::Uncontested(TacticalFaction::HouseStorm);
-                            } else {
-                                sec.status = FrontlineSectorStatus::Contested {
-                                    progress_pct,
-                                    attacking_faction,
-                                    defending_faction,
-                                };
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
         // Update VirtualStorefrontState walk-up distance (< 2.0m counter trigger)
+        let counter_distance = rt
+            .tactical_match
+            .sectors
+            .iter()
+            .map(|sector| (pos_x - sector.local_pos.x).hypot(pos_z - sector.local_pos.z))
+            .fold(f32::MAX, f32::min);
         rt.storefront.update_customer_distance(
-            min_dist,
+            counter_distance,
             None,
             ("qwen2.5-coder-14b-local", "gyre-home-node.local"),
         );
+        rt.cinema_theater.update_player_position(pos_x, pos_z);
 
         if is_docked { 1 } else { 0 }
     })
@@ -2463,6 +2494,91 @@ pub extern "C" fn lemuria_wasm_export_printable_stl_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn lemuria_wasm_export_printable_stl_len() -> usize {
     with_runtime(|rt| rt.last_printable_stl.len())
+}
+
+/// Switches the active Sovereign Cinema Theater rotation slot (`0..slots.len()`) and steps telemetry.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_select_cinema_slot(slot_index: u32) -> u32 {
+    with_runtime(|rt| {
+        if rt.cinema_theater.select_slot(slot_index as usize) {
+            rt.relay_kuroshio_tactical_comm(
+                "CINEMA-THEATER",
+                "MEDIA-RAIL",
+                format!(
+                    "Cinema Theater switched -> {} ({})",
+                    rt.cinema_theater.active_title, rt.cinema_theater.active_slot_label
+                ),
+            );
+            rt.step_all_subsystems(0.001);
+            1
+        } else {
+            0
+        }
+    })
+}
+
+/// Switches the cloud streaming mirror server for the active embed cinema slot.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_select_cinema_server(server_index: u32) -> u32 {
+    with_runtime(|rt| {
+        if rt.cinema_theater.select_server(server_index as usize) {
+            rt.step_all_subsystems(0.001);
+            1
+        } else {
+            0
+        }
+    })
+}
+
+/// Toggles whether the in-game Cinema Theater viewing area is active (`1` = active, `0` = closed).
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_set_cinema_viewing_active(active: u32) -> u32 {
+    with_runtime(|rt| {
+        let is_active = rt.cinema_theater.set_viewing_active(active != 0);
+        rt.step_all_subsystems(0.001);
+        if is_active { 1 } else { 0 }
+    })
+}
+
+/// Returns `1` if `(local_x, local_z)` ENU falls inside the Sovereign Cinema Theater viewing hall, else `0`.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_is_in_cinema_viewing_area(local_x: f32, local_z: f32) -> u32 {
+    with_runtime(|rt| {
+        if rt.cinema_theater.is_in_viewing_area(local_x, local_z) {
+            1
+        } else {
+            0
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_select_avatar_lod(dist_m: f32) -> u32 {
+    lemuria_engine::select_avatar_lod_tier(dist_m) as u32
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_dart_cockpit_vertex_count() -> usize {
+    lemuria_engine::build_dart_cockpit_vertices().len()
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_herdr_station_count() -> usize {
+    herdr_office::FORTRESS_STATIONS.len()
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_oracle_persona_count() -> usize {
+    celestial_oracle::ORACLE_PERSONAS.len()
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_nautmesh_verify(ptr: *const u8, len: usize) -> u32 {
+    if ptr.is_null() || len < 24 || len > 16 * 1024 * 1024 {
+        return 0;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    u32::from(nautilus_world::mesh_cache::decode_mesh_binary(bytes).is_some())
 }
 
 #[cfg(test)]
@@ -2877,6 +2993,137 @@ mod tests {
         let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
         assert!(bytes.iter().any(|&b| b != 0));
     }
+
+    #[test]
+    fn test_wasm_dem_cache_ingest_and_stats() {
+        lemuria_wasm_init();
+        let before = lemuria_wasm_dem_cache_cached_tiles();
+        let encoded = nautilus_world::dem_cache::encode_dem_binary(2, 1, &[5.0, 6.0, 7.0, 8.0]);
+        assert_eq!(
+            lemuria_wasm_dem_cache_ingest_ndem(6, 12, 34, encoded.as_ptr(), encoded.len()),
+            1
+        );
+        assert_eq!(lemuria_wasm_dem_cache_cached_tiles(), before + 1);
+
+        let mut corrupted = encoded.clone();
+        corrupted[21] ^= 0xFF;
+        assert_eq!(
+            lemuria_wasm_dem_cache_ingest_ndem(6, 12, 35, corrupted.as_ptr(), corrupted.len()),
+            0
+        );
+        assert_eq!(
+            lemuria_wasm_dem_cache_ingest_ndem(6, 12, 35, std::ptr::null(), 0),
+            0
+        );
+    }
+
+    #[test]
+    fn test_cinema_theater_viewing_area_exports_and_snapshot() {
+        lemuria_wasm_init();
+        assert_eq!(lemuria_wasm_is_in_cinema_viewing_area(9.0, -39.5), 1);
+        assert_eq!(lemuria_wasm_is_in_cinema_viewing_area(-9.5, -14.3), 0);
+
+        assert_eq!(lemuria_wasm_select_cinema_server(1), 1);
+        assert_eq!(lemuria_wasm_select_cinema_slot(1), 1);
+        assert_eq!(lemuria_wasm_select_cinema_slot(0), 1);
+        assert_eq!(lemuria_wasm_set_cinema_viewing_active(1), 1);
+
+        let ptr = lemuria_wasm_snapshot_ptr();
+        let len = lemuria_wasm_snapshot_len();
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+        let snapshot_str = std::str::from_utf8(bytes).expect("snapshot json utf-8");
+        assert!(snapshot_str.contains("\"cinema_theater\""));
+        assert!(snapshot_str.contains("http://127.0.0.1:8085/tr7n7t7"));
+        assert!(snapshot_str.contains("http://127.0.0.1:8085/tr7n7t7/embed"));
+        assert_eq!(lemuria_wasm_set_cinema_viewing_active(0), 0);
+    }
+
+    #[test]
+    fn test_dart_lod_office_oracle_and_nautmesh_wasm_exports() {
+        assert_eq!(lemuria_wasm_select_avatar_lod(12.0), 0);
+        assert_eq!(lemuria_wasm_select_avatar_lod(45.0), 1);
+        assert_eq!(lemuria_wasm_select_avatar_lod(100.0), 2);
+        assert!(lemuria_wasm_dart_cockpit_vertex_count() > 200);
+        assert_eq!(lemuria_wasm_herdr_station_count(), 11);
+        assert_eq!(lemuria_wasm_oracle_persona_count(), 8);
+
+        let encoded = nautilus_world::mesh_cache::encode_mesh_binary(&[1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(lemuria_wasm_nautmesh_verify(encoded.as_ptr(), encoded.len()), 1);
+        let mut bad = encoded.clone();
+        bad[16] ^= 0xFF;
+        assert_eq!(lemuria_wasm_nautmesh_verify(bad.as_ptr(), bad.len()), 0);
+        assert_eq!(lemuria_wasm_nautmesh_verify(std::ptr::null(), 0), 0);
+    }
+
+    #[test]
+    fn test_wasm_vr_node_screens_lifecycle_and_rgba_export() {
+        lemuria_wasm_init();
+        assert_eq!(lemuria_wasm_vr_screens_is_active(), 0);
+
+        let payload = br#"{
+            "principal_did": "did:atlantis:alice",
+            "nodes": [
+                {
+                    "node_id": "workstation_main",
+                    "label": "Workstation",
+                    "role": "Primary",
+                    "status": "ONLINE",
+                    "cpu_usage_pct": 25.0,
+                    "ram_usage_pct": 52.0,
+                    "stream_signaling_url": "wss://stream.example/rtc",
+                    "screens": [
+                        {"screen_id": "DP-1", "display_label": "Primary", "width_px": 2560, "height_px": 1440, "stream_available": true},
+                        {"screen_id": "HDMI-1", "display_label": "Secondary", "width_px": 1920, "height_px": 1080, "stream_available": true}
+                    ]
+                }
+            ]
+        }"#;
+        let in_ptr = lemuria_wasm_vr_screens_input_ptr();
+        assert!(!in_ptr.is_null());
+        unsafe {
+            std::ptr::copy_nonoverlapping(payload.as_ptr(), in_ptr, payload.len());
+        }
+        let count = lemuria_wasm_vr_screens_ingest_nodes(payload.len(), 0.0, 1.7, 0.0, 0.0, 0.0, 1.0);
+        assert_eq!(count, 2);
+
+        assert_eq!(lemuria_wasm_vr_screens_toggle(), 1);
+        assert_eq!(lemuria_wasm_vr_screens_is_active(), 1);
+        assert_eq!(lemuria_wasm_vr_screens_update_pose(0.0, 1.7, 0.0, 0.0, 0.0, 1.0), 2);
+
+        let state_ptr = lemuria_wasm_vr_screens_state_ptr();
+        let state_len = lemuria_wasm_vr_screens_state_len();
+        let state_bytes = unsafe { std::slice::from_raw_parts(state_ptr, state_len) };
+        let state_val: serde_json::Value = serde_json::from_slice(state_bytes).unwrap();
+        let screens = state_val["screens"].as_array().unwrap();
+        assert_eq!(screens.len(), 2);
+
+        let ox = screens[0]["origin"][0].as_f64().unwrap() as f32;
+        let oy = screens[0]["origin"][1].as_f64().unwrap() as f32;
+        let oz = screens[0]["origin"][2].as_f64().unwrap() as f32;
+        let hit_idx = lemuria_wasm_vr_screens_raycast(0.0, 1.7, 0.0, ox, oy - 1.7, oz, 1, 42.0);
+        assert_eq!(hit_idx, 0);
+
+        let ev_ptr = lemuria_wasm_vr_screens_event_ptr();
+        let ev_len = lemuria_wasm_vr_screens_event_len();
+        assert!(ev_len > 0);
+        let ev_val: serde_json::Value = serde_json::from_slice(
+            unsafe { std::slice::from_raw_parts(ev_ptr, ev_len) }
+        ).unwrap();
+        assert_eq!(ev_val["node_id"], "workstation_main");
+        assert_eq!(ev_val["screen_id"], "DP-1");
+        assert_eq!(ev_val["pressed"], true);
+
+        assert_eq!(lemuria_wasm_vr_screens_set_stream_state(0, 5), 1);
+        assert_eq!(lemuria_wasm_vr_screens_cycle_layout(0.0, 1.7, 0.0, 0.0, 0.0, 1.0), 1);
+
+        let written = lemuria_wasm_vr_screens_render_rgba(0, 1.25);
+        assert_eq!(written, lemuria_wasm_vr_screens_rgba_len());
+        assert_eq!(written, 128 * 72 * 4);
+        let rgba = unsafe { std::slice::from_raw_parts(lemuria_wasm_vr_screens_rgba_ptr(), written) };
+        assert!(rgba.iter().any(|&b| b > 200));
+
+        assert_eq!(lemuria_wasm_vr_screens_set_active(0), 0);
+    }
 }
 
 /// Returns the linear WASM memory pointer to the `64x114` RGBA8 procedural 3D Video Totem buffer.
@@ -2910,5 +3157,283 @@ pub extern "C" fn lemuria_wasm_tick_totem_reel(
         );
         guard.len()
     })
+}
+
+#[derive(Serialize)]
+struct WasmVrScreenSnapshotEntry<'a> {
+    index: usize,
+    node_id: &'a str,
+    screen_id: &'a str,
+    label: &'a str,
+    signaling_url: Option<&'a str>,
+    is_online: bool,
+    stream_state: lemuria_engine::VrNodeStreamState,
+    active_stream_id: Option<&'a str>,
+    is_focused: bool,
+    origin: [f32; 3],
+    right: [f32; 3],
+    up: [f32; 3],
+    width_meters: f32,
+    height_meters: f32,
+    cursor_uv: Option<[f32; 2]>,
+    resolution_px: [u32; 2],
+}
+
+#[derive(Serialize)]
+struct WasmVrScreensSnapshot<'a> {
+    is_active: bool,
+    layout_mode: u32,
+    focused_screen_idx: Option<usize>,
+    screens: Vec<WasmVrScreenSnapshotEntry<'a>>,
+}
+
+fn with_vr_screen_manager<R>(f: impl FnOnce(&mut lemuria_engine::VrNodeScreenManager) -> R) -> R {
+    VR_SCREEN_MANAGER.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let mgr = guard.get_or_insert_with(|| {
+            lemuria_engine::VrNodeScreenManager::new(
+                lemuria_engine::VrNodeScreenLayoutMode::FloatingCockpitArc,
+            )
+        });
+        f(mgr)
+    })
+}
+
+fn refresh_vr_screen_snapshot(mgr: &lemuria_engine::VrNodeScreenManager) {
+    let snapshot = WasmVrScreensSnapshot {
+        is_active: mgr.is_active,
+        layout_mode: mgr.layout_mode.as_u32(),
+        focused_screen_idx: mgr.focused_screen_idx,
+        screens: mgr
+            .screens
+            .iter()
+            .enumerate()
+            .map(|(index, s)| WasmVrScreenSnapshotEntry {
+                index,
+                node_id: &s.info.node_id,
+                screen_id: &s.info.screen_id,
+                label: &s.info.label,
+                signaling_url: s.info.signaling_url.as_deref(),
+                is_online: s.info.is_online,
+                stream_state: s.info.stream_state,
+                active_stream_id: s.info.active_stream_id.as_deref(),
+                is_focused: s.is_focused,
+                origin: s.quad.origin.to_array(),
+                right: s.quad.right.to_array(),
+                up: s.quad.up.to_array(),
+                width_meters: s.quad.width_meters,
+                height_meters: s.quad.height_meters,
+                cursor_uv: s.cursor_uv.map(|v| [v.x, v.y]),
+                resolution_px: s.info.resolution_px,
+            })
+            .collect(),
+    };
+    if let Ok(bytes) = serde_json::to_vec(&snapshot) {
+        VR_SCREEN_STATE_BUFFER.with(|buf| {
+            *buf.borrow_mut() = bytes;
+        });
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_input_ptr() -> *mut u8 {
+    VR_SCREEN_INPUT_BUFFER.with(|buf| buf.borrow_mut().as_mut_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_ingest_nodes(
+    len: usize,
+    hx: f32,
+    hy: f32,
+    hz: f32,
+    fx: f32,
+    fy: f32,
+    fz: f32,
+) -> i32 {
+    if len > 65_536 || ![hx, hy, hz, fx, fy, fz].iter().all(|v| v.is_finite()) {
+        return -1;
+    }
+    let head_pos = glam::Vec3::new(hx, hy, hz);
+    let head_fwd = glam::Vec3::new(fx, fy, fz);
+    VR_SCREEN_INPUT_BUFFER.with(|buf| {
+        let guard = buf.borrow();
+        let Ok(json) = std::str::from_utf8(&guard[..len]) else {
+            return -1;
+        };
+        with_vr_screen_manager(|mgr| match mgr.sync_from_account_nodes_json(json, head_pos, head_fwd) {
+            Ok(n) => {
+                refresh_vr_screen_snapshot(mgr);
+                n as i32
+            }
+            Err(_) => -1,
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_set_active(active: u32) -> u32 {
+    with_vr_screen_manager(|mgr| {
+        mgr.is_active = active != 0;
+        refresh_vr_screen_snapshot(mgr);
+        u32::from(mgr.is_active)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_toggle() -> u32 {
+    with_vr_screen_manager(|mgr| {
+        let on = mgr.toggle_active();
+        refresh_vr_screen_snapshot(mgr);
+        u32::from(on)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_is_active() -> u32 {
+    with_vr_screen_manager(|mgr| u32::from(mgr.is_active))
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_cycle_layout(
+    hx: f32,
+    hy: f32,
+    hz: f32,
+    fx: f32,
+    fy: f32,
+    fz: f32,
+) -> u32 {
+    if ![hx, hy, hz, fx, fy, fz].iter().all(|v| v.is_finite()) {
+        return 0;
+    }
+    with_vr_screen_manager(|mgr| {
+        let mode = mgr.cycle_layout(glam::Vec3::new(hx, hy, hz), glam::Vec3::new(fx, fy, fz));
+        refresh_vr_screen_snapshot(mgr);
+        mode.as_u32()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_update_pose(
+    hx: f32,
+    hy: f32,
+    hz: f32,
+    fx: f32,
+    fy: f32,
+    fz: f32,
+) -> u32 {
+    if ![hx, hy, hz, fx, fy, fz].iter().all(|v| v.is_finite()) {
+        return 0;
+    }
+    with_vr_screen_manager(|mgr| {
+        mgr.recompute_quads(glam::Vec3::new(hx, hy, hz), glam::Vec3::new(fx, fy, fz));
+        refresh_vr_screen_snapshot(mgr);
+        mgr.screens.len() as u32
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_raycast(
+    ox: f32,
+    oy: f32,
+    oz: f32,
+    dx: f32,
+    dy: f32,
+    dz: f32,
+    trigger: u32,
+    now_s: f64,
+) -> i32 {
+    if ![ox, oy, oz, dx, dy, dz].iter().all(|v| v.is_finite()) || !now_s.is_finite() {
+        return -1;
+    }
+    let dir = glam::Vec3::new(dx, dy, dz).normalize_or_zero();
+    if dir.length_squared() < 1e-6 {
+        return -1;
+    }
+    with_vr_screen_manager(|mgr| {
+        let res = mgr.interact_ray_event(
+            glam::Vec3::new(ox, oy, oz),
+            dir,
+            trigger != 0,
+            now_s,
+        );
+        match res {
+            Some((idx, ev, _dist)) => {
+                if let Ok(bytes) = serde_json::to_vec(&ev) {
+                    VR_SCREEN_LAST_EVENT_BUFFER.with(|buf| {
+                        *buf.borrow_mut() = bytes;
+                    });
+                }
+                refresh_vr_screen_snapshot(mgr);
+                idx as i32
+            }
+            None => {
+                VR_SCREEN_LAST_EVENT_BUFFER.with(|buf| buf.borrow_mut().clear());
+                refresh_vr_screen_snapshot(mgr);
+                -1
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_set_stream_state(screen_idx: u32, state_code: u32) -> u32 {
+    with_vr_screen_manager(|mgr| {
+        if let Some(screen) = mgr.screens.get_mut(screen_idx as usize) {
+            screen.info.stream_state = lemuria_engine::VrNodeStreamState::from_code(state_code);
+            refresh_vr_screen_snapshot(mgr);
+            1
+        } else {
+            0
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_state_ptr() -> *const u8 {
+    VR_SCREEN_STATE_BUFFER.with(|buf| buf.borrow().as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_state_len() -> usize {
+    VR_SCREEN_STATE_BUFFER.with(|buf| buf.borrow().len())
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_event_ptr() -> *const u8 {
+    VR_SCREEN_LAST_EVENT_BUFFER.with(|buf| buf.borrow().as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_event_len() -> usize {
+    VR_SCREEN_LAST_EVENT_BUFFER.with(|buf| buf.borrow().len())
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_render_rgba(screen_idx: u32, now_s: f32) -> usize {
+    if !now_s.is_finite() {
+        return 0;
+    }
+    with_vr_screen_manager(|mgr| {
+        let Some(screen) = mgr.screens.get(screen_idx as usize) else {
+            return 0;
+        };
+        VR_SCREEN_RGBA8_BUFFER.with(|buf| {
+            let mut guard = buf.borrow_mut();
+            lemuria_engine::VrNodeScreenRasterizer::render_rgba8(screen, now_s, &mut *guard);
+            guard.len()
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_rgba_ptr() -> *const u8 {
+    VR_SCREEN_RGBA8_BUFFER.with(|buf| buf.borrow().as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_vr_screens_rgba_len() -> usize {
+    lemuria_engine::VrNodeScreenRasterizer::WIDTH
+        * lemuria_engine::VrNodeScreenRasterizer::HEIGHT
+        * 4
 }
 

@@ -1,0 +1,18 @@
+[package]
+name = "lemuria_server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Pure-Rust HeavenlyBound HTTP static asset server, authoritative WebSocket world relay, and CDP release preflight verifier"
+
+[dependencies]
+axum = { version = "0.7", features = ["ws"] }
+futures-util = "0.3"
+lemuria_engine = { path = "../lemuria_engine" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = "0.24"
+uuid.workspace = true

@@ -9,3 +9,6 @@ description = "Nautilus planetary 3D open-world engine: f64 ECEF to f32 camera-r
 lemuria_engine = { path = "../lemuria_engine" }
 serde.workspace = true
 glam.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

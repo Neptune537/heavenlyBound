@@ -12,9 +12,27 @@ The [platform runtime status](../PLATFORM_RUNTIME_STATUS.md) records the current
 
 ## Play the local web build
 
-On Windows, run `play-local.cmd` from this folder and open
-<http://127.0.0.1:8765/>. The launcher requires Python 3 on `PATH` and serves
-the existing `dist` bundle on your computer only. Press Ctrl+C to stop it.
+On Windows, run `play-local.cmd` from this folder. On Linux or macOS, run
+`cargo run -p lemuria_server --bin lemuria_server`. Open <http://127.0.0.1:8765/>.
+The Rust server serves the existing `dist` bundle locally. Press Ctrl+C to stop it.
+
+### Kuroshio Fortress
+
+Choose **Land at Kuroshio Fortress** to visit the Team 7 home in the Atlantis sector. The fortress retains its 30 × 32 m floor plan. Its new site uses the bundled 2 km USGS elevation grid and NAIP imagery.
+
+Kuroshio Boardroom serves the fortress scan at `/fortress` and its original controls at `/index.html`. The scan plots fresh in-game positions and reports runtime workload separately. In Studio → Holodeck, enter **Elemental Training Arena** or **Research Department** to load either preview program.
+
+The `lemuria_fortress_scene` crate in Kuroshio Gyre defines the shared building in metres. Boardroom reads it for its cutaway, entrance and meeting-room renders and for the walls on its live presence map. The game bakes the same fixed geometry into its existing renderer. Terrain height, the approach ramp and exterior collision remain in the game. After editing the scene, run this from the Lemuria workspace and add `--check` to verify the checked-in bake:
+
+```sh
+cargo run -p lemuria_fortress_scene --bin bake_fortress -- ../../heavenlyBound/dist/index.html
+```
+
+Material factors distinguish matte tile and stone, coated workstation panels, bronze trim, translucent glass and emissive strips. Boardroom renders those factors in software. The crate includes a validated WGSL equivalent for future native binding. HeavenlyBound continues to use its existing WebGL material pass.
+
+The local Lemuria server also serves an [elemental ability lab](/ability-lab) that previews combat timing and exports a JSON draft, and an [orbital transfer lab](/orbital-lab) that calculates departure and arrival burns under Earth gravity. These labs leave the live combat rules and Dart controls alone.
+
+On the Atlantis auth service, set `ATLANTIS_FORTRESS_OWNER_DID` to the verified owner's principal DID. Signed-in accounts can read their estate at `GET /api/auth/estate` and name their personal planet with `POST /api/auth/estate/planet` and a JSON `name` field. Renaming keeps the planet ID.
 
 Opening `dist/index.html` as a `file://` URL causes browsers to block the
 game's WebAssembly, textures, models, and terrain requests. Use the HTTP

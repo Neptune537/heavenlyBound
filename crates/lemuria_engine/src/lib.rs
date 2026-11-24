@@ -129,16 +129,26 @@ impl LemuriaEcsWorld {
     }
 }
 
+pub mod avatar_combat;
 pub mod combined_arms;
+pub mod dart_flight;
 pub mod physics_audio;
 pub mod procedural_crafts;
 pub mod rendering_xr;
 pub mod post_process;
 pub mod sentai_chassis;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod splat_offload;
 pub mod studio_fabrication;
 pub mod tactical_frontline_br;
+pub mod xr_pointer;
+pub use avatar_combat::*;
+pub use dart_flight::*;
+#[cfg(not(target_arch = "wasm32"))]
+pub use splat_offload::{SplatSortSource, DEFAULT_ASH_ENDPOINT, DEFAULT_OFFLOAD_MIN_SPLATS};
 pub use studio_fabrication::*;
 pub use tactical_frontline_br::*;
+pub use xr_pointer::*;
 
 // Re-export common engine types to root for ergonomic cross-crate consumption
 pub use combined_arms::*;

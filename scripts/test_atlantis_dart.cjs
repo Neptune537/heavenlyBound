@@ -134,4 +134,54 @@ listeners.get('window:pointermove')({...down,buttons:1,clientX:200});
 assert.notEqual(context.atlantisDart.cameraYaw,firstYaw,'drag survives capture loss while the mouse button is held');
 listeners.get('window:pointermove')({...down,buttons:0,clientX:250});
 assert.equal(context.atlantisDart.cameraDrag,null,'drag stops when the button is released outside the canvas');
-console.log('Dart controls, terrain handoff, circumnavigation, polar flight and antipodal return passed.');
+
+// Cockpit camera, attitude, HUD toggle and free-look checks
+context.toggleDartViewMode();
+assert.equal(context.atlantisDart.cockpitView, true, 'toggleDartViewMode engages cockpit view');
+advance({ w: true, ' ': true, d: true }, 45);
+assert.ok(context.atlantisDart.cockpitPitch > 0.05, 'climbing pitches cockpit nose up');
+assert.ok(context.atlantisDart.cockpitRoll < -0.05, 'turning right banks cockpit roll right');
+assert.ok(
+  Math.hypot(context.atlantisDart.cockpitUp.x, context.atlantisDart.cockpitUp.z) > 0.05,
+  'cockpitUp tilts with banked roll'
+);
+const cockpitEyeDist = Math.hypot(
+  context.camPos.x - (20 + context.atlantisDart.x),
+  context.camPos.z - (12 + context.atlantisDart.z)
+);
+assert.ok(cockpitEyeDist < 3.0, 'cockpit eye stays seated inside the Dart canopy');
+listeners.get('canvas:pointerdown')({button:0,isPrimary:true,pointerId:2,clientX:300,clientY:300});
+listeners.get('window:pointermove')({button:0,isPrimary:true,pointerId:2,buttons:1,clientX:380,clientY:260});
+listeners.get('window:pointerup')({pointerId:2});
+assert.ok(context.atlantisDart.cockpitLookYaw < -0.1, 'dragging right in cockpit pans pilot look right');
+assert.ok(context.atlantisDart.cockpitLookPitch > 0.05, 'dragging up in cockpit tilts pilot look up');
+context.toggleDartViewMode();
+assert.equal(context.atlantisDart.cockpitView, false, 'toggleDartViewMode returns to chase camera');
+
+const meshCtx = vm.createContext({ createMeshVao: v => v });
+const pushBoxStart = html.indexOf('    function pushBox(');
+const pushBoxEnd = html.indexOf('    function createAtlantisTerrainSampler(', pushBoxStart);
+const dartModelStart = html.indexOf('    function buildDartFlightModel(');
+const dartModelEnd = html.indexOf('    function buildProceduralKuroshioTitan(', dartModelStart);
+assert.ok(pushBoxStart > 0 && pushBoxEnd > pushBoxStart, 'pushBox slice found');
+assert.ok(dartModelStart > 0 && dartModelEnd > dartModelStart, 'buildDartFlightModel slice found');
+vm.runInContext(html.slice(pushBoxStart, pushBoxEnd) + '\n' + html.slice(dartModelStart, dartModelEnd), meshCtx);
+const dartModel = meshCtx.buildDartFlightModel();
+assert.ok(dartModel.cockpit.length >= 100 && dartModel.cockpit.length % 10 === 0, 'cockpit mesh vertices built');
+for (let i = 0; i < dartModel.cockpit.length; i += 10) {
+  const vx = dartModel.cockpit[i];
+  const vy = dartModel.cockpit[i + 1];
+  const vz = dartModel.cockpit[i + 2];
+  assert.equal(
+    vz < -1.70 && Math.abs(vx) < 0.55 && vy > 1.15 && vy < 1.70,
+    false,
+    `cockpit vertex blocked central forward windshield sightline: (${vx.toFixed(3)}, ${vy.toFixed(3)}, ${vz.toFixed(3)})`
+  );
+  const eyeClearance = Math.hypot(vx, vy - 1.35, vz + 1.55);
+  assert.ok(
+    eyeClearance >= 0.40,
+    `cockpit vertex too close to pilot eye: (${vx.toFixed(3)}, ${vy.toFixed(3)}, ${vz.toFixed(3)}) d=${eyeClearance.toFixed(3)}`
+  );
+}
+
+console.log('Dart controls, terrain handoff, circumnavigation, polar flight, cockpit view and antipodal return passed.');

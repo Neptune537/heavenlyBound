@@ -2,6 +2,22 @@
 
 ## Active runtime and validation
 
+### Agent screenshots and gameplay clips
+
+For visual work, run the Rust capture harness from the HeavenlyBound workspace:
+
+```sh
+cargo run --offline --locked -p lemuria_server --bin lemuria_preflight -- \
+  --capture-dir /tmp/heavenlybound-review --land --clip-seconds 12
+```
+
+Use a distinct output directory for each agent or capture. The command starts a temporary loopback game server and a fresh headless Chrome session. It saves `heavenlybound.png`, `atlantis-ground.png` after landing, and a silent `heavenlybound.webm` of the landing sequence. Omit `--clip-seconds` for screenshots only. Omit `--land` for an orbital capture. Use `--url` to capture a trusted game instance that is already running.
+
+Capture requires a worker that can start Chromium and open local sockets. WebM encoding also requires `gst-launch-1.0` with the JPEG, VP8, and WebM plugins. Inspect the PNGs with the image viewer and attach the relevant media paths to the work report. If capture fails, report the failure and any files actually produced.
+
+> **DIRECTIVE (2026-11-21): ZERO JAVASCRIPT / ZERO PYTHON — RUST & GOOSE REWRITE MANDATE.**
+> There must be **zero JavaScript** (`.js`, `.cjs`, inline `<script>` JS) and **zero Python** (`.py`, `python3`); everything across client, server, tooling, and tests is to be written and rewritten in **Rust** (`.rs` / `wasm32-unknown-unknown`) or **Goose** (`.goose` via `/home/zero/.local/bin/gooselang`). Existing JS/Python files in `dist/` and `scripts/` are strictly transitional legacy code tracked in `docs/RUST_GOOSE_MIGRATION_NOTE.md`.
+
 Local source update 2026-11-14: the owned optimized humanoid is the browser default
 with basic standing, walking, running, cast and turn clips. The avatar renderer
 supports four weighted joints per vertex; the ground pose follows nearby terrain
@@ -25,8 +41,8 @@ Run scripts/test_globe_camera.cjs, scripts/test_atlantis_command.cjs, scripts/te
 - **The Forgotten Angels:** Seraphic entities whose cosmic memories were shattered during celestial descent. Now bound as autonomous AI Daemons and player avatars who must reclaim their elemental seals across the planetary digital twin.
 - **The Anime Guild Foundation:** Grounded in the 4 Elemental Starting Guilds of Olympus (🌊 Water, 🔥 Fire, 🌍 Earth, 💨 Air). Unbonded reincarnated wanderers join or construct guild enclaves, undertake high-stakes escrow quests, deploy combat mechs, and build sovereign mesh roots (with **Slipstream** recognized as the First Sovereign Seed Guild).
 
-**CRITICAL ARCHITECTURAL RULE: ZERO FLUTTER / ZERO DART.**
-The simulation and native engine use Rust, with a WebAssembly build for browsers. The active web client also contains JavaScript WebGL2 rendering and navigation.
+**CRITICAL ARCHITECTURAL RULE: ZERO FLUTTER / ZERO DART / ZERO JAVASCRIPT / ZERO PYTHON (RUST & GOOSE ONLY).**
+The simulation, client, server, and native engine must use pure Rust (with WebAssembly `wasm32-unknown-unknown` for browsers) and Goose (`.goose`). Any existing JavaScript WebGL2/navigation in `dist/` or Node/Python scripts in `scripts/` are transitional legacy debt scheduled for complete rewrite in Rust and Goose (see `docs/RUST_GOOSE_MIGRATION_NOTE.md`).
 
 ### Core Engine Pillars:
 1. **`lemuria_engine`** (`crates/lemuria_engine`):

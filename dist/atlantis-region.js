@@ -169,16 +169,74 @@
 
     async load() {
       const base = 'assets/atlantis-region/';
+      const cache = root.nautilusCache || null;
       async function json(path) {
         const response = await fetch(path);
         if (!response.ok) throw new Error('Regional terrain asset unavailable: ' + path);
         return response.json();
       }
-      this.manifest = await json(base + 'manifest.json');
-      const wideImage = new Image();
-      wideImage.src = base + this.manifest.layers[2].image;
-      const wideDecode = wideImage.decode().then(() => ({ ok: true }), error => ({ ok: false, error }));
-      const grids = await Promise.all(this.manifest.layers.map(layer => json(base + layer.dem)));
+      this.manifest = cache
+        ? await cache.fetchJsonNetworkFirst(base + 'manifest.json', 'v1:' + base + 'manifest.json')
+        : await json(base + 'manifest.json');
+      const versionTag = (this.manifest && this.manifest.prepared_utc) ? this.manifest.prepared_utc : 'v1';
+      this.cacheVersion = versionTag;
+
+      const startImageLoad = (index) => {
+        const layer = this.manifest.layers[index];
+        const url = base + layer.image;
+        const image = new Image();
+        let revoke = null;
+        const decodePromise = (async () => {
+          try {
+            if (cache) {
+              const cached = await cache.fetchImageBlobUrl(
+                url,
+                `region-img:${versionTag}:${layer.image}`
+              );
+              revoke = cached.revoke;
+              image.src = cached.blobUrl;
+            } else {
+              image.src = url;
+            }
+            await image.decode();
+            return { ok: true };
+          } catch (error) {
+            if (revoke) {
+              revoke();
+              revoke = null;
+            }
+            if (cache && image.src !== url) {
+              try {
+                image.src = url;
+                await image.decode();
+                return { ok: true };
+              } catch (fallbackErr) {
+                return { ok: false, error: fallbackErr };
+              }
+            }
+            return { ok: false, error };
+          }
+        })();
+        return {
+          image,
+          decodePromise,
+          release: () => {
+            if (revoke) {
+              revoke();
+              revoke = null;
+            }
+          },
+        };
+      };
+
+      const wideLoad = startImageLoad(2);
+      const grids = await Promise.all(
+        this.manifest.layers.map(layer =>
+          cache
+            ? cache.fetchJson(base + layer.dem, `region-dem:${versionTag}:${layer.dem}`)
+            : json(base + layer.dem)
+        )
+      );
       for (const grid of grids) {
         if (grid.width !== 257 || grid.height !== 257 || grid.heights.length !== 257 * 257 ||
             !grid.heights.every(Number.isFinite)) throw new Error('Invalid regional DEM');
@@ -198,13 +256,29 @@
       if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.program));
       this.uniforms = Object.fromEntries(['viewProjection', 'model', 'bounds[0]', 'wide', 'middle', 'close', 'eye', 'sun']
         .map(name => [name, gl.getUniformLocation(this.program, 'u_' + name)]));
-      this.meshes[0] = this.upload(await makeMeshAsync(0.25, this.anchor, this.frame, this.surface, grids, this.globePosition));
-      await this.loadImage(base, 2, wideImage, wideDecode);
+
+      const buildOrLoadMesh = async (detail) => {
+        const meshKey = `region-mesh:${versionTag}:lod${detail}:${this.anchor.lat.toFixed(6)},${this.anchor.lon.toFixed(6)}`;
+        if (cache) {
+          try {
+            const cachedMesh = await cache.getCachedMesh(meshKey);
+            if (cachedMesh) return cachedMesh;
+          } catch (_) {}
+        }
+        const built = await makeMeshAsync(detail, this.anchor, this.frame, this.surface, grids, this.globePosition);
+        if (cache) {
+          cache.putCachedMesh(meshKey, built).catch(() => {});
+        }
+        return built;
+      };
+
+      this.meshes[0] = this.upload(await buildOrLoadMesh(0.25));
+      await this.loadImage(base, 2, wideLoad.image, wideLoad.decodePromise, wideLoad.release);
       this.ready = true;
-      this.meshes[1] = this.upload(await makeMeshAsync(0.5, this.anchor, this.frame, this.surface, grids, this.globePosition));
+      this.meshes[1] = this.upload(await buildOrLoadMesh(0.5));
       await this.loadImage(base, 1);
       await new Promise(resolve => setTimeout(resolve, 0));
-      this.meshes[2] = this.upload(await makeMeshAsync(1, this.anchor, this.frame, this.surface, grids, this.globePosition));
+      this.meshes[2] = this.upload(await buildOrLoadMesh(1));
       await this.loadImage(base, 0);
     }
 
@@ -221,26 +295,50 @@
       return { vao, buffer, count: vertices.length / 8 };
     }
 
-    async loadImage(base, index, preparedImage, preparedDecode) {
+    async loadImage(base, index, preparedImage, preparedDecode, releasePrepared) {
+      const cache = root.nautilusCache || null;
       const layer = this.manifest.layers[index];
+      const url = base + layer.image;
       const image = preparedImage || new Image();
-      if (!preparedImage) image.src = base + layer.image;
-      if (preparedDecode) {
-        const result = await preparedDecode;
-        if (!result.ok) throw result.error;
-      } else {
-        await image.decode();
+      let revoke = releasePrepared || null;
+      try {
+        if (preparedDecode) {
+          const result = await preparedDecode;
+          if (!result.ok) throw result.error;
+        } else if (cache && !preparedImage) {
+          try {
+            const cached = await cache.fetchImageBlobUrl(
+              url,
+              `region-img:${this.cacheVersion || 'v1'}:${layer.image}`
+            );
+            revoke = cached.revoke;
+            image.src = cached.blobUrl;
+            await image.decode();
+          } catch (_) {
+            if (revoke) {
+              revoke();
+              revoke = null;
+            }
+            image.src = url;
+            await image.decode();
+          }
+        } else {
+          if (!preparedImage) image.src = url;
+          await image.decode();
+        }
+        const gl = this.gl, texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D,texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        this.images[index] = { texture, bounds: layer.bounds };
+      } finally {
+        if (revoke) revoke();
       }
-      const gl = this.gl, texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      this.images[index] = { texture, bounds: layer.bounds };
     }
 
     draw(viewProjection, eye, currentFrame, height) {

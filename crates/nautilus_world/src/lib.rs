@@ -7,8 +7,11 @@
 
 use glam::{DVec3, Vec3};
 use serde::{Deserialize, Serialize};
+pub mod dem_cache;
 pub mod live_telemetry;
 pub mod globe;
+pub mod fortress;
+pub mod mesh_cache;
 
 pub const GAME_FIELD_ALTITUDE_THRESHOLD_METERS: f64 = 500.0;
 pub const GAME_FIELD_TRANSITION_LOW_METERS: f64 = 450.0;
@@ -705,6 +708,9 @@ pub struct DemTerrainTileStreamer {
     pub view_mode: NautilusGlobeViewMode,
     /// Sector slice radius in meters when in SectorSlice mode (default 3,000m / 3km).
     pub sector_slice_radius_meters: f64,
+    /// Non-blocking DEM height tile cache (`NAUTDEM1` + LRU).
+    #[serde(skip)]
+    pub dem_cache: dem_cache::AsyncDemTileCache,
 }
 
 impl DemTerrainTileStreamer {
@@ -720,6 +726,7 @@ impl DemTerrainTileStreamer {
             ground_transition: compute_ground_lock_transition(KARMAN_LINE_ORBIT_METERS),
             view_mode: NautilusGlobeViewMode::SectorSlice,
             sector_slice_radius_meters: 3_500.0,
+            dem_cache: dem_cache::AsyncDemTileCache::new(512),
         }
     }
 
@@ -815,6 +822,15 @@ impl DemTerrainTileStreamer {
         self.active_regime = new_regime;
         self.ground_transition = transition;
         self.active_leaf_tiles = leaves;
+        self.dem_cache.advance_tick();
+        let cache_budget = self.dem_cache.max_cached_tiles;
+        for tile in self.active_leaf_tiles.iter().take(cache_budget) {
+            self.dem_cache.touch_or_queue(dem_cache::DemTileKey {
+                level: tile.level,
+                x: tile.x,
+                y: tile.y,
+            });
+        }
     }
 
     fn collect_leaves_recursive_sse(
@@ -1548,6 +1564,16 @@ pub enum BuildingRoomType {
         operator_did: Option<String>,
         is_operator_live: bool,
     },
+    /// Sovereign Cinema Theater viewing hall & linear screening room (`:8085/tr7n7t7`).
+    CinemaTheaterHall {
+        cinema_endpoint_url: String,
+        embed_endpoint_url: String,
+        active_title: String,
+        active_slot: String,
+        screen_size_m: [f32; 2],
+        seating_capacity: u32,
+        is_screening_live: bool,
+    },
     /// Interactive 3D storefront & task marketplace.
     StorefrontMarketplace {
         catalog_id: String,
@@ -1640,6 +1666,60 @@ impl AnchoredSpatialOverlay {
         )
     }
 
+    /// Atlantis Home Node Fortress Club overlay housing both the 24/7 Radio Booth and Sovereign Cinema Theater Hall.
+    pub fn atlantis_cinema_theater_overlay() -> Self {
+        Self::new(
+            "overlay_atlantis_cinema_01",
+            ATLANTIS_HOME,
+            SpatialOverlayKind::ClubBuildingNode(ClubBuildingOverlay {
+                club_did: "did:atlantis:tr7n7t7-fortress".into(),
+                club_name: "Atlantis Home Node Fortress (Radio & Cinema)".into(),
+                exterior_mesh_uri: "nautpak://atlantis/fortress_sanctum.nautpak".into(),
+                interior_rooms: vec![
+                    BuildingInteriorRoom {
+                        room_id: "room_radio_booth".into(),
+                        name: "Seven Daughters 24/7 Siren Radio Booth".into(),
+                        room_type: BuildingRoomType::RadioBroadcastBooth {
+                            frequency_hz: 432.0,
+                            active_daughter: "Maia".into(),
+                            operator_did: None,
+                            is_operator_live: true,
+                        },
+                        local_offset_enu: Vec3::new(-9.5, 0.0, -14.3),
+                        dimensions_m: Vec3::new(5.2, 4.0, 3.6),
+                        acoustic_absorption_alpha: 0.28,
+                    },
+                    BuildingInteriorRoom {
+                        room_id: "room_cinema_theater".into(),
+                        name: "tr7n7t7 Sovereign Cinema Viewing Area".into(),
+                        room_type: BuildingRoomType::CinemaTheaterHall {
+                            cinema_endpoint_url: "http://127.0.0.1:8085/tr7n7t7".into(),
+                            embed_endpoint_url: "http://127.0.0.1:8085/tr7n7t7/embed".into(),
+                            active_title: "Flubber (1997)".into(),
+                            active_slot: "NOW PLAYING".into(),
+                            screen_size_m: [6.4, 3.6],
+                            seating_capacity: 24,
+                            is_screening_live: true,
+                        },
+                        local_offset_enu: Vec3::new(9.0, 0.0, -39.5),
+                        dimensions_m: Vec3::new(9.5, 8.0, 4.4),
+                        acoustic_absorption_alpha: 0.34,
+                    },
+                ],
+                exterior_billboards: vec![ExteriorVideoBillboard {
+                    billboard_id: "cinema_theater_marquee".into(),
+                    local_offset_enu: Vec3::new(9.0, 2.25, -43.35),
+                    normal_dir: Vec3::new(0.0, 0.0, 1.0),
+                    screen_size_m: [6.4, 3.6],
+                    video_stream_uri: "http://127.0.0.1:8085/tr7n7t7/embed".into(),
+                    news_ticker_headline: "TR7N7T7 SOVEREIGN CINEMA • NOW PLAYING: FLUBBER (1997)".into(),
+                    emissive_lumens: 1200.0,
+                }],
+            }),
+            150.0,
+        )
+    }
+
     pub fn new(
         overlay_id: impl Into<String>,
         anchor_geo: Wgs84GeoCoord,
@@ -1677,15 +1757,14 @@ impl AnchoredSpatialOverlay {
         self.tangent_frame().enu_to_ecef(local_enu)
     }
 
-    /// Authoritative Team 7 Building Office overlay situated in the user's headquarters building.
-    /// Pinned to 35.6586° N, 139.7454° E, 42.0m (Floor 7, Suite 700).
+    /// Team 7 office at the center of the playable fortress footprint.
     pub fn team7_headquarters_office() -> Self {
-        let office_geo = Wgs84GeoCoord::new(35.6586, 139.7454, 42.0);
+        let office_geo = fortress::building_center();
         let venue = RealSiteVenueOverlay {
             venue_id: "office_team7_01".into(),
-            name: "Headquarters Building: Suite 700 (Team 7 Office)".into(),
+            name: fortress::KUROSHIO_FORTRESS_NAME.into(),
             venue_type: RealSiteVenueType::RetailShowroom,
-            playspace_bounds_m: Vec3::new(25.0, 30.0, 4.0),
+            playspace_bounds_m: Vec3::new(30.0, 32.0, 4.4),
             is_broadcasting: true,
             broadcaster_callsign: Some("Team 7 Triad [Triton • Ursula • Sebastian]".into()),
             spectator_stream_uri: Some("webtransport://relay.kuroshio.mesh:4433/broadcast/team7_office".into()),
@@ -2882,5 +2961,31 @@ mod tests {
         let sun_evening = SolarEphemeris::compute_sun_direction_ecef(evening_ts);
         assert!((sun_evening.length() - 1.0).abs() < 1e-12);
         assert!(sun_ecef.dot(sun_evening).abs() < 0.2);
+    }
+
+    #[test]
+    fn test_atlantis_cinema_theater_overlay_geodesy_and_rooms() {
+        let overlay = AnchoredSpatialOverlay::atlantis_cinema_theater_overlay();
+        assert_eq!(overlay.anchor_ecef, ATLANTIS_HOME.to_ecef_dvec3());
+        match overlay.overlay_kind {
+            SpatialOverlayKind::ClubBuildingNode(club) => {
+                assert!(club.interior_rooms.iter().any(|r| matches!(
+                    r.room_type,
+                    BuildingRoomType::RadioBroadcastBooth { .. }
+                )));
+                assert!(club.interior_rooms.iter().any(|r| matches!(
+                    &r.room_type,
+                    BuildingRoomType::CinemaTheaterHall {
+                        cinema_endpoint_url,
+                        embed_endpoint_url,
+                        is_screening_live,
+                        ..
+                    } if cinema_endpoint_url == "http://127.0.0.1:8085/tr7n7t7"
+                        && embed_endpoint_url == "http://127.0.0.1:8085/tr7n7t7/embed"
+                        && *is_screening_live
+                )));
+            }
+            _ => panic!("Expected ClubBuildingNode overlay"),
+        }
     }
 }

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub enum MarketplaceTab {
     TacticalMap,
     TheaterRadio,
+    CinemaTheater,
     Marketplace,
     VirtualStore,
     VehicleTelemetry,
@@ -325,5 +326,198 @@ impl TheaterRadioState {
         } else {
             false
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CinemaServerOption {
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CinemaScheduleSlot {
+    pub slot: String,
+    pub title: String,
+    pub genre: String,
+    pub file: String,
+    pub embed_url: String,
+    pub alt_servers: Vec<CinemaServerOption>,
+    pub status: String,
+    pub is_embed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CinemaTheaterState {
+    pub room_center_enu: [f32; 3],
+    pub room_half_extents_m: [f32; 2],
+    pub screen_anchor_enu: [f32; 3],
+    pub anchor_geo_lat_lon_alt: [f64; 3],
+    pub cinema_url: String,
+    pub embed_url: String,
+    pub schedule_api_url: String,
+    pub stream_base_url: String,
+    pub sabine_rt60_seconds: f32,
+    pub is_viewing_active: bool,
+    pub is_player_inside_area: bool,
+    pub active_slot_index: usize,
+    pub active_server_index: usize,
+    pub active_title: String,
+    pub active_slot_label: String,
+    pub active_source_url: String,
+    pub slots: Vec<CinemaScheduleSlot>,
+}
+
+impl Default for CinemaTheaterState {
+    fn default() -> Self {
+        let slots = Self::default_schedule();
+        let active_title = slots
+            .first()
+            .map(|s| s.title.clone())
+            .unwrap_or_else(|| "Flubber (1997)".into());
+        let active_slot_label = slots
+            .first()
+            .map(|s| s.slot.clone())
+            .unwrap_or_else(|| "NOW PLAYING".into());
+        let active_source_url = slots
+            .first()
+            .map(|s| s.embed_url.clone())
+            .unwrap_or_else(|| "https://vidsrc.to/embed/movie/tt0119137".into());
+
+        Self {
+            room_center_enu: [9.0, 0.0, -39.5],
+            room_half_extents_m: [4.75, 4.0],
+            screen_anchor_enu: [9.0, 2.25, -43.35],
+            anchor_geo_lat_lon_alt: [
+                nautilus_world::ATLANTIS_HOME.lat_deg,
+                nautilus_world::ATLANTIS_HOME.lon_deg,
+                nautilus_world::ATLANTIS_HOME.alt_meters,
+            ],
+            cinema_url: "http://127.0.0.1:8085/tr7n7t7".into(),
+            embed_url: "http://127.0.0.1:8085/tr7n7t7/embed".into(),
+            schedule_api_url: "http://127.0.0.1:8085/api/schedule".into(),
+            stream_base_url: "http://127.0.0.1:8085/stream/".into(),
+            sabine_rt60_seconds: 0.71,
+            is_viewing_active: false,
+            is_player_inside_area: false,
+            active_slot_index: 0,
+            active_server_index: 0,
+            active_title,
+            active_slot_label,
+            active_source_url,
+            slots,
+        }
+    }
+}
+
+impl CinemaTheaterState {
+    pub fn default_schedule() -> Vec<CinemaScheduleSlot> {
+        vec![
+            CinemaScheduleSlot {
+                slot: "NOW PLAYING".into(),
+                title: "Flubber (1997)".into(),
+                genre: "Family / Sci-Fi Comedy • Starring Robin Williams".into(),
+                file: "Flubber.1997.720p.mp4".into(),
+                embed_url: "https://vidsrc.to/embed/movie/tt0119137".into(),
+                alt_servers: vec![
+                    CinemaServerOption {
+                        name: "Server 1 (VidSrc Pro)".into(),
+                        url: "https://vidsrc.to/embed/movie/tt0119137".into(),
+                    },
+                    CinemaServerOption {
+                        name: "Server 2 (VidSrc Core)".into(),
+                        url: "https://vidsrc.me/embed/movie?imdb=tt0119137".into(),
+                    },
+                    CinemaServerOption {
+                        name: "Server 3 (VidPlay)".into(),
+                        url: "https://vidup.to/movie/tt0119137".into(),
+                    },
+                    CinemaServerOption {
+                        name: "Server 4 (VidCore)".into(),
+                        url: "https://vidcore.net/movie/tt0119137".into(),
+                    },
+                ],
+                status: "MASTER ROTATION • CLOUD SYNDICATE".into(),
+                is_embed: true,
+            },
+            CinemaScheduleSlot {
+                slot: "18:45 - 20:30".into(),
+                title: "Atlantis: The Lost Empire".into(),
+                genre: "Animation / Adventure".into(),
+                file: "Atlantis The Lost Empire.mkv".into(),
+                embed_url: String::new(),
+                alt_servers: Vec::new(),
+                status: "UP NEXT (LOCAL DISK)".into(),
+                is_embed: false,
+            },
+            CinemaScheduleSlot {
+                slot: "20:30 - 22:45".into(),
+                title: "The Fast and the Furious (2001)".into(),
+                genre: "Action / Street Racing".into(),
+                file: "2001 the fast and furious.mp4".into(),
+                embed_url: String::new(),
+                alt_servers: Vec::new(),
+                status: "SCHEDULED (LOCAL DISK)".into(),
+                is_embed: false,
+            },
+            CinemaScheduleSlot {
+                slot: "22:45 - 01:00".into(),
+                title: "Avengers: Infinity War".into(),
+                genre: "Sci-Fi / Marvel Blockbuster".into(),
+                file: "Avengers.Infinity.War.2018.1080p.WEBRip.x264-[YTS.AM].mp4".into(),
+                embed_url: String::new(),
+                alt_servers: Vec::new(),
+                status: "SCHEDULED (LOCAL DISK)".into(),
+                is_embed: false,
+            },
+        ]
+    }
+
+    pub fn select_slot(&mut self, index: usize) -> bool {
+        let Some(slot) = self.slots.get(index) else {
+            return false;
+        };
+        self.active_slot_index = index;
+        self.active_server_index = 0;
+        self.active_title = slot.title.clone();
+        self.active_slot_label = slot.slot.clone();
+        self.active_source_url = if slot.is_embed {
+            slot.alt_servers
+                .first()
+                .map(|s| s.url.clone())
+                .filter(|u| !u.is_empty())
+                .unwrap_or_else(|| slot.embed_url.clone())
+        } else {
+            format!("{}{}", self.stream_base_url, slot.file)
+        };
+        true
+    }
+
+    pub fn select_server(&mut self, index: usize) -> bool {
+        let Some(slot) = self.slots.get(self.active_slot_index) else {
+            return false;
+        };
+        let Some(server) = slot.alt_servers.get(index) else {
+            return false;
+        };
+        self.active_server_index = index;
+        self.active_source_url = server.url.clone();
+        true
+    }
+
+    pub fn is_in_viewing_area(&self, local_x: f32, local_z: f32) -> bool {
+        (local_x - self.room_center_enu[0]).abs() <= self.room_half_extents_m[0]
+            && (local_z - self.room_center_enu[2]).abs() <= self.room_half_extents_m[1]
+    }
+
+    pub fn update_player_position(&mut self, local_x: f32, local_z: f32) -> bool {
+        let inside = self.is_in_viewing_area(local_x, local_z);
+        self.is_player_inside_area = inside;
+        inside
+    }
+
+    pub fn set_viewing_active(&mut self, active: bool) -> bool {
+        self.is_viewing_active = active;
+        self.is_viewing_active
     }
 }

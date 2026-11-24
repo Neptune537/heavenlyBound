@@ -1117,6 +1117,17 @@ impl AcousticRoomProfile {
             rolloff_factor: 1.0,
         }
     }
+
+    /// Acoustic preset for the Sovereign Cinema Theater viewing hall (`:8085/tr7n7t7`).
+    pub fn cinema_theater() -> Self {
+        Self {
+            volume_m3: 960.0,
+            surface_area_m2: 640.0,
+            average_absorption_alpha: 0.34,
+            ref_distance_m: 3.0,
+            rolloff_factor: 0.85,
+        }
+    }
 }
 
 /// Decodes incoming `SirenFrequencyFrame` packets and applies 3D positional distance attenuation,
@@ -1407,5 +1418,9 @@ mod tests {
         assert_eq!(pcm_f32.len(), 256);
         // Samples after the 128-sample delay line should include reverberation tail energy
         assert!(pcm_f32[200] > pcm_f32[0]);
+
+        let cinema_engine = SirenAcousticEngine::new(AcousticRoomProfile::cinema_theater(), 128);
+        let cinema_rt60 = cinema_engine.compute_sabine_rt60();
+        assert!((0.5..=0.9).contains(&cinema_rt60));
     }
 }
