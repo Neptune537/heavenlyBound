@@ -9,7 +9,7 @@ description = "Pure-Rust HeavenlyBound HTTP static asset server, authoritative W
 axum = { version = "0.7", features = ["ws"] }
 futures-util = "0.3"
 lemuria_engine = { path = "../lemuria_engine" }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

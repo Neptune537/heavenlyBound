@@ -158,6 +158,73 @@ assert.ok(context.atlantisDart.cockpitLookPitch > 0.05, 'dragging up in cockpit 
 context.toggleDartViewMode();
 assert.equal(context.atlantisDart.cockpitView, false, 'toggleDartViewMode returns to chase camera');
 
+// Chase camera must share cockpit heading alignment, climbing pitch, banked roll & tilted up vector
+context.resetAtlantisDartCamera(context.atlantisDart);
+assert.equal(context.atlantisDart.cameraYaw, 0, 'chase camera resets straight behind the tail');
+advance({ w: true, ' ': true, d: true }, 45);
+assert.ok(context.atlantisDart.cockpitPitch > 0.05, 'chase camera tracks upward climb pitch');
+assert.ok(context.atlantisDart.cockpitRoll < -0.05, 'chase camera tracks banked right roll');
+assert.ok(
+  Math.hypot(context.atlantisDart.cockpitUp.x, context.atlantisDart.cockpitUp.z) > 0.05,
+  'chase camera tilts up vector with banked roll'
+);
+const hdg = context.atlantisDart.heading;
+const tailToCamX = context.camPos.x - (20 + context.atlantisDart.x);
+const tailToCamZ = context.camPos.z - (12 + context.atlantisDart.z);
+const fwdX = Math.sin(hdg);
+const fwdZ = -Math.cos(hdg);
+const tailDot = (tailToCamX * (-fwdX) + tailToCamZ * (-fwdZ)) / Math.hypot(tailToCamX, tailToCamZ);
+assert.ok(tailDot > 0.90, `chase camera trails behind aircraft tail along flight heading (dot=${tailDot.toFixed(3)})`);
+
+// Off-pad manual touchdown anywhere inside local terrain (620m radius): flat & sloped hill, exit, reboard, relaunch
+context.toggleAtlantisDartReturn();
+advance({}, 3600);
+assert.equal(context.atlantisDart.grounded, true, 'RTB returns and grounds ship on pad');
+advance({ w: true, ' ': true }, 180);
+assert.ok(Math.hypot(context.atlantisDart.x, context.atlantisDart.z) > 20 && !context.atlantisDart.grounded);
+advance({ c: true }, 900);
+assert.equal(context.atlantisDart.grounded, true, 'manual descent (C) touches down away from the pad instead of hovering at 12m');
+assert.equal(context.atlantisDart.agl, 0, 'AGL reads 0m on touchdown');
+assert.equal(context.atlantisDart.altitude, 0, 'flat off-pad terrain touches down at pad deck level');
+assert.ok(Math.hypot(context.atlantisDart.x, context.atlantisDart.z) > 20, 'off-pad touchdown preserves landed coordinates');
+assert.equal(elements.get('atlantis-dart-action').hidden, false, 'Exit Dart is enabled when landed on terrain');
+assert.equal(elements.get('atlantis-dart-action').textContent, 'Exit Dart');
+const landedX = context.atlantisDart.x;
+const landedZ = context.atlantisDart.z;
+context.interactAtlantisDart();
+assert.equal(context.atlantisDart, null, 'pilot exits cleanly onto terrain next to landed Dart');
+assert.equal(context.nearAtlantisDart(), true, 'pilot remains within boarding range of landed Dart');
+assert.ok(Math.hypot(context.footmanPos.x - (20 + landedX), context.footmanPos.z - (12 + landedZ)) < 12);
+context.interactAtlantisDart();
+assert.ok(context.atlantisDart && context.atlantisDart.grounded, 're-boards landed Dart at its terrain position');
+assert.ok(Math.abs(context.atlantisDart.x - landedX) < 1e-6 && Math.abs(context.atlantisDart.z - landedZ) < 1e-6);
+advance({ w: true }, 60);
+assert.equal(context.atlantisDart.grounded, false, 'W relaunches off terrain');
+
+// Elevated terrain touchdown (hill at y=13.5 vs pad.deck=10 => altitude=3.5, agl=0)
+const hillCtx = vm.createContext({
+  ATLANTIS_FLIGHT_CEILING: 100_000, atlantisDart: null, atlantisGround: true,
+  atlantisSurface: { dartPad: { x: 20, z: 12, deck: 10 } },
+  footmanPos: { x: 30, y: 10, z: 12 }, footmanHeading: 0,
+  atlantisCameraYaw: 0, atlantisCameraPitch: 0, lastAtlantisRoom: '',
+  camPos: { x: 30, y: 12, z: 17 }, camLook: { x: 30, y: 11, z: 12 },
+  xrSession: null, xrStarting: false, tacticalMapOpen: false, keysDown: {},
+  terrainHeight: (wx, wz) => (wz < -20 ? 13.5 : 10),
+  document: { body: { classList: { toggle() {} } }, getElementById(id) {
+    if (!elements.has(id)) elements.set(id, {});
+    return elements.get(id);
+  } }
+});
+vm.runInContext(html.slice(start, end), hillCtx);
+hillCtx.interactAtlantisDart();
+hillCtx.keysDown = { w: true, ' ': true };
+for (let i = 0; i < 240; i++) hillCtx.updateAtlantisDartFlight(1 / 60);
+hillCtx.keysDown = { c: true };
+for (let i = 0; i < 900; i++) hillCtx.updateAtlantisDartFlight(1 / 60);
+assert.equal(hillCtx.atlantisDart.grounded, true, 'ship touches down on elevated hill');
+assert.equal(hillCtx.atlantisDart.agl, 0);
+assert.ok(Math.abs(hillCtx.atlantisDart.altitude - 3.5) < 1e-6, `landed altitude matches hill offset (got ${hillCtx.atlantisDart.altitude})`);
+
 const meshCtx = vm.createContext({ createMeshVao: v => v });
 const pushBoxStart = html.indexOf('    function pushBox(');
 const pushBoxEnd = html.indexOf('    function createAtlantisTerrainSampler(', pushBoxStart);

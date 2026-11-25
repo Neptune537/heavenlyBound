@@ -1125,6 +1125,8 @@
       <button id="atlantis-dart-return" class="hud-toggle-btn" type="button" onclick="toggleAtlantisDartReturn()" aria-keyshortcuts="R" hidden>Return to pad</button>
       <button type="button" popovertarget="dart-destination-log">Destinations &amp; findings</button>
       <button id="atlantis-dart-view" class="hud-toggle-btn" type="button" onclick="toggleDartViewMode()" aria-keyshortcuts="V" hidden>Cockpit view (V)</button>
+      <button id="dock-radio-toggle" type="button" aria-pressed="false" onclick="toggleRadioPlay()">📻 Radio</button>
+      <button id="dock-grafana-open" type="button" popovertarget="grafana-wall-popover" onclick="refreshGrafanaPopoverImages?.()">📊 Grafana Wall</button>
       <button id="enter-warehouse-training" type="button" hidden onclick="enterWarehouseTraining()">Enter warehouse training</button>
       <button id="pause-dashboard-open" type="button" aria-expanded="false" aria-controls="dashboard-pause" aria-keyshortcuts="Escape">Pause</button>
       <button id="game-controls-toggle" type="button" aria-controls="game-controls" aria-expanded="false">Controls</button>
@@ -1142,6 +1144,27 @@
   <section id="dart-destination-log" popover aria-label="Dart destinations and findings" style="width:min(540px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:12px;background:#091827;color:#e7f9ff;border:1px solid #4dbbcc;border-radius:12px;box-sizing:border-box;">
     <button type="button" popovertarget="dart-destination-log" popovertargetaction="hide" aria-label="Close destinations and findings">Close</button>
     <iframe src="/flight-log" loading="lazy" title="Dart destinations and saved findings" style="display:block;width:100%;height:min(520px,calc(100dvh - 100px));border:0;"></iframe>
+  </section>
+
+  <section id="grafana-wall-popover" popover aria-label="Kuroshio Grafana monitoring wall and blackboard" style="width:min(960px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:14px;background:#071320;color:#e7f9ff;border:1px solid #38bdf8;border-radius:12px;box-sizing:border-box;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
+      <strong style="font-size:14px;letter-spacing:0.04em;color:#7dd3fc;">📊 KUROSHIO GRAFANA MONITORING &amp; STRATEGY WALL</strong>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" onclick="refreshGrafanaPopoverImages?.()" style="padding:4px 10px;">Refresh</button>
+        <a href="/api/office/grafana" target="_blank" rel="noopener" style="color:#7dd3fc;font-size:13px;">Open Live Dashboard ↗</a>
+        <button type="button" popovertarget="grafana-wall-popover" popovertargetaction="hide" aria-label="Close Grafana wall">Close</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;">
+      <figure style="margin:0;">
+        <figcaption style="font-size:12px;color:#93c5fd;margin-bottom:4px;">Grafana Cluster &amp; Radio Wall Feed</figcaption>
+        <img id="grafana-wall-img" src="/api/office/grafana-wall.png" loading="lazy" alt="Kuroshio Grafana monitoring wall" style="width:100%;height:auto;border-radius:8px;border:1px solid #1e3a5f;display:block;background:#040b14;">
+      </figure>
+      <figure style="margin:0;">
+        <figcaption style="font-size:12px;color:#fde68a;margin-bottom:4px;">Executive Strategy Blackboard</figcaption>
+        <img id="blackboard-wall-img" src="/api/office/blackboard-wall.png" loading="lazy" alt="Kuroshio strategy blackboard" style="width:100%;height:auto;border-radius:8px;border:1px solid #1e3a5f;display:block;background:#040b14;">
+      </figure>
+    </div>
   </section>
 
   <!-- WARZONE TACTICAL FPS COMPASS RIBBON (Image 1 & 2 Match) -->
@@ -2589,6 +2612,7 @@
 
     async function enterAtlantis() {
       if (cameraRegime !== 'globe' || xrSession || xrStarting || homeFlight || warehouseApproach || !matchState) return;
+      startLiveStationRadioIfUnmuted();
       const entry = document.getElementById('enter-atlantis');
       const status = document.getElementById('home-flight-status');
       entry.disabled = true;
@@ -3538,15 +3562,64 @@ function fireElementalProjectile() {
       for (const key of Object.keys(keysDown)) keysDown[key] = false;
     });
 
-    function toggleRadioPlay() {
+    let userPausedRadio = false;
+    function getDefaultStationRadioUrl() {
+      return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+        ? `${location.origin}/api/radio/live.mp3`
+        : 'https://radio.tr7n7t7.com/live.mp3';
+    }
+    function refreshGrafanaPopoverImages() {
+      const ts = Date.now();
+      const gImg = document.getElementById('grafana-wall-img');
+      if (gImg) gImg.src = `/api/office/grafana-wall.png?t=${ts}`;
+      const bImg = document.getElementById('blackboard-wall-img');
+      if (bImg) bImg.src = `/api/office/blackboard-wall.png?t=${ts}`;
+    }
+    document.getElementById('grafana-wall-popover')?.addEventListener('toggle', e => {
+      if (e.newState === 'open') refreshGrafanaPopoverImages();
+    });
+    function startLiveStationRadioIfUnmuted() {
+      if (userPausedRadio || !sirenAudioEl || !sirenAudioEl.paused) return;
+      sirenAudioEl.loop = true;
       if (!sirenAudioEl.getAttribute('src')) {
-        document.getElementById('station-radio').requestSubmit();
-      } else if (sirenAudioEl.paused) {
+        const url = getDefaultStationRadioUrl();
+        sirenAudioEl.src = url;
+        const urlInput = document.getElementById('station-url');
+        if (urlInput) urlInput.value = url;
+      }
+      const st = document.getElementById('station-status');
+      if (st) st.textContent = 'Connecting to live radio…';
+      sirenAudioEl.play().catch(() => {
+        if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && !sirenAudioEl.src.includes('127.0.0.1:8082')) {
+          sirenAudioEl.src = 'http://127.0.0.1:8082/live.mp3';
+          sirenAudioEl.play().catch(() => {
+            globalThis.CelestialOracle?.startCyberChoirFallback?.();
+            if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+          });
+        } else {
+          globalThis.CelestialOracle?.startCyberChoirFallback?.();
+          if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+        }
+      });
+    }
+
+    function toggleRadioPlay() {
+      if (sirenAudioEl.paused) {
+        userPausedRadio = false;
+        sirenAudioEl.loop = true;
+        if (!sirenAudioEl.getAttribute('src')) {
+          const url = getDefaultStationRadioUrl();
+          sirenAudioEl.src = url;
+          const urlInput = document.getElementById('station-url');
+          if (urlInput) urlInput.value = url;
+        }
         sirenAudioEl.play().catch(() => {
           globalThis.CelestialOracle?.startCyberChoirFallback?.();
-          document.getElementById('station-status').textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+          const st = document.getElementById('station-status');
+          if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
         });
       } else {
+        userPausedRadio = true;
         sirenAudioEl.pause();
       }
     }
@@ -3556,6 +3629,11 @@ function fireElementalProjectile() {
       if (btn) {
         btn.textContent = isPlaying ? '⏸ PAUSE' : '▶ PLAY';
         btn.classList.toggle('playing', isPlaying);
+      }
+      const dockBtn = document.getElementById('dock-radio-toggle');
+      if (dockBtn) {
+        dockBtn.textContent = isPlaying ? '🔊 Radio: ON' : '📻 Radio';
+        dockBtn.setAttribute('aria-pressed', String(Boolean(isPlaying)));
       }
     }
 
@@ -5076,7 +5154,7 @@ function fireElementalProjectile() {
         if (x > 4) return z < -35 ? 'Arcade' : 'Game room';
         return z < -32 ? 'Command room' : 'Main hall';
       }
-      return { mesh: createMeshVao(vertices), floor, inside, heightAt, clearPath, roomAt };
+      return { mesh: createMeshVao(vertices), floor, inside, heightAt, blocked, clearPath, roomAt };
     }
 
     function buildAtlantisDungeon(surfaceFloor) {
@@ -5229,7 +5307,7 @@ function fireElementalProjectile() {
           wasmBuildings: (typeof matchState !== 'undefined' && matchState?.buildings) ? matchState.buildings.length : undefined,
           holodeckProgram: (typeof holodeckSession !== 'undefined' && holodeckSession?.program?.program_name) ? holodeckSession.program.program_name : undefined,
         };
-        globalThis.HerdrOffice.tickGamePatrol(now, liveTelemetry);
+        globalThis.HerdrOffice.tickGamePatrol(now, liveTelemetry, atlantisSurface.fortress);
       }
       if (Math.hypot(camPos.x, camPos.z + 28) > 260) {
         if (labelsRoot && !labelsRoot.hidden) labelsRoot.hidden = true;
@@ -5505,36 +5583,88 @@ function fireElementalProjectile() {
 
     function nearAtlantisDart() {
       const pad = atlantisSurface?.dartPad;
-      return Boolean(atlantisGround && pad && Math.hypot(footmanPos.x - pad.x, footmanPos.z - pad.z) <= 11);
+      if (!atlantisGround || !pad) return false;
+      const parkedX = pad.x + (pad.parkedX ?? 0);
+      const parkedZ = pad.z + (pad.parkedZ ?? 0);
+      return Math.hypot(footmanPos.x - parkedX, footmanPos.z - parkedZ) <= 11;
+    }
+
+    function dartSurfaceElevation(wx, wz) {
+      if (atlantisSurface?.fortress?.inside?.(wx, wz)) {
+        return atlantisSurface.fortress.floor + 4.8;
+      }
+      return terrainHeight(wx, wz);
     }
 
     function interactAtlantisDart() {
       const status = document.getElementById('home-flight-status');
       if (atlantisDart) {
-        if (atlantisDart.altitude !== 0) {
-          status.textContent = 'Touch down before exiting the Dart. Press R to return to the pad.';
+        const isGrounded = Boolean(atlantisDart.grounded || atlantisDart.altitude === 0);
+        if (!isGrounded) {
+          status.textContent = 'Touch down before exiting the Dart. Hold C to land or press R to return to the pad.';
           return;
         }
         const pad = atlantisSurface.dartPad;
         pad.heading = atlantisDart.heading;
-        footmanPos.x = pad.x + 10;
-        footmanPos.z = pad.z;
-        footmanPos.y = terrainHeight(footmanPos.x, footmanPos.z);
-        footmanHeading = -Math.PI / 2;
+        if (Math.hypot(atlantisDart.x, atlantisDart.z) <= 1.2) {
+          pad.parkedX = 0;
+          pad.parkedZ = 0;
+          pad.parkedAlt = 0;
+          footmanPos.x = pad.x + 10;
+          footmanPos.z = pad.z;
+          footmanPos.y = terrainHeight(footmanPos.x, footmanPos.z);
+          footmanHeading = -Math.PI / 2;
+          status.textContent = 'Dart parked at Atlantis.';
+        } else {
+          pad.parkedX = atlantisDart.x;
+          pad.parkedZ = atlantisDart.z;
+          pad.parkedAlt = atlantisDart.altitude;
+          const h = atlantisDart.heading || 0;
+          const ch = Math.cos(h), sh = Math.sin(h);
+          const offsets = [[6, 0], [-6, 0], [0, 6], [0, -6], [8, 4], [-8, 4]];
+          const candidates = offsets.map(([sx, sz]) => [
+            pad.x + pad.parkedX + ch * sx - sh * sz,
+            pad.z + pad.parkedZ + sh * sx + ch * sz,
+          ]);
+          const freeSpot = candidates.find(([cx, cz]) =>
+            !atlantisSurface?.fortress?.blocked?.(cx, cz, 0.4) &&
+            !atlantisSurface?.dartPad?.blocked?.(cx, cz, 0.4)
+          ) || candidates[0];
+          footmanPos.x = freeSpot[0];
+          footmanPos.z = freeSpot[1];
+          footmanPos.y = terrainHeight(footmanPos.x, footmanPos.z);
+          footmanHeading = Math.atan2((pad.x + pad.parkedX) - footmanPos.x, -((pad.z + pad.parkedZ) - footmanPos.z));
+          status.textContent = 'Dart landed on terrain · E re-board.';
+        }
         atlantisCameraYaw = footmanHeading;
         atlantisCameraPitch = Math.atan2(0.6, 5.2);
-        // Restore the walking view beside the pad, clear of the parked hull.
+        // Restore the walking view beside the parked hull.
         camPos = { x: footmanPos.x + 5.2, y: footmanPos.y + 2.4, z: footmanPos.z };
         camLook = { x: footmanPos.x, y: footmanPos.y + 1.8, z: footmanPos.z };
+        const exitedOffPad = Math.hypot(atlantisDart.x, atlantisDart.z) > 1.2;
         atlantisDart = null;
         if (typeof updateDartFlightAudio === "function") updateDartFlightAudio(null, 0);
-        lastAtlantisRoom = undefined;
-        status.textContent = 'Dart parked at Atlantis.';
+        lastAtlantisRoom = exitedOffPad
+          ? (atlantisSurface?.dartPad?.inside?.(footmanPos.x, footmanPos.z) ? 'Dart hangar' : atlantisSurface?.fortress?.roomAt?.(footmanPos.x, footmanPos.z))
+          : undefined;
       } else {
         if (!nearAtlantisDart() || xrSession || xrStarting || tacticalMapOpen) return;
         const pad = atlantisSurface.dartPad;
-        atlantisDart = { x: 0, z: 0, altitude: 0, vx: 0, vz: 0, vy: 0,
-          heading: pad.heading ?? 0, homeNormal: pad.normal, distanceFlown: 0, returning: false, reachedSpace: false };
+        atlantisDart = {
+          x: pad.parkedX ?? 0,
+          z: pad.parkedZ ?? 0,
+          altitude: pad.parkedAlt ?? 0,
+          agl: 0,
+          grounded: true,
+          vx: 0,
+          vz: 0,
+          vy: 0,
+          heading: pad.heading ?? 0,
+          homeNormal: pad.normal,
+          distanceFlown: 0,
+          returning: false,
+          reachedSpace: false,
+        };
         resetAtlantisDartCamera(atlantisDart);
         status.textContent = 'Drag camera · W forward · Space climb · E exit';
       }
@@ -5543,7 +5673,9 @@ function fireElementalProjectile() {
     }
 
     function toggleAtlantisDartReturn() {
-      if (!atlantisDart || atlantisDart.altitude === 0) return;
+      if (!atlantisDart) return;
+      const offPad = Math.hypot(atlantisDart.x, atlantisDart.z) > 1.2;
+      if (atlantisDart.grounded && !offPad) return;
       atlantisDart.returning = !atlantisDart.returning;
       document.getElementById('home-flight-status').textContent = atlantisDart.returning
         ? 'Returning to the Atlantis pad · R cancels'
@@ -5626,7 +5758,9 @@ function fireElementalProjectile() {
       ship.distanceFlown += Math.abs(travel);
       ship.heading = dartHeading(nav.normal, nav.forward);
       ship.crossingTerrainEdge = ship.terrainLimited = false;
-      stepDartAltitude(ship, lift, input.lift, dt, 120);
+      ship.grounded = false;
+      ship.agl = ship.altitude;
+      stepDartAltitude(ship, lift, input.lift, dt, 120, false);
 
       const remaining = dartSurfaceDistance(nav.normal, ship.homeNormal);
       if (remaining <= 510) {
@@ -5649,15 +5783,17 @@ function fireElementalProjectile() {
       // height to continue above the globe outside the local terrain patch.
       const localRange = 620;
       const regionalAltitude = 120;
-      const horizontalSpeed = 12 + Math.min(3_500, ship.altitude * 0.12);
+      const horizontalSpeed = 12 + Math.min(3_500, Math.max(0, ship.altitude) * 0.12);
       const response = 1 - Math.exp(-dt * 5);
       const maxTurn = 1.35 * dt;
+      const currentSurfaceAlt = distance <= 1.2 ? 0 : terrainClearance(ship.x, ship.z) - 4;
+      const isGrounded = Boolean(ship.grounded && ship.altitude <= currentSurfaceAlt + 0.05);
       if (ship.returning && distance > 1.2) {
         const homeHeading = Math.atan2(-ship.x, ship.z);
         const difference = homeHeading - ship.heading;
         const shortest = Math.atan2(Math.sin(difference), Math.cos(difference));
         ship.heading += Math.max(-maxTurn, Math.min(maxTurn, shortest));
-      } else if (!ship.returning && ship.altitude > 0) {
+      } else if (!ship.returning && !isGrounded && (ship.altitude - currentSurfaceAlt) > 0.1) {
         ship.heading += input.turn * maxTurn;
       }
       ship.heading = Math.atan2(Math.sin(ship.heading), Math.cos(ship.heading));
@@ -5669,7 +5805,9 @@ function fireElementalProjectile() {
         vx = -ship.x * gain;
         vz = -ship.z * gain;
         const aligned = distance <= 1.2 && Math.hypot(ship.vx, ship.vz) < 1;
-        const cruiseHeight = distance > 500 ? Math.min(30_000, distance * 0.45) : 0;
+        const cruiseHeight = distance > 500
+          ? Math.min(30_000, distance * 0.45)
+          : (distance > 1.2 ? Math.max(12, terrainClearance(ship.x, ship.z)) : 0);
         lift = aligned ? -1 : ship.altitude < cruiseHeight ? 1 : 0;
       }
       const outward = distance > 0 ? (vx * ship.x + vz * ship.z) / distance : 0;
@@ -5678,14 +5816,16 @@ function fireElementalProjectile() {
       if (ship.crossingTerrainEdge && lift >= 0) {
         lift = 1;
       }
-      if (ship.altitude < 12 && distance <= 1.2 && !ship.returning) vx = vz = 0;
+      if (isGrounded && lift <= 0 && !ship.returning) vx = vz = 0;
       ship.vx += (vx - ship.vx) * response;
       ship.vz += (vz - ship.vz) * response;
 
       const nextX = ship.x + ship.vx * dt;
       const nextZ = ship.z + ship.vz * dt;
       const nextDistance = Math.hypot(nextX, nextZ);
-      const clear = ship.altitude >= 200 || nextDistance <= 1.2 || ship.altitude >= terrainClearance(nextX, nextZ);
+      const surfaceNext = terrainClearance(nextX, nextZ) - 4;
+      const reqAlt = ship.returning ? terrainClearance(nextX, nextZ) : surfaceNext;
+      const clear = ship.altitude >= 200 || nextDistance <= 1.2 || ship.altitude >= reqAlt;
       ship.terrainLimited = !ship.returning && !clear && Boolean(input.throttle);
       const regionalClear = ship.altitude >= regionalAltitude || nextDistance <= localRange || nextDistance < distance;
       if (regionalClear && clear) {
@@ -5697,25 +5837,36 @@ function fireElementalProjectile() {
         if (ship.returning && !clear && nextDistance < distance) lift = 1;
       }
       const padDistance = Math.hypot(ship.x, ship.z);
-      const regionFloor = padDistance > localRange ? regionalAltitude : 0;
-      const descentFloor = padDistance <= 1.2 ? 0 : Math.max(12, regionFloor,
-        ship.altitude < 200 ? terrainClearance(ship.x, ship.z) : 0);
-      stepDartAltitude(ship, lift, input.lift, dt, descentFloor);
-      if (ship.homeNormal && padDistance >= 640 && ship.altitude >= regionalAltitude) enterDartGlobalFlight(ship);
-      if (ship.altitude === 0 && ship.vy <= 0) {
-        ship.x = ship.z = ship.vx = ship.vz = ship.vy = 0;
+      const canLand = padDistance <= localRange;
+      const groundAlt = padDistance <= 1.2 ? 0 : terrainClearance(ship.x, ship.z) - 4;
+      const descentFloor = !canLand ? regionalAltitude : groundAlt;
+      stepDartAltitude(ship, lift, input.lift, dt, descentFloor, canLand);
+      ship.agl = Math.max(0, ship.altitude - groundAlt);
+      ship.grounded = canLand && ship.altitude <= groundAlt + 0.05 && ship.vy <= 0 && lift <= 0;
+      if (ship.homeNormal && padDistance >= 640 && ship.altitude >= regionalAltitude) {
+        enterDartGlobalFlight(ship);
+        ship.grounded = false;
+        ship.agl = ship.altitude;
+      }
+      if (ship.grounded) {
+        ship.altitude = groundAlt;
+        ship.agl = 0;
+        if (padDistance <= 1.2) {
+          ship.x = ship.z = 0;
+        }
+        ship.vx = ship.vz = ship.vy = 0;
         ship.returning = false;
         ship.reachedSpace = false;
       }
     }
 
-    function stepDartAltitude(ship, lift, manualLift, dt, descentFloor) {
-      const verticalSpeed = Math.min(18_000, 6 + ship.altitude * 0.55);
+    function stepDartAltitude(ship, lift, manualLift, dt, descentFloor, canLand = false) {
+      const verticalSpeed = Math.min(18_000, 6 + Math.max(0, ship.altitude) * 0.55);
       ship.vy += (lift * verticalSpeed - ship.vy) * (1 - Math.exp(-dt * 5));
       const nextAltitude = ship.altitude + ship.vy * dt;
-      ship.landingBlocked = !ship.returning && manualLift < 0 && descentFloor > 0 && nextAltitude <= descentFloor;
+      ship.landingBlocked = !ship.returning && manualLift < 0 && !canLand && nextAltitude <= descentFloor;
       if (ship.vy < 0 && nextAltitude <= descentFloor) {
-        ship.altitude = Math.min(ship.altitude, descentFloor);
+        ship.altitude = descentFloor;
         ship.vy = 0;
       } else {
         ship.altitude = Math.min(ATLANTIS_FLIGHT_CEILING, nextAltitude);
@@ -5731,13 +5882,13 @@ function fireElementalProjectile() {
       const assist = document.getElementById('atlantis-dart-return');
       const altitude = document.getElementById('atlantis-dart-altitude');
       const cockpitHud = document.getElementById('dart-cockpit-hud');
-      const airborne = Boolean(atlantisDart?.altitude > 0);
+      const airborne = Boolean(atlantisDart && !atlantisDart.grounded && (atlantisDart.agl ?? atlantisDart.altitude) > 0.05);
       document.body.classList.toggle('dart-aboard', Boolean(atlantisDart));
       document.body.classList.toggle('dart-cockpit', Boolean(atlantisDart?.cockpitView));
       if (atlantisDart) document.getElementById('atlantis-weather-status').hidden = true;
       action.hidden = tacticalMapOpen || (atlantisDart ? airborne : !nearAtlantisDart());
       action.textContent = atlantisDart ? 'Exit Dart' : 'Board Dart';
-      assist.hidden = !airborne;
+      assist.hidden = !atlantisDart || (atlantisDart.grounded && Math.hypot(atlantisDart.x, atlantisDart.z) <= 1.2);
       assist.textContent = atlantisDart?.returning ? 'Cancel return' : 'Return to pad';
       const viewBtn = document.getElementById('atlantis-dart-view');
       if (viewBtn) {
@@ -5749,7 +5900,7 @@ function fireElementalProjectile() {
       }
       altitude.hidden = !atlantisDart;
       if (atlantisDart) {
-        const meters = atlantisDart.altitude;
+        const meters = atlantisDart.global ? atlantisDart.altitude : (atlantisDart.agl ?? Math.max(0, atlantisDart.altitude));
         const speedMps = atlantisDart.global
           ? Math.abs(atlantisDart.global.speed || 0)
           : Math.hypot(atlantisDart.vx, atlantisDart.vz);
@@ -5800,8 +5951,8 @@ function fireElementalProjectile() {
     }
 
     function resetAtlantisDartCamera(ship) {
-      ship.cameraYaw = Math.atan2(12, 24);
-      ship.cameraPitch = Math.atan2(8, Math.hypot(12, 24));
+      ship.cameraYaw = 0;
+      ship.cameraPitch = 0.16;
       ship.cameraZoom = 1;
       ship.cockpitLookYaw = 0;
       ship.cockpitLookPitch = 0;
@@ -5813,17 +5964,19 @@ function fireElementalProjectile() {
     function updateAtlantisDartFlight(dt) {
       const ship = atlantisDart;
       const pad = atlantisSurface.dartPad;
-      const wasAirborne = ship.altitude > 0;
+      const wasAirborne = Boolean(!ship.grounded && (ship.agl ?? ship.altitude) > 0.05);
+      const curAgl = ship.agl ?? ship.altitude;
       const forward = Boolean(keysDown.w || keysDown.arrowup);
       const input = {
-        lift: Number(Boolean(keysDown[' '] || (!keysDown.c && forward && ship.altitude < 12))) - Number(Boolean(keysDown.c)),
+        lift: Number(Boolean(keysDown[' '] || (!keysDown.c && forward && (ship.grounded || curAgl < 12)))) - Number(Boolean(keysDown.c)),
         turn: Number(Boolean(keysDown.d || keysDown.arrowright)) - Number(Boolean(keysDown.a || keysDown.arrowleft)),
         throttle: Number(forward) - Number(Boolean(keysDown.s || keysDown.arrowdown)),
       };
-      const clearance = (x, z) => terrainHeight(pad.x + x, pad.z + z) - pad.deck + 4;
+      const clearance = (x, z) => dartSurfaceElevation(pad.x + x, pad.z + z) - pad.deck + 4;
       const steps = Math.max(1, Math.ceil(dt * 60));
       for (let i = 0; i < steps; i++) stepAtlantisDart(ship, input, dt / steps, clearance);
-      const phase = ship.altitude === 0 ? 'pad' : ship.returning ? 'return'
+      const nearPadNow = Math.hypot(ship.x, ship.z) <= 1.2;
+      const phase = ship.grounded ? (nearPadNow ? 'pad' : 'landed') : ship.returning ? 'return'
         : ship.terrainLimited ? 'terrain'
         : ship.crossingTerrainEdge ? (input.lift < 0 ? 'edge-descent' : 'edge-climb')
         : ship.landingBlocked ? 'off-pad'
@@ -5833,6 +5986,7 @@ function fireElementalProjectile() {
         ship.phase = phase;
         const text = {
           pad: wasAirborne ? 'Touchdown at Atlantis · E exit · W launch' : 'Drag camera · W forward · Space climb · E exit',
+          landed: 'Touchdown on terrain · E exit · W launch · R return to pad',
           return: 'Returning to Atlantis · R cancels',
           terrain: 'Terrain ahead · Space climb to clear it',
           'edge-descent': 'Local terrain edge · release C to climb across',
@@ -5852,32 +6006,33 @@ function fireElementalProjectile() {
       if (typeof updateDartFlightAudio === "function") updateDartFlightAudio(ship, dt);
 
       const hSpeed = ship.global ? Math.abs(ship.global.speed || 0) : Math.hypot(ship.vx, ship.vz);
-      const targetPitch = Math.max(-0.52, Math.min(0.52, Math.atan2(ship.vy, Math.max(18, hSpeed + 14))));
-      const targetRoll = ship.altitude > 0 ? Math.max(-0.34, Math.min(0.34, -input.turn * 0.28)) : 0;
+      const aglNow = ship.agl ?? ship.altitude;
+      const targetPitch = ship.grounded ? 0 : Math.max(-0.52, Math.min(0.52, Math.atan2(ship.vy, Math.max(18, hSpeed + 14))));
+      const targetRoll = (!ship.grounded && aglNow > 0.2) ? Math.max(-0.34, Math.min(0.34, -input.turn * 0.28)) : 0;
       const attBlend = 1 - Math.exp(-dt * 8);
       ship.cockpitPitch = (ship.cockpitPitch || 0) + (targetPitch - (ship.cockpitPitch || 0)) * attBlend;
       ship.cockpitRoll = (ship.cockpitRoll || 0) + (targetRoll - (ship.cockpitRoll || 0)) * attBlend;
 
       const orbital = Math.min(1, ship.altitude / 12_000);
+      const yawRad = -(ship.heading || 0);
+      const pitchRad = ship.cockpitPitch || 0;
+      const rollRad = ship.cockpitRoll || 0;
+      const cy = Math.cos(yawRad), sy_ = Math.sin(yawRad);
+      const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
+      const cr = Math.cos(rollRad), sr = Math.sin(rollRad);
+      const r = [cy * cr + sy_ * sp * sr, sr * cp, -sy_ * cr + cy * sp * sr];
+      const u = [-cy * sr + sy_ * sp * cr, cr * cp, sr * sy_ + cy * sp * cr];
+      const b = [sy_ * cp, -sp, cy * cp];
+      ship.cockpitUp = { x: u[0], y: u[1], z: u[2] };
       let eye, target;
 
       if (ship.cockpitView) {
         // First-Person Cockpit / Canopy Camera: seated inside the bubble canopy at local (0, 1.35, -1.55) -> world (0, 1.08, -1.24).
-        const yawRad = -(ship.heading || 0);
-        const pitchRad = ship.cockpitPitch || 0;
-        const rollRad = ship.cockpitRoll || 0;
-        const cy = Math.cos(yawRad), sy_ = Math.sin(yawRad);
-        const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
-        const cr = Math.cos(rollRad), sr = Math.sin(rollRad);
-        const r = [cy * cr + sy_ * sp * sr, sr * cp, -sy_ * cr + cy * sp * sr];
-        const u = [-cy * sr + sy_ * sp * cr, cr * cp, sr * sy_ + cy * sp * cr];
-        const b = [sy_ * cp, -sp, cy * cp];
         eye = {
           x: x + u[0] * 1.08 - b[0] * 1.24,
           y: y + u[1] * 1.08 - b[1] * 1.24,
           z: z + u[2] * 1.08 - b[2] * 1.24,
         };
-        ship.cockpitUp = { x: u[0], y: u[1], z: u[2] };
         const ly = -(ship.cockpitLookYaw || 0);
         const lp = Math.max(-0.55, Math.min(0.65, ship.cockpitLookPitch || 0));
         const lx = Math.sin(ly) * Math.cos(lp);
@@ -5890,13 +6045,23 @@ function fireElementalProjectile() {
           z: eye.z + (r[2] * lx + u[2] * lyVec + b[2] * lz) * lookDist,
         };
       } else {
-        const distance = 28 * ship.cameraZoom;
-        const horizontal = distance * Math.cos(ship.cameraPitch);
-        const chaseYaw = ship.cameraYaw - ship.heading;
-        const sinYaw = Math.sin(chaseYaw), cosYaw = Math.cos(chaseYaw);
-        eye = { x: x + sinYaw * horizontal, y: y + distance * Math.sin(ship.cameraPitch), z: z + cosYaw * horizontal };
+        const cyo = Math.cos(ship.cameraYaw), syo = Math.sin(ship.cameraYaw);
+        const cpo = Math.cos(ship.cameraPitch), spo = Math.sin(ship.cameraPitch);
+        const camBack = [b[0] * cyo + r[0] * syo, b[1] * cyo + r[1] * syo, b[2] * cyo + r[2] * syo];
+        const distance = 22 * Math.max(0.78, Math.min(2.4, ship.cameraZoom || 1));
+        const horizontal = distance * cpo;
+        const vertical = distance * spo + 1.8;
+        eye = {
+          x: x + camBack[0] * horizontal + u[0] * vertical,
+          y: y + camBack[1] * horizontal + u[1] * vertical,
+          z: z + camBack[2] * horizontal + u[2] * vertical,
+        };
         if (!ship.global) eye.y = Math.max(eye.y, terrainHeight(eye.x, eye.z) + 2);
-        target = { x: x - sinYaw * Math.hypot(4, 8), y: y - 3 + 3 * orbital, z: z - cosYaw * Math.hypot(4, 8) };
+        target = {
+          x: x - camBack[0] * 24 + u[0] * (1.4 + 2.0 * orbital),
+          y: y - camBack[1] * 24 + u[1] * (1.4 + 2.0 * orbital),
+          z: z - camBack[2] * 24 + u[2] * (1.4 + 2.0 * orbital),
+        };
       }
       // Ease from the walking camera without letting it lag behind a fast ship.
       ship.cameraOffsets ??= [camPos, camLook].map((current, i) => {
@@ -5913,7 +6078,7 @@ function fireElementalProjectile() {
       camPos = { x: eye.x + eyeOffset.x, y: eye.y + eyeOffset.y, z: eye.z + eyeOffset.z };
       if (!ship.global) camPos.y = Math.max(camPos.y, terrainHeight(camPos.x, camPos.z) + 0.55);
       camLook = { x: target.x + lookOffset.x, y: target.y + lookOffset.y, z: target.z + lookOffset.z };
-      if (ship.cockpitView) updateAtlantisDartHud();
+      updateAtlantisDartHud();
     }
 
     function buildPlayableSectorTerrainMesh(sample = terrainHeight, halfSize = 750, steps = 60, roads = true) {
@@ -8867,6 +9032,85 @@ function fireElementalProjectile() {
       }
     }
 
+    const FORTRESS_WALL_DISPLAYS = [
+      { key: 'grafana',    o: [-9.25, 2.38, -11.84], r: [1, 0, 0],  u: [0, 1, 0], w: 3.20, h: 1.48 },
+      { key: 'blackboard', o: [ 9.25, 2.38, -11.84], r: [1, 0, 0],  u: [0, 1, 0], w: 3.20, h: 1.48 },
+      { key: 'blackboard', o: [-14.32, 2.45, -27.20], r: [0, 0, -1], u: [0, 1, 0], w: 3.45, h: 1.85 },
+      { key: 'grafana',    o: [-7.50, 2.25, -34.65], r: [1, 0, 0],  u: [0, 1, 0], w: 3.95, h: 1.45 },
+      { key: 'grafana',    o: [-9.00, 2.20, -43.25], r: [1, 0, 0],  u: [0, 1, 0], w: 2.86, h: 1.36 },
+    ];
+    const fortressWallTexState = {
+      grafana: { url: '/api/office/grafana-wall.png', tex: null, lastFetchMs: -1e9, loading: false, ready: false },
+      blackboard: { url: '/api/office/blackboard-wall.png', tex: null, lastFetchMs: -1e9, loading: false, ready: false },
+    };
+
+    function refreshFortressWallTextures(nowMs) {
+      for (const slot of Object.values(fortressWallTexState)) {
+        if (slot.loading || nowMs - slot.lastFetchMs < 6000) continue;
+        slot.loading = true;
+        slot.lastFetchMs = nowMs;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (!slot.tex) slot.tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, slot.tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          slot.ready = true;
+          slot.loading = false;
+        };
+        img.onerror = () => { slot.loading = false; };
+        img.src = `${slot.url}?t=${Math.floor(nowMs)}`;
+      }
+    }
+
+    function renderFortressWallDisplays(viewProj, eyePosition, nowMs) {
+      refreshFortressWallTextures(nowMs);
+      if (!vrScreenQuadMesh) vrScreenQuadMesh = createVrScreenQuadVao();
+      const floorY = atlantisSurface?.fortress?.floor ?? 0;
+
+      gl.useProgram(prog);
+      gl.uniformMatrix4fv(uViewProj, false, viewProj);
+      gl.uniform3fv(uCamPos, eyePosition);
+      gl.uniform1i(uAnimatedAvatar, 0);
+      gl.uniform1i(uSkinnedAvatar, 0);
+      gl.uniform1i(uAvatarMaterial, 0);
+
+      const wasCull = gl.isEnabled(gl.CULL_FACE);
+      if (wasCull) gl.disable(gl.CULL_FACE);
+
+      for (const disp of FORTRESS_WALL_DISPLAYS) {
+        const slot = fortressWallTexState[disp.key];
+        if (!slot?.ready || !slot.tex) continue;
+        const r = disp.r, u = disp.u, o = disp.o;
+        const w = disp.w, h = disp.h;
+        const nx = r[1] * u[2] - r[2] * u[1];
+        const ny = r[2] * u[0] - r[0] * u[2];
+        const nz = r[0] * u[1] - r[1] * u[0];
+        const model = new Float32Array([
+          r[0] * w, r[1] * w, r[2] * w, 0,
+          u[0] * h, u[1] * h, u[2] * h, 0,
+          nx,       ny,       nz,       0,
+          o[0],     floorY + o[1], o[2], 1,
+        ]);
+        gl.uniformMatrix4fv(uModel, false, model);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, slot.tex);
+        gl.uniform1i(uBaseTexture, 0);
+        gl.uniform1i(uHasBaseTexture, 1);
+        gl.bindVertexArray(vrScreenQuadMesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, vrScreenQuadMesh.count);
+        gl.bindVertexArray(null);
+      }
+
+      gl.uniform1i(uHasBaseTexture, 0);
+      if (wasCull) gl.enable(gl.CULL_FACE);
+    }
+
     // --- Kuroshio SDK Geodetic Travel Mode & Mesh Controls ---
     let currentTravelMode = 0; // 0=Walk, 1=Steed, 2=Rover, 3=Flight
     const TRAVEL_SPEED_SCALES = [1.4, 9.5, 27.8, 150.0];
@@ -9247,9 +9491,18 @@ function fireElementalProjectile() {
     function tunePiRadioDirect() {
       const audioEl = document.getElementById('station-audio');
       if (audioEl) {
-        audioEl.src = 'http://10.0.0.60:8082/live.mp3';
-        audioEl.play().catch(e => console.warn(e));
-        alert('📻 Tuned directly to Raspberry Pi 24/7 Siren Radio (http://10.0.0.60:8082/live.mp3)');
+        const url = getDefaultStationRadioUrl();
+        userPausedRadio = false;
+        audioEl.loop = true;
+        audioEl.src = url;
+        const urlInput = document.getElementById('station-url');
+        if (urlInput) urlInput.value = url;
+        const st = document.getElementById('station-status');
+        if (st) st.textContent = `📻 Tuned to Seven Daughters 24/7 Siren Radio (${url})`;
+        audioEl.play().catch(e => {
+          console.warn(e);
+          if (st) st.textContent = 'Live stream unavailable — retrying fallback…';
+        });
       }
     }
 
@@ -9927,7 +10180,7 @@ function fireElementalProjectile() {
           if (!atlantisView) { document.getElementById('atlantis-region-credit').hidden = true; hideHerdrFortressLabels(); }
           const aspect = canvas.width / Math.max(1, canvas.height);
           const worldUp = { x: 0, y: 1, z: 0 };
-          const activeUp = (atlantisDart?.cockpitView && atlantisDart.cockpitUp) ? atlantisDart.cockpitUp : worldUp;
+          const activeUp = (atlantisDart && atlantisDart.cockpitUp) ? atlantisDart.cockpitUp : worldUp;
           let terrainFrame = atlantisSurface?.frame;
           if (atlantisView && !eye) {
             let frame = atlantisSurface.frame;
@@ -10029,6 +10282,7 @@ function fireElementalProjectile() {
               if (!regionDrawn && !atlantisDungeonFloor) drawMesh(atlantisSurface.mesh, mat4Model(0, 0, 0));
               if (!atlantisDungeonFloor) drawMesh(atlantisSurface.approachPath, mat4Model(0, 0, 0));
               drawMesh(atlantisSurface.fortress.mesh, mat4Model(0, 0, 0));
+              if (!atlantisDungeonFloor) renderFortressWallDisplays(viewProj, eyePosition, now);
               if (atlantisDungeonFloor) {
                 const dungeon = atlantisSurface.dungeon;
                 drawMesh(dungeon.mesh, mat4Model(0, 0, 0));
@@ -10045,13 +10299,13 @@ function fireElementalProjectile() {
 
               // Render Ground Contact Shadows
               if (meshes.contactShadowDart) {
-                // Shadow under Dart on pad or ground
-                const dX = atlantisDart ? (atlantisDart.global ? 0 : pad.x + atlantisDart.x) : pad.x;
-                const dZ = atlantisDart ? (atlantisDart.global ? 0 : pad.z + atlantisDart.z) : pad.z;
-                const dAlt = atlantisDart ? atlantisDart.altitude : 0;
+                // Shadow under Dart on pad or landed/over terrain
+                const dX = atlantisDart ? (atlantisDart.global ? 0 : pad.x + atlantisDart.x) : pad.x + (pad.parkedX ?? 0);
+                const dZ = atlantisDart ? (atlantisDart.global ? 0 : pad.z + atlantisDart.z) : pad.z + (pad.parkedZ ?? 0);
+                const dAlt = atlantisDart ? (atlantisDart.agl ?? atlantisDart.altitude) : 0;
                 if (dAlt < 60) {
                   const sFactor = Math.max(0.2, 1.0 - dAlt / 60.0);
-                  const shadowY = atlantisSurface.sample(dX, dZ);
+                  const shadowY = dartSurfaceElevation(dX, dZ);
                   drawMesh(meshes.contactShadowDart, mat4Model(dX, shadowY + 0.02, dZ, 0, sFactor, 1.0, sFactor));
                 }
 
@@ -10094,24 +10348,24 @@ function fireElementalProjectile() {
               drawHerdrFortressAgents(now, viewProj, atlantisView);
             }
             if (meshes.dartFlight) {
-              const dartX = atlantisDart?.global ? 0 : pad.x + (atlantisDart?.x ?? 0);
-              const dartY = pad.deck + 0.85 + (atlantisDart?.altitude ?? 0);
-              const dartZ = atlantisDart?.global ? 0 : pad.z + (atlantisDart?.z ?? 0);
+              const dartX = atlantisDart?.global ? 0 : pad.x + (atlantisDart ? atlantisDart.x : (pad.parkedX ?? 0));
+              const dartY = pad.deck + 0.85 + (atlantisDart ? atlantisDart.altitude : (pad.parkedAlt ?? 0));
+              const dartZ = atlantisDart?.global ? 0 : pad.z + (atlantisDart ? atlantisDart.z : (pad.parkedZ ?? 0));
               const dartYaw = -(atlantisDart?.heading ?? pad.heading ?? 0);
-              const dartModel = mat4Model(dartX, dartY, dartZ, dartYaw, 0.8, 0.8, 0.8);
+              const dartModel = mat4ModelArticulated(
+                dartX, dartY, dartZ, dartYaw,
+                atlantisDart?.cockpitPitch || 0,
+                atlantisDart?.cockpitRoll || 0,
+                0.8, 0.8, 0.8
+              );
               if (atlantisDart?.cockpitView && meshes.dartFlight.cockpit) {
-                const cockpitModel = mat4ModelArticulated(
-                  dartX, dartY, dartZ, dartYaw,
-                  atlantisDart.cockpitPitch || 0,
-                  atlantisDart.cockpitRoll || 0,
-                  0.8, 0.8, 0.8
-                );
-                drawMesh(meshes.dartFlight.cockpit, cockpitModel);
+                drawMesh(meshes.dartFlight.cockpit, dartModel);
               } else if (!atlantisDart?.cockpitView) {
                 drawMesh(meshes.dartFlight.hull, dartModel);
               }
-              if ((atlantisDart?.altitude ?? 0) < 5) drawMesh(meshes.dartFlight.gear, dartModel);
-              if (atlantisDart?.altitude > 0 &&
+              const gearAlt = atlantisDart ? (atlantisDart.agl ?? atlantisDart.altitude) : 0;
+              if (gearAlt < 5) drawMesh(meshes.dartFlight.gear, dartModel);
+              if (atlantisDart && !atlantisDart.grounded && (atlantisDart.agl ?? atlantisDart.altitude) > 0.1 &&
                   (atlantisDart.vy > 0.7 || Math.abs(atlantisDart.global?.speed ?? Math.hypot(atlantisDart.vx, atlantisDart.vz)) > 2)) {
                 drawMesh(meshes.dartFlight.exhaust, dartModel);
               }

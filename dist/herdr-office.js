@@ -37,11 +37,131 @@
     if (z > -12.3 || Math.abs(x) > 15.0 || z < -44.0) return 'exterior';
     if (x < -4.0 && z < -35.0) return 'meeting';
     if (x < -4.0) return 'west';
+    if (x > 4.0 && z < -35.0) return 'east_north';
     if (x > 4.0) return 'east';
     return 'center';
   }
 
-  function buildPatrolPath(fromX, fromZ, toX, toZ) {
+  const FORTRESS_WALL_BOXES = [
+    { x: -14.75, z: -28.0, hx: 0.25, hz: 16.0 },
+    { x: 14.75, z: -28.0, hx: 0.25, hz: 16.0 },
+    { x: -8.75, z: -12.25, hx: 6.25, hz: 0.25 },
+    { x: 8.75, z: -12.25, hx: 6.25, hz: 0.25 },
+    { x: -8.2, z: -43.75, hx: 6.8, hz: 0.25 },
+    { x: 8.2, z: -43.75, hx: 6.8, hz: 0.25 },
+    { x: -4.0, z: -17.75, hx: 0.16, hz: 5.5 },
+    { x: -4.0, z: -35.25, hx: 0.16, hz: 8.25 },
+    { x: 4.0, z: -17.75, hx: 0.16, hz: 5.5 },
+    { x: 4.0, z: -35.25, hx: 0.16, hz: 8.25 },
+    { x: -13.5, z: -35.0, hx: 1.25, hz: 0.16 },
+    { x: -7.0, z: -35.0, hx: 3.0, hz: 0.16 },
+    { x: 6.5, z: -35.0, hx: 2.5, hz: 0.16 },
+    { x: 13.35, z: -35.0, hx: 1.4, hz: 0.16 },
+  ];
+
+  function createFallbackCollider() {
+    const blocked = (x, z, radius = 0.3) => FORTRESS_WALL_BOXES.some(
+      (w) => Math.abs(x - w.x) < w.hx + radius && Math.abs(z - w.z) < w.hz + radius
+    );
+    const clearPath = (x0, z0, x1, z1, radius = 0.3) => {
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.2));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        if (blocked(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, radius)) return (s - 1) / steps;
+      }
+      return 1;
+    };
+    return { blocked, clearPath };
+  }
+
+  function findCollisionFreePath(fromX, fromZ, toX, toZ, collider) {
+    const col = collider || createFallbackCollider();
+    if (col.clearPath(fromX, fromZ, toX, toZ, 0.32) >= 1) return [{ x: toX, z: toZ }];
+    const minX = -22, maxX = 22, minZ = -50, maxZ = -3, step = 0.5;
+    if (fromX < minX || fromX > maxX || fromZ < minZ || fromZ > maxZ ||
+        toX < minX || toX > maxX || toZ < minZ || toZ > maxZ) {
+      return null;
+    }
+    const cols = Math.round((maxX - minX) / step) + 1;
+    const rows = Math.round((maxZ - minZ) / step) + 1;
+    const toCell = (wx, wz) => [
+      Math.max(0, Math.min(cols - 1, Math.round((wx - minX) / step))),
+      Math.max(0, Math.min(rows - 1, Math.round((wz - minZ) / step))),
+    ];
+    const toWorld = (gx, gz) => ({ x: minX + gx * step, z: minZ + gz * step });
+    const key = (gx, gz) => gz * cols + gx;
+    const cellOpen = (gx, gz) => {
+      const p = toWorld(gx, gz);
+      return !(col.blocked ? col.blocked(p.x, p.z, 0.34) : col.clearPath(p.x, p.z, p.x, p.z, 0.34) < 1);
+    };
+    const snapCell = (wx, wz) => {
+      const [sx, sz] = toCell(wx, wz);
+      if (cellOpen(sx, sz)) return [sx, sz];
+      for (let r = 1; r <= 5; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            const nx = sx + dx, nz = sz + dz;
+            if (nx >= 0 && nx < cols && nz >= 0 && nz < rows && cellOpen(nx, nz)) return [nx, nz];
+          }
+        }
+      }
+      return [sx, sz];
+    };
+    const [sx, sz] = snapCell(fromX, fromZ);
+    const [ex, ez] = snapCell(toX, toZ);
+    const total = cols * rows;
+    const gScore = new Float32Array(total).fill(Infinity);
+    const parent = new Int32Array(total).fill(-1);
+    const closed = new Uint8Array(total);
+    const startKey = key(sx, sz);
+    const goalKey = key(ex, ez);
+    gScore[startKey] = 0;
+    const open = [[sx, sz, Math.hypot(ex - sx, ez - sz)]];
+    const dirs = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+    while (open.length > 0) {
+      let bestI = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (open[i][2] < open[bestI][2]) bestI = i;
+      }
+      const [cx, cz] = open.splice(bestI, 1)[0];
+      const cKey = key(cx, cz);
+      if (cKey === goalKey) {
+        const pts = [];
+        let cur = cKey;
+        while (cur !== -1 && cur !== startKey) {
+          pts.push(toWorld(cur % cols, Math.floor(cur / cols)));
+          cur = parent[cur];
+        }
+        pts.reverse();
+        const goalWp = toWorld(ex, ez);
+        if (col.clearPath(goalWp.x, goalWp.z, toX, toZ, 0.25) >= 1) {
+          pts.push({ x: toX, z: toZ });
+        }
+        return pts;
+      }
+      if (closed[cKey]) continue;
+      closed[cKey] = 1;
+      const p0 = toWorld(cx, cz);
+      for (const [dx, dz, cost] of dirs) {
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nx >= cols || nz < 0 || nz >= rows) continue;
+        const nKey = key(nx, nz);
+        if (closed[nKey]) continue;
+        const p1 = toWorld(nx, nz);
+        if (col.clearPath(p0.x, p0.z, p1.x, p1.z, 0.30) < 1) continue;
+        const ng = gScore[cKey] + cost;
+        if (ng < gScore[nKey]) {
+          gScore[nKey] = ng;
+          parent[nKey] = cKey;
+          open.push([nx, nz, ng + Math.hypot(ex - nx, ez - nz)]);
+        }
+      }
+    }
+    return null;
+  }
+
+  function buildPatrolPath(fromX, fromZ, toX, toZ, collider = null) {
+    const col = collider || createFallbackCollider();
     const startZone = classifyFortressZone(fromX, fromZ);
     const endZone = classifyFortressZone(toX, toZ);
     const pts = [];
@@ -53,62 +173,101 @@
     };
 
     if (startZone === endZone) {
-      if (startZone === 'exterior' && Math.max(fromZ, toZ) > -11 && Math.min(fromZ, toZ) < -44) {
-        pushPt(-21.0, -28.0);
+      if (startZone === 'exterior' && col.clearPath(fromX, fromZ, toX, toZ, 0.34) < 1) {
+        const sideX = (fromX + toX) * 0.5 < 0 ? -19.5 : 19.5;
+        pushPt(sideX, Math.max(-48.0, Math.min(-5.5, fromZ)));
+        pushPt(sideX, Math.max(-48.0, Math.min(-5.5, toZ)));
       }
       pushPt(toX, toZ);
-      return pts;
-    }
-
-    // Step 1: Exit current enclosed wing into central spine or exterior hub
-    if (startZone === 'meeting') {
-      pushPt(-11.1, -35.0);
-      pushPt(-5.8, -25.1);
-      pushPt(0.0, -25.1);
-    } else if (startZone === 'west') {
-      pushPt(-5.8, -25.1);
-      pushPt(0.0, -25.1);
-    } else if (startZone === 'east') {
-      pushPt(5.8, -25.1);
-      pushPt(0.0, -25.1);
-    } else if (startZone === 'exterior') {
-      if (fromZ < -42.0 && Math.abs(fromX) < 16.5) {
-        pushPt(fromX < 0 ? -20.5 : 20.5, fromZ);
-        pushPt(fromX < 0 ? -20.5 : 20.5, -6.0);
-      } else if (fromZ < -10.5 && Math.abs(fromX) < 16.5) {
-        pushPt(fromX < 0 ? -20.5 : 20.5, -6.0);
+    } else {
+      // Step 1: Exit current enclosed wing into central spine or exterior hub
+      if (startZone === 'meeting') {
+        pushPt(-11.1, -35.0);
+        pushPt(-5.8, -25.1);
+        pushPt(0.0, -25.1);
+      } else if (startZone === 'west') {
+        pushPt(-5.8, -25.1);
+        pushPt(0.0, -25.1);
+      } else if (startZone === 'east_north') {
+        pushPt(10.5, -35.0);
+        pushPt(5.8, -25.1);
+        pushPt(0.0, -25.1);
+      } else if (startZone === 'east') {
+        pushPt(5.8, -25.1);
+        pushPt(0.0, -25.1);
+      } else if (startZone === 'exterior') {
+        if (col.clearPath(fromX, fromZ, 0.0, -6.0, 0.34) < 1) {
+          const sideX = fromX < 0 ? -19.5 : 19.5;
+          if (fromZ < -42.0) {
+            pushPt(fromX, -48.0);
+            pushPt(sideX, -48.0);
+          } else {
+            pushPt(sideX, Math.max(-48.0, Math.min(-6.0, fromZ)));
+          }
+          pushPt(sideX, -6.0);
+        }
+        pushPt(0.0, -6.0);
+        pushPt(0.0, -13.0);
       }
-      pushPt(0.0, -6.0);
-      pushPt(0.0, -13.0);
-    }
 
-    // Step 2: Enter target wing from central spine (or exit fortress to exterior)
-    if (endZone === 'exterior') {
-      pushPt(0.0, -13.0);
-      pushPt(0.0, -5.5);
-      if (toZ < -12.0 && Math.abs(toX) < 17.5) {
-        pushPt(toX < 0 ? -20.5 : 20.5, -5.5);
-        pushPt(toX < 0 ? -20.5 : 20.5, toZ);
-      } else if (toZ < -42.0) {
-        pushPt(toX < 0 ? -21.0 : 21.0, -5.5);
-        pushPt(toX < 0 ? -21.0 : 21.0, -48.0);
+      // Step 2: Enter target wing from central spine (or exit fortress to exterior)
+      if (endZone === 'exterior') {
+        pushPt(0.0, -13.0);
+        pushPt(0.0, -5.5);
+        if (col.clearPath(0.0, -5.5, toX, toZ, 0.34) < 1) {
+          const sideX = toX < 0 ? -19.5 : 19.5;
+          pushPt(sideX, -5.5);
+          if (toZ < -42.0) {
+            pushPt(sideX, -48.0);
+          } else {
+            pushPt(sideX, toZ);
+          }
+        }
+      } else if (endZone === 'west') {
+        pushPt(0.0, -25.1);
+        pushPt(-5.8, -25.1);
+      } else if (endZone === 'meeting') {
+        pushPt(0.0, -25.1);
+        pushPt(-5.8, -25.1);
+        pushPt(-11.1, -35.0);
+      } else if (endZone === 'east') {
+        pushPt(0.0, -25.1);
+        pushPt(5.8, -25.1);
+      } else if (endZone === 'east_north') {
+        pushPt(0.0, -25.1);
+        pushPt(5.8, -25.1);
+        pushPt(10.5, -35.0);
+      } else if (endZone === 'center') {
+        pushPt(0.0, Math.max(-39.0, Math.min(-15.0, toZ)));
       }
-    } else if (endZone === 'west') {
-      pushPt(0.0, -25.1);
-      pushPt(-5.8, -25.1);
-    } else if (endZone === 'meeting') {
-      pushPt(0.0, -25.1);
-      pushPt(-5.8, -25.1);
-      pushPt(-11.1, -35.0);
-    } else if (endZone === 'east') {
-      pushPt(0.0, -25.1);
-      pushPt(5.8, -25.1);
-    } else if (endZone === 'center') {
-      pushPt(0.0, Math.max(-39.0, Math.min(-15.0, toZ)));
+      pushPt(toX, toZ);
     }
 
-    pushPt(toX, toZ);
-    return pts;
+    // Refine any segment inside [-22..22]x[-50..-3] that still intersects an interior desk/wall
+    const refined = [];
+    let curX = fromX;
+    let curZ = fromZ;
+    for (const segTarget of pts) {
+      if (col.clearPath(curX, curZ, segTarget.x, segTarget.z, 0.32) < 1) {
+        const aStar = findCollisionFreePath(curX, curZ, segTarget.x, segTarget.z, col);
+        if (aStar && aStar.length > 0) {
+          for (const wp of aStar) {
+            const prev = refined[refined.length - 1];
+            if (!prev || Math.hypot(prev.x - wp.x, prev.z - wp.z) > 0.2) refined.push(wp);
+          }
+          curX = segTarget.x;
+          curZ = segTarget.z;
+          continue;
+        }
+      }
+      const prev = refined[refined.length - 1];
+      if (!prev || Math.hypot(prev.x - segTarget.x, prev.z - segTarget.z) > 0.2) {
+        refined.push(segTarget);
+      }
+      curX = segTarget.x;
+      curZ = segTarget.z;
+    }
+    return refined;
   }
 
   function sanitizeBaseUrl(raw) {
@@ -759,29 +918,34 @@
         });
     }
 
-    _stepSimAlongPath(sim, dt) {
+    _stepSimAlongPath(sim, dt, collider = null) {
       if (!Array.isArray(sim.path) || sim.pathIdx >= sim.path.length) {
         sim.isMoving = false;
         return true;
       }
+      const col = collider || createFallbackCollider();
       const target = sim.path[sim.pathIdx];
       let dx = target.x - sim.x;
       let dz = target.z - sim.z;
       const dist = Math.hypot(dx, dz);
       const step = this.patrolConfig.speedMps * dt;
       if (dist <= Math.max(0.28, step)) {
-        sim.x = target.x;
-        sim.z = target.z;
-        sim.pathIdx += 1;
-        if (sim.pathIdx >= sim.path.length) {
-          sim.isMoving = false;
-          return true;
+        if (col.clearPath(sim.x, sim.z, target.x, target.z, 0.30) >= 1) {
+          sim.x = target.x;
+          sim.z = target.z;
+          sim.pathIdx += 1;
+          if (sim.pathIdx >= sim.path.length) {
+            sim.isMoving = false;
+            return true;
+          }
+          sim.isMoving = true;
+          return false;
         }
-        sim.isMoving = true;
-        return false;
       }
-      let vx = (dx / dist) * step;
-      let vz = (dz / dist) * step;
+      const rawVx = (dx / Math.max(0.001, dist)) * step;
+      const rawVz = (dz / Math.max(0.001, dist)) * step;
+      let vx = rawVx;
+      let vz = rawVz;
       // 1.1m predictive crowd separation across roaming agents
       for (const otherId of Object.keys(this._patrolSims)) {
         if (otherId === sim.id) continue;
@@ -795,15 +959,42 @@
           vz += (sz / sDist) * push;
         }
       }
-      sim.x += vx;
-      sim.z += vz;
-      sim.heading = Math.atan2(vx, vz);
+      let moved = false;
+      if (col.clearPath(sim.x, sim.z, sim.x + vx, sim.z + vz, 0.30) >= 1) {
+        sim.x += vx;
+        sim.z += vz;
+        moved = true;
+      } else if (col.clearPath(sim.x, sim.z, sim.x + rawVx, sim.z + rawVz, 0.30) >= 1) {
+        vx = rawVx; vz = rawVz;
+        sim.x += rawVx;
+        sim.z += rawVz;
+        moved = true;
+      } else if (Math.abs(rawVx) > 1e-4 && col.clearPath(sim.x, sim.z, sim.x + rawVx, sim.z, 0.30) >= 1) {
+        vx = rawVx; vz = 0;
+        sim.x += rawVx;
+        moved = true;
+      } else if (Math.abs(rawVz) > 1e-4 && col.clearPath(sim.x, sim.z, sim.x, sim.z + rawVz, 0.30) >= 1) {
+        vx = 0; vz = rawVz;
+        sim.z += rawVz;
+        moved = true;
+      } else {
+        const finalPt = sim.path[sim.path.length - 1];
+        const rerouted = buildPatrolPath(sim.x, sim.z, finalPt.x, finalPt.z, col);
+        if (rerouted.length > 0) {
+          sim.path = rerouted;
+          sim.pathIdx = 0;
+        }
+      }
+      if (moved) {
+        sim.heading = Math.atan2(vx, vz);
+      }
       sim.isMoving = true;
       return false;
     }
 
-    tickGamePatrol(nowMs, telemetry = {}) {
+    tickGamePatrol(nowMs, telemetry = {}, collider = null) {
       if (!this.patrolConfig.enabled || typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return;
+      const col = collider || createFallbackCollider();
       const prev = this.patrolConfig.lastTickMs;
       this.patrolConfig.lastTickMs = nowMs;
       if (!prev) {
@@ -825,13 +1016,13 @@
             sim.landmarkIdx = (sim.landmarkIdx + 1) % GAME_PATROL_LANDMARKS.length;
             const lm = GAME_PATROL_LANDMARKS[sim.landmarkIdx];
             sim.currentLandmark = lm;
-            sim.path = buildPatrolPath(sim.x, sim.z, lm.x, lm.z);
+            sim.path = buildPatrolPath(sim.x, sim.z, lm.x, lm.z, col);
             sim.pathIdx = 0;
             sim.visitedCount += 1;
             sim.phase = 'roaming_game';
           }
         } else if (sim.phase === 'roaming_game') {
-          const arrived = this._stepSimAlongPath(sim, dt);
+          const arrived = this._stepSimAlongPath(sim, dt, col);
           if (arrived) {
             sim.phase = 'inspecting_site';
             sim.phaseUntilMs = nowMs + 3500;
@@ -845,12 +1036,12 @@
           sim.isMoving = false;
           sim.heading += dt * 1.4;
           if (nowMs >= sim.phaseUntilMs) {
-            sim.path = buildPatrolPath(sim.x, sim.z, sim.deskX, sim.deskZ);
+            sim.path = buildPatrolPath(sim.x, sim.z, sim.deskX, sim.deskZ, col);
             sim.pathIdx = 0;
             sim.phase = 'returning_to_desk';
           }
         } else if (sim.phase === 'returning_to_desk') {
-          const arrived = this._stepSimAlongPath(sim, dt);
+          const arrived = this._stepSimAlongPath(sim, dt, col);
           if (arrived) {
             sim.x = sim.deskX;
             sim.z = sim.deskZ;
@@ -1736,6 +1927,8 @@
   const exported = {
     HerdrOfficeClient,
     FORTRESS_STATIONS,
+    GAME_PATROL_LANDMARKS,
+    buildPatrolPath,
     sanitizeBaseUrl,
     escapeHtml,
     open(agentId = null) {
@@ -1770,8 +1963,8 @@
     getClient() {
       return defaultClient;
     },
-    tickGamePatrol(nowMs, telemetry = {}) {
-      if (defaultClient) defaultClient.tickGamePatrol(nowMs, telemetry);
+    tickGamePatrol(nowMs, telemetry = {}, collider = null) {
+      if (defaultClient) defaultClient.tickGamePatrol(nowMs, telemetry, collider);
     },
     setPatrolEnabled(enabled) {
       if (defaultClient) defaultClient.setPatrolEnabled(enabled);

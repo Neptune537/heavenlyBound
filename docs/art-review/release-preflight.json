@@ -2,7 +2,7 @@
   "assets": {
     "avatar_bytes": 245608,
     "avatar_sha256": "fbc5de744fdcc55f2c300c3bf102670bba6da76acbc63f80e01be27cf9382a14",
-    "client_sha256": "0512c7570cde9c8a6729e919913d3252947425313672336e562e14e249b9d007",
+    "client_sha256": "86df556964d03b99c0acae62b1de1ea66b68e1657d09a2fb0a51c127a75bb66a",
     "region_credit": "USGS, USDA, The National Map: Orthoimagery. January 09, 2025.",
     "region_layers": 3,
     "region_manifest_sha256": "1adf86f3ce51d41ed22288a68560d641d7d371fc5da444f2e42ab5a25446d1d8",
@@ -13,7 +13,7 @@
     "region_has_credit": true,
     "region_has_three_lods": true
   },
-  "generated_unix_s": 1795557836,
+  "generated_unix_s": 1795589684,
   "pending_acceptance": [
     "Android frame time and memory",
     "Quest 3 frame time and input",

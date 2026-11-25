@@ -124,27 +124,45 @@ pub struct ServerAppState {
     pub dist_dir: PathBuf,
     pub hub: Mutex<WorldHub>,
     pub radio_upstream: String,
+    pub office_upstream: String,
     pub http_client: reqwest::Client,
+    pub stream_client: reqwest::Client,
 }
 
 impl ServerAppState {
     pub fn new(dist_dir: PathBuf) -> Arc<Self> {
         let radio_upstream = std::env::var("RADIO_UPSTREAM")
             .unwrap_or_else(|_| "http://127.0.0.1:8082".to_string());
-        Self::with_radio_upstream(dist_dir, radio_upstream)
+        let office_upstream = std::env::var("OFFICE_UPSTREAM")
+            .unwrap_or_else(|_| "http://127.0.0.1:8899".to_string());
+        Self::with_upstreams(dist_dir, radio_upstream, office_upstream)
     }
 
     pub fn with_radio_upstream(dist_dir: PathBuf, radio_upstream: impl Into<String>) -> Arc<Self> {
+        Self::with_upstreams(dist_dir, radio_upstream, "http://127.0.0.1:8899")
+    }
+
+    pub fn with_upstreams(
+        dist_dir: PathBuf,
+        radio_upstream: impl Into<String>,
+        office_upstream: impl Into<String>,
+    ) -> Arc<Self> {
         let http_client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(3))
             .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        let stream_client = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(3))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Arc::new(Self {
             dist_dir,
             hub: Mutex::new(WorldHub::default()),
             radio_upstream: radio_upstream.into().trim_end_matches('/').to_string(),
+            office_upstream: office_upstream.into().trim_end_matches('/').to_string(),
             http_client,
+            stream_client,
         })
     }
 }
@@ -576,13 +594,51 @@ async fn proxy_radio_status(State(state): State<Arc<ServerAppState>>) -> Respons
 
 async fn proxy_radio_live(State(state): State<Arc<ServerAppState>>) -> Response {
     let target = format!("{}/live.mp3", state.radio_upstream);
-    match state.http_client.get(&target).send().await {
+    match state.stream_client.get(&target).send().await {
         Ok(upstream) if upstream.status().is_success() => {
             let content_type = upstream
                 .headers()
                 .get(header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("audio/mpeg")
+                .to_string();
+            let content_len = upstream.headers().get(header::CONTENT_LENGTH).cloned();
+            let mut resp = Response::new(Body::from_stream(upstream.bytes_stream()));
+            if let Ok(hv) = HeaderValue::from_str(&content_type) {
+                resp.headers_mut().insert(header::CONTENT_TYPE, hv);
+            }
+            if let Some(len) = content_len {
+                resp.headers_mut().insert(header::CONTENT_LENGTH, len);
+            }
+            resp.headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-store"));
+            resp.headers_mut()
+                .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+            resp
+        }
+        Ok(upstream) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Radio stream upstream returned {}", upstream.status()),
+        )
+            .into_response(),
+        Err(err) => (StatusCode::SERVICE_UNAVAILABLE, format!("Radio stream unavailable: {err}"))
+            .into_response(),
+    }
+}
+
+async fn proxy_office_upstream(
+    state: &ServerAppState,
+    path: &str,
+    default_content_type: &str,
+) -> Response {
+    let target = format!("{}{}", state.office_upstream, path);
+    match state.http_client.get(&target).send().await {
+        Ok(upstream) if upstream.status().is_success() => {
+            let content_type = upstream
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or(default_content_type)
                 .to_string();
             match upstream.bytes().await {
                 Ok(bytes) => {
@@ -596,18 +652,40 @@ async fn proxy_radio_live(State(state): State<Arc<ServerAppState>>) -> Response 
                         .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
                     resp
                 }
-                Err(err) => (StatusCode::SERVICE_UNAVAILABLE, format!("Radio stream read failed: {err}"))
+                Err(err) => (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    format!("Office upstream read failed: {err}"),
+                )
                     .into_response(),
             }
         }
         Ok(upstream) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            format!("Radio stream upstream returned {}", upstream.status()),
+            format!("Office upstream returned {}", upstream.status()),
         )
             .into_response(),
-        Err(err) => (StatusCode::SERVICE_UNAVAILABLE, format!("Radio stream unavailable: {err}"))
+        Err(err) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Office upstream unavailable: {err}"),
+        )
             .into_response(),
     }
+}
+
+async fn proxy_office_grafana_wall(State(state): State<Arc<ServerAppState>>) -> Response {
+    proxy_office_upstream(&state, "/api/grafana/wall.png", "image/png").await
+}
+
+async fn proxy_office_blackboard_wall(State(state): State<Arc<ServerAppState>>) -> Response {
+    proxy_office_upstream(&state, "/api/blackboard/wall.png", "image/png").await
+}
+
+async fn proxy_office_grafana_page(State(state): State<Arc<ServerAppState>>) -> Response {
+    proxy_office_upstream(&state, "/grafana", "text/html; charset=utf-8").await
+}
+
+async fn proxy_office_metrics(State(state): State<Arc<ServerAppState>>) -> Response {
+    proxy_office_upstream(&state, "/metrics", "text/plain; version=0.0.4; charset=utf-8").await
 }
 
 pub fn build_router(state: Arc<ServerAppState>) -> Router {
@@ -615,6 +693,10 @@ pub fn build_router(state: Arc<ServerAppState>) -> Router {
         .route("/health", get(get_health))
         .route("/api/radio/status", get(proxy_radio_status))
         .route("/api/radio/live.mp3", get(proxy_radio_live))
+        .route("/api/office/grafana-wall.png", get(proxy_office_grafana_wall))
+        .route("/api/office/blackboard-wall.png", get(proxy_office_blackboard_wall))
+        .route("/api/office/grafana", get(proxy_office_grafana_page))
+        .route("/api/office/metrics", get(proxy_office_metrics))
         .route("/orbital-lab", get(orbital_lab::page))
         .route("/ability-lab", get(ability_lab::page))
         .route("/flight-log", get(flight_log::show).post(flight_log::add))
@@ -778,5 +860,83 @@ mod tests {
         assert_eq!(down_status.status(), StatusCode::SERVICE_UNAVAILABLE);
         let down_mp3 = reqwest::get(format!("http://{down_addr}/api/radio/live.mp3")).await.unwrap();
         assert_eq!(down_mp3.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn office_grafana_wall_proxy_forwards_png_and_returns_503_when_unreachable() {
+        let mock_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mock_addr = mock_listener.local_addr().unwrap();
+        let mock_router = Router::new()
+            .route(
+                "/api/grafana/wall.png",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "image/png")],
+                        b"\x89PNG\r\n\x1a\nTESTGRAFANA".as_slice(),
+                    )
+                }),
+            )
+            .route(
+                "/api/blackboard/wall.png",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "image/png")],
+                        b"\x89PNG\r\n\x1a\nTESTBB".as_slice(),
+                    )
+                }),
+            )
+            .route(
+                "/grafana",
+                get(|| async { (StatusCode::OK, [(header::CONTENT_TYPE, "text/html")], "<html>Grafana</html>") }),
+            )
+            .route(
+                "/metrics",
+                get(|| async { (StatusCode::OK, [(header::CONTENT_TYPE, "text/plain")], "kuroshio_active_workers 2\n") }),
+            );
+        tokio::spawn(async move {
+            axum::serve(mock_listener, mock_router).await.unwrap();
+        });
+
+        let dist_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../dist");
+        let app_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let app_addr = app_listener.local_addr().unwrap();
+        let state = ServerAppState::with_upstreams(
+            dist_dir.clone(),
+            format!("http://{mock_addr}"),
+            format!("http://{mock_addr}"),
+        );
+        tokio::spawn(async move {
+            axum::serve(app_listener, build_router(state)).await.unwrap();
+        });
+
+        let png_resp = reqwest::get(format!("http://{app_addr}/api/office/grafana-wall.png")).await.unwrap();
+        assert_eq!(png_resp.status(), StatusCode::OK);
+        assert_eq!(
+            png_resp.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+            Some("image/png")
+        );
+        assert_eq!(&png_resp.bytes().await.unwrap()[..4], b"\x89PNG");
+
+        let bb_resp = reqwest::get(format!("http://{app_addr}/api/office/blackboard-wall.png")).await.unwrap();
+        assert_eq!(bb_resp.status(), StatusCode::OK);
+
+        let closed_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dead_addr = closed_listener.local_addr().unwrap();
+        drop(closed_listener);
+
+        let down_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let down_addr = down_listener.local_addr().unwrap();
+        let down_state = ServerAppState::with_upstreams(
+            dist_dir,
+            format!("http://{dead_addr}"),
+            format!("http://{dead_addr}"),
+        );
+        tokio::spawn(async move {
+            axum::serve(down_listener, build_router(down_state)).await.unwrap();
+        });
+        let down_png = reqwest::get(format!("http://{down_addr}/api/office/grafana-wall.png")).await.unwrap();
+        assert_eq!(down_png.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 }

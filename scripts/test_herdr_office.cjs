@@ -96,6 +96,25 @@ async function runTests() {
     assert.equal(scale, 0.78);
   }
 
+  // 3d. Deterministic 11-agent collision-free patrol test across landmarks using real buildAtlantisFortress collider
+  const patrolClient = new HerdrOfficeClient({ baseUrl: '', fetch: null, EventSource: null });
+  let simMs = 2000;
+  patrolClient.tickGamePatrol(simMs, {}, fortress);
+  for (const s of Object.values(patrolClient._patrolSims)) {
+    s.phaseUntilMs = simMs; // wake immediately for deterministic walk
+  }
+  const prevPos = new Map(Object.entries(patrolClient._patrolSims).map(([id, s]) => [id, { x: s.x, z: s.z }]));
+  for (let tick = 0; tick < 1800; tick++) {
+    simMs += 80;
+    patrolClient.tickGamePatrol(simMs, {}, fortress);
+    for (const [id, s] of Object.entries(patrolClient._patrolSims)) {
+      const prev = prevPos.get(id);
+      assert.equal(fortress.blocked(s.x, s.z, 0.25), false, `${id} landed inside obstacle at (${s.x}, ${s.z})`);
+      assert.equal(fortress.clearPath(prev.x, prev.z, s.x, s.z, 0.25), 1, `${id} crossed wall from (${prev.x},${prev.z}) to (${s.x},${s.z})`);
+      prevPos.set(id, { x: s.x, z: s.z });
+    }
+  }
+
   // 4. Verify HerdrOfficeClient against mocked :8899 REST responses
   const calls = [];
   let seqCounter = 2;

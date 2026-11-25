@@ -90,12 +90,20 @@ pub struct AtlantisDartState {
     pub terrain_limited: bool,
     pub crossing_terrain_edge: bool,
     pub landing_blocked: bool,
+    #[serde(default = "default_true")]
+    pub grounded: bool,
+    #[serde(default)]
+    pub agl: f64,
     pub cockpit_view: bool,
     pub cockpit_pitch: f64,
     pub cockpit_roll: f64,
     pub cockpit_look_yaw: f64,
     pub cockpit_look_pitch: f64,
     pub cockpit_up: [f64; 3],
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl AtlantisDartState {
@@ -117,6 +125,8 @@ impl AtlantisDartState {
             terrain_limited: false,
             crossing_terrain_edge: false,
             landing_blocked: false,
+            grounded: true,
+            agl: 0.0,
             cockpit_view: false,
             cockpit_pitch: 0.0,
             cockpit_roll: 0.0,
@@ -223,14 +233,14 @@ fn dart_advance(normal: [f64; 3], forward: [f64; 3], arc: f64) -> ([f64; 3], [f6
     )
 }
 
-fn step_dart_altitude(ship: &mut AtlantisDartState, lift: f64, manual_lift: f64, dt: f64, descent_floor: f64) {
-    let vertical_speed = (6.0 + ship.altitude * 0.55).min(18_000.0);
+fn step_dart_altitude(ship: &mut AtlantisDartState, lift: f64, manual_lift: f64, dt: f64, descent_floor: f64, can_land: bool) {
+    let vertical_speed = (6.0 + ship.altitude.max(0.0) * 0.55).min(18_000.0);
     ship.vy += (lift * vertical_speed - ship.vy) * (1.0 - (-dt * 5.0).exp());
     let next_altitude = ship.altitude + ship.vy * dt;
     ship.landing_blocked = (!ship.returning || ship.return_finding.is_some())
-        && manual_lift < 0.0 && descent_floor > 0.0 && next_altitude <= descent_floor;
+        && manual_lift < 0.0 && !can_land && next_altitude <= descent_floor;
     if ship.vy < 0.0 && next_altitude <= descent_floor {
-        ship.altitude = ship.altitude.min(descent_floor);
+        ship.altitude = descent_floor;
         ship.vy = 0.0;
     } else {
         ship.altitude = ATLANTIS_FLIGHT_CEILING_M.min(next_altitude);
@@ -297,7 +307,9 @@ fn step_dart_global_flight(ship: &mut AtlantisDartState, input: DartInput, dt: f
     ship.heading = dart_heading(nav.normal, nav.forward);
     ship.crossing_terrain_edge = false;
     ship.terrain_limited = false;
-    step_dart_altitude(ship, lift, input.lift, dt, 120.0);
+    ship.grounded = false;
+    ship.agl = ship.altitude;
+    step_dart_altitude(ship, lift, input.lift, dt, 120.0, false);
 
     let remaining = dart_surface_distance(nav.normal, home);
     if remaining <= 510.0 {
@@ -349,12 +361,14 @@ pub fn step_atlantis_dart(
     let target_distance = target_x.hypot(target_z);
     let standoff = if finding_offset.is_some() { FINDING_STANDOFF_M } else { 1.2 };
     let returning_to_pad = ship.returning && finding_offset.is_none();
+    let current_surface_alt = if distance <= 1.2 { 0.0 } else { terrain_clearance(ship.x, ship.z) - 4.0 };
+    let is_grounded = ship.grounded && ship.altitude <= current_surface_alt + 0.05;
     if ship.returning && target_distance > standoff {
         let turn_heading = target_x.atan2(-target_z);
         let diff = turn_heading - ship.heading;
         let shortest = diff.sin().atan2(diff.cos());
         ship.heading += shortest.clamp(-max_turn, max_turn);
-    } else if !ship.returning && ship.altitude > 0.0 {
+    } else if !ship.returning && !is_grounded && (ship.altitude - current_surface_alt) > 0.1 {
         ship.heading += input.turn * max_turn;
     }
     ship.heading = ship.heading.sin().atan2(ship.heading.cos());
@@ -369,6 +383,8 @@ pub fn step_atlantis_dart(
             let aligned = distance <= 1.2 && ship.vx.hypot(ship.vz) < 1.0;
             let cruise_height = if distance > 500.0 {
                 (distance * 0.45).min(30_000.0)
+            } else if distance > 1.2 {
+                12.0_f64.max(terrain_clearance(ship.x, ship.z))
             } else {
                 0.0
             };
@@ -395,7 +411,7 @@ pub fn step_atlantis_dart(
     if ship.crossing_terrain_edge && lift >= 0.0 {
         lift = 1.0;
     }
-    if ship.altitude < 12.0 && distance <= 1.2 && !ship.returning {
+    if is_grounded && lift <= 0.0 && !ship.returning {
         vx = 0.0;
         vz = 0.0;
     }
@@ -405,8 +421,10 @@ pub fn step_atlantis_dart(
     let next_x = ship.x + ship.vx * dt;
     let next_z = ship.z + ship.vz * dt;
     let next_distance = next_x.hypot(next_z);
+    let surface_next = terrain_clearance(next_x, next_z) - 4.0;
+    let req_alt = if returning_to_pad { terrain_clearance(next_x, next_z) } else { surface_next };
     let clear =
-        ship.altitude >= 200.0 || next_distance <= 1.2 || ship.altitude >= terrain_clearance(next_x, next_z);
+        ship.altitude >= 200.0 || next_distance <= 1.2 || ship.altitude >= req_alt;
     ship.terrain_limited =
         !returning_to_pad && !clear && (input.throttle != 0.0 || ship.returning);
     let regional_clear =
@@ -425,24 +443,32 @@ pub fn step_atlantis_dart(
         }
     }
     let pad_distance = ship.x.hypot(ship.z);
-    let region_floor = if pad_distance > local_range { regional_altitude } else { 0.0 };
-    let surface_floor = if ship.altitude < 200.0 {
-        terrain_clearance(ship.x, ship.z)
-    } else {
-        0.0
-    };
-    let descent_floor = if pad_distance <= 1.2 {
+    let can_land = pad_distance <= local_range;
+    let ground_alt = if pad_distance <= 1.2 {
         0.0
     } else {
-        12.0_f64.max(region_floor).max(surface_floor)
+        terrain_clearance(ship.x, ship.z) - 4.0
     };
-    step_dart_altitude(ship, lift, input.lift, dt, descent_floor);
+    let descent_floor = if !can_land {
+        regional_altitude
+    } else {
+        ground_alt
+    };
+    step_dart_altitude(ship, lift, input.lift, dt, descent_floor, can_land);
+    ship.agl = (ship.altitude - ground_alt).max(0.0);
+    ship.grounded = can_land && ship.altitude <= ground_alt + 0.05 && ship.vy <= 0.0 && lift <= 0.0;
     if ship.home_normal.is_some() && pad_distance >= 640.0 && ship.altitude >= regional_altitude {
         enter_dart_global_flight(ship);
+        ship.grounded = false;
+        ship.agl = ship.altitude;
     }
-    if ship.altitude == 0.0 && ship.vy <= 0.0 {
-        ship.x = 0.0;
-        ship.z = 0.0;
+    if ship.grounded {
+        ship.altitude = ground_alt;
+        ship.agl = 0.0;
+        if pad_distance <= 1.2 {
+            ship.x = 0.0;
+            ship.z = 0.0;
+        }
         ship.vx = 0.0;
         ship.vz = 0.0;
         ship.vy = 0.0;
@@ -461,8 +487,12 @@ pub fn compute_cockpit_pose(
     pad_z: f64,
 ) -> CockpitPose {
     let h_speed = ship.horizontal_speed();
-    let target_pitch = ship.vy.atan2((h_speed + 14.0).max(18.0)).clamp(-0.52, 0.52);
-    let target_roll = if ship.altitude > 0.0 {
+    let target_pitch = if ship.grounded {
+        0.0
+    } else {
+        ship.vy.atan2((h_speed + 14.0).max(18.0)).clamp(-0.52, 0.52)
+    };
+    let target_roll = if !ship.grounded && ship.agl > 0.2 {
         (-input.turn * 0.28).clamp(-0.34, 0.34)
     } else {
         0.0
@@ -503,6 +533,72 @@ pub fn compute_cockpit_pose(
         eye[0] + (r[0] * lx + u[0] * ly_v + b[0] * lz) * look_dist,
         eye[1] + (r[1] * lx + u[1] * ly_v + b[1] * lz) * look_dist,
         eye[2] + (r[2] * lx + u[2] * ly_v + b[2] * lz) * look_dist,
+    ];
+    CockpitPose { eye, target, up: u }
+}
+
+/// Computes the 3rd-person Chase Camera pose using the exact same pitched/rolled aircraft basis
+/// `(r, u, b)` as [`compute_cockpit_pose`], so turning, climbing, and rolling share cockpit feel.
+pub fn compute_dart_chase_pose(
+    ship: &mut AtlantisDartState,
+    input: DartInput,
+    dt: f64,
+    pad_x: f64,
+    pad_deck: f64,
+    pad_z: f64,
+    camera_yaw: f64,
+    camera_pitch: f64,
+    camera_zoom: f64,
+) -> CockpitPose {
+    let h_speed = ship.horizontal_speed();
+    let target_pitch = if ship.grounded {
+        0.0
+    } else {
+        ship.vy.atan2((h_speed + 14.0).max(18.0)).clamp(-0.52, 0.52)
+    };
+    let target_roll = if !ship.grounded && ship.agl > 0.2 {
+        (-input.turn * 0.28).clamp(-0.34, 0.34)
+    } else {
+        0.0
+    };
+    let blend = 1.0 - (-dt * 8.0).exp();
+    ship.cockpit_pitch += (target_pitch - ship.cockpit_pitch) * blend;
+    ship.cockpit_roll += (target_roll - ship.cockpit_roll) * blend;
+
+    let origin_x = if ship.global.is_some() { 0.0 } else { pad_x + ship.x };
+    let origin_y = pad_deck + 0.85 + ship.altitude;
+    let origin_z = if ship.global.is_some() { 0.0 } else { pad_z + ship.z };
+
+    let yaw = -ship.heading;
+    let (cy, sy) = (yaw.cos(), yaw.sin());
+    let (cp, sp) = (ship.cockpit_pitch.cos(), ship.cockpit_pitch.sin());
+    let (cr, sr) = (ship.cockpit_roll.cos(), ship.cockpit_roll.sin());
+
+    let r = [cy * cr + sy * sp * sr, sr * cp, -sy * cr + cy * sp * sr];
+    let u = [-cy * sr + sy * sp * cr, cr * cp, sr * sy + cy * sp * cr];
+    let b = [sy * cp, -sp, cy * cp];
+    ship.cockpit_up = u;
+
+    let (cyo, syo) = (camera_yaw.cos(), camera_yaw.sin());
+    let (cpo, spo) = (camera_pitch.cos(), camera_pitch.sin());
+    let cam_back = [
+        b[0] * cyo + r[0] * syo,
+        b[1] * cyo + r[1] * syo,
+        b[2] * cyo + r[2] * syo,
+    ];
+    let dist = 22.0 * camera_zoom.clamp(0.78, 2.4);
+    let horiz = dist * cpo;
+    let vert = dist * spo + 1.8;
+
+    let eye = [
+        origin_x + cam_back[0] * horiz + u[0] * vert,
+        origin_y + cam_back[1] * horiz + u[1] * vert,
+        origin_z + cam_back[2] * horiz + u[2] * vert,
+    ];
+    let target = [
+        origin_x - cam_back[0] * 24.0 + u[0] * 1.4,
+        origin_y - cam_back[1] * 24.0 + u[1] * 1.4,
+        origin_z - cam_back[2] * 24.0 + u[2] * 1.4,
     ];
     CockpitPose { eye, target, up: u }
 }
@@ -748,5 +844,78 @@ mod tests {
             .sqrt();
             assert!(clearance >= 0.40, "cockpit vertex too close to eye: d={clearance}");
         }
+    }
+
+    #[test]
+    fn chase_pose_matches_cockpit_pitch_roll_heading_and_forward_axis() {
+        let mut ship_cockpit = AtlantisDartState::boarded_at(0.35, None);
+        ship_cockpit.toggle_cockpit_view();
+        let mut ship_chase = AtlantisDartState::boarded_at(0.35, None);
+
+        let input = DartInput { throttle: 1.0, lift: 1.0, turn: 1.0 };
+        let mut p_cockpit = CockpitPose { eye: [0.0; 3], target: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut p_chase = CockpitPose { eye: [0.0; 3], target: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        for _ in 0..45 {
+            step_atlantis_dart(&mut ship_cockpit, input, 1.0 / 60.0, |_, _| 4.0);
+            step_atlantis_dart(&mut ship_chase, input, 1.0 / 60.0, |_, _| 4.0);
+            p_cockpit = compute_cockpit_pose(&mut ship_cockpit, input, 1.0 / 60.0, 20.0, 10.0, 12.0);
+            p_chase = compute_dart_chase_pose(&mut ship_chase, input, 1.0 / 60.0, 20.0, 10.0, 12.0, 0.0, 0.16, 1.0);
+        }
+        assert!(ship_chase.cockpit_pitch > 0.05);
+        assert!(ship_chase.cockpit_roll < -0.05);
+        for k in 0..3 {
+            assert!((p_chase.up[k] - p_cockpit.up[k]).abs() < 1e-6);
+        }
+        let f_cockpit = dart_unit([
+            p_cockpit.target[0] - p_cockpit.eye[0],
+            p_cockpit.target[1] - p_cockpit.eye[1],
+            p_cockpit.target[2] - p_cockpit.eye[2],
+        ]);
+        let f_chase = dart_unit([
+            p_chase.target[0] - p_chase.eye[0],
+            p_chase.target[1] - p_chase.eye[1],
+            p_chase.target[2] - p_chase.eye[2],
+        ]);
+        // Same horizontal course (pitch difference only from chase 0.16 camera angle)
+        assert!((f_cockpit[0].hypot(f_cockpit[2])).max(1e-5) > 0.1);
+        let h_dot = (f_cockpit[0] * f_chase[0] + f_cockpit[2] * f_chase[2])
+            / (f_cockpit[0].hypot(f_cockpit[2]) * f_chase[0].hypot(f_chase[2]));
+        assert!(h_dot > 0.99, "chase look heading must align with cockpit forward axis, got {h_dot}");
+    }
+
+    #[test]
+    fn manual_descent_touches_down_anywhere_within_local_terrain_and_relaunches() {
+        // 1. Flat terrain (~95m north of pad, inside 620m local range)
+        let mut ship = AtlantisDartState::boarded_at(0.0, None);
+        advance(&mut ship, DartInput { throttle: 1.0, lift: 1.0, turn: 0.0 }, 480, |_, _| 4.0);
+        assert!(ship.z < -70.0 && !ship.grounded && ship.agl > 10.0);
+
+        advance(&mut ship, DartInput { throttle: 0.0, lift: -1.0, turn: 0.0 }, 1200, |_, _| 4.0);
+        assert!(ship.grounded, "ship should touch down on flat local terrain");
+        assert_eq!(ship.agl, 0.0);
+        assert_eq!(ship.altitude, 0.0);
+        assert!(!ship.landing_blocked, "off-pad local landing should not block descent");
+        assert!(ship.z < -70.0, "off-pad touchdown must preserve landing position");
+
+        // Relaunch from off-pad spot
+        let landed_z = ship.z;
+        advance(&mut ship, DartInput { throttle: 1.0, lift: 1.0, turn: 0.0 }, 120, |_, _| 4.0);
+        assert!(!ship.grounded && ship.agl > 5.0 && ship.z < landed_z);
+
+        // 2. Elevated terrain (~3.5m above pad deck => clearance 7.5, ground_alt 3.5) & depressed terrain (-2.0)
+        advance(&mut ship, DartInput { throttle: 0.0, lift: -1.0, turn: 0.0 }, 1200, |_, z| if z < -50.0 { 7.5 } else { 4.0 });
+        assert!(ship.grounded && ship.agl == 0.0);
+        assert!((ship.altitude - 3.5).abs() < 1e-6);
+
+        // Trigger autopilot return from grounded off-pad spot back to (0, 0, 0)
+        ship.returning = true;
+        advance(&mut ship, DartInput::default(), 3600, |_, z| if z < -50.0 { 7.5 } else { 4.0 });
+        assert!(ship.grounded && ship.altitude == 0.0 && ship.agl == 0.0 && ship.x == 0.0 && ship.z == 0.0);
+
+        // Depressed terrain below pad deck (clearance 2.0 => ground_alt -2.0)
+        let mut valley = AtlantisDartState::boarded_at(0.0, None);
+        advance(&mut valley, DartInput { throttle: 1.0, lift: 1.0, turn: 0.0 }, 240, |_, _| 2.0);
+        advance(&mut valley, DartInput { throttle: 0.0, lift: -1.0, turn: 0.0 }, 1200, |_, _| 2.0);
+        assert!(valley.grounded && valley.agl == 0.0 && (valley.altitude - (-2.0)).abs() < 1e-6);
     }
 }
