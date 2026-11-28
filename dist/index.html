@@ -11193,6 +11193,26 @@ function fireElementalProjectile() {
 
     bootAll3dGlbAssets();
     bootLemuriaWasm().then(() => requestAnimationFrame(renderLoop));
+    // Deep Link & URL Hash Router for Storefront, Stripe, and Solana Pay Checkout
+    function checkUrlCheckoutRoutes() {
+      const hash = (window.location.hash || "").toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (hash.includes("checkout") || hash.includes("stripe") || hash.includes("solana") || params.has("checkout")) {
+        console.log("[Kuroshio Router] Activating In-Game Storefront Checkout:", hash);
+        setTimeout(() => {
+          if (typeof openAtlantisStoreModal === "function") {
+            openAtlantisStoreModal();
+            const qrBox = document.getElementById("pos-qr-box");
+            if (qrBox && (hash.includes("stripe") || hash.includes("solana"))) {
+              qrBox.style.display = "block";
+            }
+          }
+        }, 1200);
+      }
+    }
+    window.addEventListener("hashchange", checkUrlCheckoutRoutes);
+    window.addEventListener("load", checkUrlCheckoutRoutes);
+
     window.ClubScene = () => atlantisGround
       ? atlantisDungeonFloor ? 'Atlantis:dungeon:1' : 'Atlantis:surface'
       : 'Atlantis:surface';
