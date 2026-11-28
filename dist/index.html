@@ -1018,9 +1018,9 @@
     <div style="height:48px;display:flex;align-items:center;gap:16px;padding:0 16px">
       <strong>Dashboard · Game paused</strong>
       <button id="pause-dashboard-resume" type="button">Resume game · Esc</button>
-      <a href="https://heavenlybound-lite.pages.dev/" target="_blank" rel="noopener" style="color:#7cddf5">Open Lite separately</a>
+      <a href="http://127.0.0.1:8899/index.html" target="_blank" rel="noopener" style="color:#7cddf5" id="open-lite-separate-link">Open Lite separately</a>
     </div>
-    <iframe id="pause-dashboard-frame" title="HeavenlyBound Lite Dashboard" credentialless allow="autoplay; identity-credentials-get; fullscreen" style="border:0;width:100%;height:calc(100% - 48px)"></iframe>
+    <iframe id="pause-dashboard-frame" title="HeavenlyBound Lite Dashboard" allow="autoplay; identity-credentials-get; fullscreen" style="border:0;width:100%;height:calc(100% - 48px)"></iframe>
   </dialog>
   <dialog id="node-office-console" aria-label="Home Node office computer" style="margin:auto;width:min(1080px,96vw);max-height:90vh;overflow:auto;border:1px solid #43d4e5;border-radius:14px;background:#07101d;color:white;padding:22px;box-shadow:0 0 35px rgba(67,212,229,0.25)">
     <form method="dialog" style="float:right"><button type="submit" style="background:#13263e;border:1px solid #43d4e5;color:#43d4e5;padding:6px 14px;border-radius:8px;cursor:pointer">Close · Esc</button></form>
@@ -3580,18 +3580,18 @@ function fireElementalProjectile() {
     });
     function startLiveStationRadioIfUnmuted() {
       if (userPausedRadio || !sirenAudioEl || !sirenAudioEl.paused) return;
-      sirenAudioEl.loop = true;
+      sirenAudioEl.loop = false;
       if (!sirenAudioEl.getAttribute('src')) {
-        const url = getDefaultStationRadioUrl();
-        sirenAudioEl.src = url;
+        const base = getDefaultStationRadioUrl();
+        sirenAudioEl.src = `${base}?t=${Date.now()}`;
         const urlInput = document.getElementById('station-url');
-        if (urlInput) urlInput.value = url;
+        if (urlInput) urlInput.value = base;
       }
       const st = document.getElementById('station-status');
       if (st) st.textContent = 'Connecting to live radio…';
       sirenAudioEl.play().catch(() => {
-        if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && !sirenAudioEl.src.includes('127.0.0.1:8082')) {
-          sirenAudioEl.src = 'http://127.0.0.1:8082/live.mp3';
+        if (!sirenAudioEl.src.includes('radio.tr7n7t7.com')) {
+          sirenAudioEl.src = `https://radio.tr7n7t7.com/live.mp3?t=${Date.now()}`;
           sirenAudioEl.play().catch(() => {
             globalThis.CelestialOracle?.startCyberChoirFallback?.();
             if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
@@ -3606,17 +3606,26 @@ function fireElementalProjectile() {
     function toggleRadioPlay() {
       if (sirenAudioEl.paused) {
         userPausedRadio = false;
-        sirenAudioEl.loop = true;
+        sirenAudioEl.loop = false;
         if (!sirenAudioEl.getAttribute('src')) {
-          const url = getDefaultStationRadioUrl();
-          sirenAudioEl.src = url;
+          const base = getDefaultStationRadioUrl();
+          sirenAudioEl.src = `${base}?t=${Date.now()}`;
           const urlInput = document.getElementById('station-url');
-          if (urlInput) urlInput.value = url;
+          if (urlInput) urlInput.value = base;
         }
         sirenAudioEl.play().catch(() => {
-          globalThis.CelestialOracle?.startCyberChoirFallback?.();
-          const st = document.getElementById('station-status');
-          if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+          if (!sirenAudioEl.src.includes('radio.tr7n7t7.com')) {
+            sirenAudioEl.src = `https://radio.tr7n7t7.com/live.mp3?t=${Date.now()}`;
+            sirenAudioEl.play().catch(() => {
+              globalThis.CelestialOracle?.startCyberChoirFallback?.();
+              const st = document.getElementById('station-status');
+              if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+            });
+          } else {
+            globalThis.CelestialOracle?.startCyberChoirFallback?.();
+            const st = document.getElementById('station-status');
+            if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+          }
         });
       } else {
         userPausedRadio = true;
@@ -7422,10 +7431,17 @@ function fireElementalProjectile() {
     }
 
     const sirenAudioEl = document.getElementById('station-audio');
+    sirenAudioEl.loop = false;
     sirenAudioEl.volume = 0.45;
     sirenAudioEl.addEventListener("playing", () => updateRadioUI(true));
     sirenAudioEl.addEventListener("pause", () => updateRadioUI(false));
     sirenAudioEl.addEventListener("error", () => updateRadioUI(false));
+    sirenAudioEl.addEventListener("ended", () => {
+      if (userPausedRadio) return;
+      const base = getDefaultStationRadioUrl();
+      sirenAudioEl.src = `${base}?t=${Date.now()}`;
+      sirenAudioEl.play().catch(() => {});
+    });
 
     function tuneSirenChannel(code) {
       if (wasmExports && wasmExports.lemuria_wasm_tune_siren_channel) {
@@ -9491,17 +9507,24 @@ function fireElementalProjectile() {
     function tunePiRadioDirect() {
       const audioEl = document.getElementById('station-audio');
       if (audioEl) {
-        const url = getDefaultStationRadioUrl();
+        const base = getDefaultStationRadioUrl();
         userPausedRadio = false;
-        audioEl.loop = true;
-        audioEl.src = url;
+        audioEl.loop = false;
+        audioEl.src = `${base}?t=${Date.now()}`;
         const urlInput = document.getElementById('station-url');
-        if (urlInput) urlInput.value = url;
+        if (urlInput) urlInput.value = base;
         const st = document.getElementById('station-status');
-        if (st) st.textContent = `📻 Tuned to Seven Daughters 24/7 Siren Radio (${url})`;
+        if (st) st.textContent = `📻 Tuned to Seven Daughters 24/7 Siren Radio (${base})`;
         audioEl.play().catch(e => {
           console.warn(e);
-          if (st) st.textContent = 'Live stream unavailable — retrying fallback…';
+          if (!audioEl.src.includes('radio.tr7n7t7.com')) {
+            audioEl.src = `https://radio.tr7n7t7.com/live.mp3?t=${Date.now()}`;
+            audioEl.play().catch(() => {
+              if (st) st.textContent = 'Live stream unavailable — retrying fallback…';
+            });
+          } else if (st) {
+            st.textContent = 'Live stream unavailable — retrying fallback…';
+          }
         });
       }
     }

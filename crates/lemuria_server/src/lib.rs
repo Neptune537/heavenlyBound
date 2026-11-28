@@ -123,7 +123,7 @@ impl Default for WorldHub {
 pub struct ServerAppState {
     pub dist_dir: PathBuf,
     pub hub: Mutex<WorldHub>,
-    pub radio_upstream: String,
+    pub radio_upstreams: Vec<String>,
     pub office_upstream: String,
     pub http_client: reqwest::Client,
     pub stream_client: reqwest::Client,
@@ -131,11 +131,25 @@ pub struct ServerAppState {
 
 impl ServerAppState {
     pub fn new(dist_dir: PathBuf) -> Arc<Self> {
-        let radio_upstream = std::env::var("RADIO_UPSTREAM")
-            .unwrap_or_else(|_| "http://127.0.0.1:8082".to_string());
+        let radio_upstreams = std::env::var("RADIO_UPSTREAM")
+            .ok()
+            .map(|raw| {
+                raw.split(',')
+                    .map(|s| s.trim().trim_end_matches('/').to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| {
+                vec![
+                    "http://10.0.0.60:8082".to_string(),
+                    "https://radio.tr7n7t7.com".to_string(),
+                    "http://127.0.0.1:8082".to_string(),
+                ]
+            });
         let office_upstream = std::env::var("OFFICE_UPSTREAM")
             .unwrap_or_else(|_| "http://127.0.0.1:8899".to_string());
-        Self::with_upstreams(dist_dir, radio_upstream, office_upstream)
+        Self::with_radio_upstreams(dist_dir, radio_upstreams, office_upstream)
     }
 
     pub fn with_radio_upstream(dist_dir: PathBuf, radio_upstream: impl Into<String>) -> Arc<Self> {
@@ -147,19 +161,32 @@ impl ServerAppState {
         radio_upstream: impl Into<String>,
         office_upstream: impl Into<String>,
     ) -> Arc<Self> {
+        let single = radio_upstream.into().trim_end_matches('/').to_string();
+        Self::with_radio_upstreams(dist_dir, vec![single], office_upstream)
+    }
+
+    pub fn with_radio_upstreams(
+        dist_dir: PathBuf,
+        radio_upstreams: Vec<String>,
+        office_upstream: impl Into<String>,
+    ) -> Arc<Self> {
         let http_client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_secs(3))
+            .connect_timeout(std::time::Duration::from_millis(1500))
             .timeout(std::time::Duration::from_secs(10))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         let stream_client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_secs(3))
+            .connect_timeout(std::time::Duration::from_millis(1500))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Arc::new(Self {
             dist_dir,
             hub: Mutex::new(WorldHub::default()),
-            radio_upstream: radio_upstream.into().trim_end_matches('/').to_string(),
+            radio_upstreams: radio_upstreams
+                .into_iter()
+                .map(|u| u.trim().trim_end_matches('/').to_string())
+                .filter(|u| !u.is_empty())
+                .collect(),
             office_upstream: office_upstream.into().trim_end_matches('/').to_string(),
             http_client,
             stream_client,
@@ -550,80 +577,93 @@ async fn serve_relative_asset(dist_dir: &Path, rel: &str) -> Response {
 }
 
 async fn proxy_radio_status(State(state): State<Arc<ServerAppState>>) -> Response {
-    let target = format!("{}/api/status", state.radio_upstream);
-    match state.http_client.get(&target).send().await {
-        Ok(upstream) if upstream.status().is_success() => {
-            let content_type = upstream
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("application/json; charset=utf-8")
-                .to_string();
-            match upstream.bytes().await {
-                Ok(bytes) => {
-                    let mut resp = Response::new(Body::from(bytes));
-                    if let Ok(hv) = HeaderValue::from_str(&content_type) {
-                        resp.headers_mut().insert(header::CONTENT_TYPE, hv);
+    let mut last_error: Option<String> = None;
+    let mut last_status: Option<u16> = None;
+    for base in &state.radio_upstreams {
+        let target = format!("{base}/api/status");
+        match state.http_client.get(&target).send().await {
+            Ok(upstream) if upstream.status().is_success() => {
+                let content_type = upstream
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("application/json; charset=utf-8")
+                    .to_string();
+                match upstream.bytes().await {
+                    Ok(bytes) => {
+                        let mut resp = Response::new(Body::from(bytes));
+                        if let Ok(hv) = HeaderValue::from_str(&content_type) {
+                            resp.headers_mut().insert(header::CONTENT_TYPE, hv);
+                        }
+                        resp.headers_mut()
+                            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-store"));
+                        return resp;
                     }
-                    resp.headers_mut()
-                        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-store"));
-                    resp
+                    Err(err) => last_error = Some(err.to_string()),
                 }
-                Err(err) => (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    Json(json!({ "status": "unavailable", "error": err.to_string() })),
-                )
-                    .into_response(),
             }
+            Ok(upstream) => last_status = Some(upstream.status().as_u16()),
+            Err(err) => last_error = Some(err.to_string()),
         }
-        Ok(upstream) => (
+    }
+    if let Some(code) = last_status {
+        (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({
-                "status": "unavailable",
-                "upstream_status": upstream.status().as_u16()
-            })),
+            Json(json!({ "status": "unavailable", "upstream_status": code })),
         )
-            .into_response(),
-        Err(err) => (
+            .into_response()
+    } else {
+        (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({ "status": "unavailable", "error": err.to_string() })),
+            Json(json!({ "status": "unavailable", "error": last_error.unwrap_or_else(|| "no radio upstreams configured".into()) })),
         )
-            .into_response(),
+            .into_response()
     }
 }
 
 async fn proxy_radio_live(State(state): State<Arc<ServerAppState>>) -> Response {
-    let target = format!("{}/live.mp3", state.radio_upstream);
-    match state.stream_client.get(&target).send().await {
-        Ok(upstream) if upstream.status().is_success() => {
-            let content_type = upstream
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("audio/mpeg")
-                .to_string();
-            let content_len = upstream.headers().get(header::CONTENT_LENGTH).cloned();
-            let mut resp = Response::new(Body::from_stream(upstream.bytes_stream()));
-            if let Ok(hv) = HeaderValue::from_str(&content_type) {
-                resp.headers_mut().insert(header::CONTENT_TYPE, hv);
+    let mut last_error: Option<String> = None;
+    for base in &state.radio_upstreams {
+        let target = format!("{base}/live.mp3");
+        match state.stream_client.get(&target).send().await {
+            Ok(upstream) if upstream.status().is_success() => {
+                let content_type = upstream
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("audio/mpeg")
+                    .to_string();
+                let content_len = upstream.headers().get(header::CONTENT_LENGTH).cloned();
+                let mut resp = Response::new(Body::from_stream(upstream.bytes_stream()));
+                if let Ok(hv) = HeaderValue::from_str(&content_type) {
+                    resp.headers_mut().insert(header::CONTENT_TYPE, hv);
+                }
+                if let Some(len) = content_len {
+                    resp.headers_mut().insert(header::CONTENT_LENGTH, len);
+                }
+                resp.headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-store"));
+                resp.headers_mut()
+                    .insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+                resp.headers_mut()
+                    .insert(header::ACCEPT_RANGES, HeaderValue::from_static("none"));
+                resp.headers_mut()
+                    .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+                resp.headers_mut().insert(
+                    header::HeaderName::from_static("cross-origin-resource-policy"),
+                    HeaderValue::from_static("cross-origin"),
+                );
+                return resp;
             }
-            if let Some(len) = content_len {
-                resp.headers_mut().insert(header::CONTENT_LENGTH, len);
-            }
-            resp.headers_mut()
-                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-store"));
-            resp.headers_mut()
-                .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
-            resp
+            Ok(upstream) => last_error = Some(format!("upstream returned {}", upstream.status())),
+            Err(err) => last_error = Some(err.to_string()),
         }
-        Ok(upstream) => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("Radio stream upstream returned {}", upstream.status()),
-        )
-            .into_response(),
-        Err(err) => (StatusCode::SERVICE_UNAVAILABLE, format!("Radio stream unavailable: {err}"))
-            .into_response(),
     }
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        format!("Radio stream unavailable: {}", last_error.unwrap_or_else(|| "no upstreams".into())),
+    )
+        .into_response()
 }
 
 async fn proxy_office_upstream(
@@ -688,6 +728,10 @@ async fn proxy_office_metrics(State(state): State<Arc<ServerAppState>>) -> Respo
     proxy_office_upstream(&state, "/metrics", "text/plain; version=0.0.4; charset=utf-8").await
 }
 
+async fn proxy_office_lite_app(State(state): State<Arc<ServerAppState>>) -> Response {
+    proxy_office_upstream(&state, "/index.html?embed=heavenlybound", "text/html; charset=utf-8").await
+}
+
 pub fn build_router(state: Arc<ServerAppState>) -> Router {
     Router::new()
         .route("/health", get(get_health))
@@ -697,6 +741,8 @@ pub fn build_router(state: Arc<ServerAppState>) -> Router {
         .route("/api/office/blackboard-wall.png", get(proxy_office_blackboard_wall))
         .route("/api/office/grafana", get(proxy_office_grafana_page))
         .route("/api/office/metrics", get(proxy_office_metrics))
+        .route("/lite", get(proxy_office_lite_app))
+        .route("/lite/", get(proxy_office_lite_app))
         .route("/orbital-lab", get(orbital_lab::page))
         .route("/ability-lab", get(ability_lab::page))
         .route("/flight-log", get(flight_log::show).post(flight_log::add))
@@ -860,6 +906,65 @@ mod tests {
         assert_eq!(down_status.status(), StatusCode::SERVICE_UNAVAILABLE);
         let down_mp3 = reqwest::get(format!("http://{down_addr}/api/radio/live.mp3")).await.unwrap();
         assert_eq!(down_mp3.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn radio_proxy_fails_over_to_next_healthy_upstream() {
+        let dead_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dead_addr = dead_listener.local_addr().unwrap();
+        drop(dead_listener);
+
+        let healthy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let healthy_addr = healthy_listener.local_addr().unwrap();
+        let healthy_router = Router::new()
+            .route(
+                "/api/status",
+                get(|| async {
+                    Json(json!({
+                        "status": "online",
+                        "live": true,
+                        "now_playing": { "title": "Live And Die" }
+                    }))
+                }),
+            )
+            .route(
+                "/live.mp3",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "audio/mpeg")],
+                        b"ID3\x04\x00FAILOVER_MP3".as_slice(),
+                    )
+                }),
+            );
+        tokio::spawn(async move {
+            axum::serve(healthy_listener, healthy_router).await.unwrap();
+        });
+
+        let dist_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../dist");
+        let app_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let app_addr = app_listener.local_addr().unwrap();
+        let state = ServerAppState::with_radio_upstreams(
+            dist_dir,
+            vec![format!("http://{dead_addr}"), format!("http://{healthy_addr}")],
+            "http://127.0.0.1:8899",
+        );
+        tokio::spawn(async move {
+            axum::serve(app_listener, build_router(state)).await.unwrap();
+        });
+
+        let status_resp = reqwest::get(format!("http://{app_addr}/api/radio/status")).await.unwrap();
+        assert_eq!(status_resp.status(), StatusCode::OK);
+        let status_json: Value = serde_json::from_slice(&status_resp.bytes().await.unwrap()).unwrap();
+        assert_eq!(status_json["now_playing"]["title"], Value::String("Live And Die".into()));
+
+        let mp3_resp = reqwest::get(format!("http://{app_addr}/api/radio/live.mp3")).await.unwrap();
+        assert_eq!(mp3_resp.status(), StatusCode::OK);
+        assert_eq!(
+            mp3_resp.headers().get(header::ACCEPT_RANGES).and_then(|v| v.to_str().ok()),
+            Some("none")
+        );
+        assert_eq!(&mp3_resp.bytes().await.unwrap()[5..17], b"FAILOVER_MP3");
     }
 
     #[tokio::test]

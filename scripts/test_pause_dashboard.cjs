@@ -15,14 +15,15 @@ test('pause loads Lite lazily, resumes and rejects foreign frame commands',async
   await window.GameDashboard.open();
   assert.ok(window.GameDashboard.paused);
   assert.ok(nodes['dashboard-pause'].open);
-  assert.equal(nodes['pause-dashboard-frame'].src,'https://heavenlybound-lite.pages.dev/?embed=heavenlybound');
+  const expectedOrigin = new URL(nodes['pause-dashboard-frame'].src).origin;
+  assert.ok(nodes['pause-dashboard-frame'].src.includes('embed=heavenlybound'));
   const message=events.message[0];
   message({origin:'https://evil.example',source:nodes['pause-dashboard-frame'].contentWindow,data:{type:'kuroshio-dashboard-resume'}});
   assert.ok(window.GameDashboard.paused);
-  message({origin:'https://heavenlybound-lite.pages.dev',source:{},data:{type:'kuroshio-dashboard-resume'}});
+  message({origin:expectedOrigin,source:{},data:{type:'kuroshio-dashboard-resume'}});
   assert.ok(window.GameDashboard.paused);
   clock=110;
-  message({origin:'https://heavenlybound-lite.pages.dev',source:nodes['pause-dashboard-frame'].contentWindow,data:{type:'kuroshio-dashboard-resume'}});
+  message({origin:expectedOrigin,source:nodes['pause-dashboard-frame'].contentWindow,data:{type:'kuroshio-dashboard-resume'}});
   assert.ok(!window.GameDashboard.paused);
   assert.equal(changes.at(-1).duration,100);
 });

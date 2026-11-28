@@ -2,9 +2,9 @@
   let paused = false, openedAt = 0, loaded = false;
   // Prefer local relative dashboard bundle if present to avoid 403 on Cloudflare Pages
   const locOrigin = window.location?.origin || '';
-  const dashboardURL = locOrigin.includes('localhost') || locOrigin.includes('127.0.0.1') || locOrigin.includes('web.app') || locOrigin.includes('firebaseapp.com')
-    ? (locOrigin + '/lite/?embed=heavenlybound')
-    : 'https://heavenlybound-lite.pages.dev/?embed=heavenlybound';
+  const isLocal = locOrigin.includes('localhost') || locOrigin.includes('127.0.0.1');
+  const officeBase = isLocal ? 'http://127.0.0.1:8899/index.html' : 'https://lite.tr7n7t7.com/index.html';
+  const dashboardURL = `${officeBase}?embed=heavenlybound&parentOrigin=${encodeURIComponent(locOrigin)}`;
   const origin = new URL(dashboardURL).origin;
   let dialog, frame, trigger;
   async function open() {

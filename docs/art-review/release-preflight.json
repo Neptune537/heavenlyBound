@@ -2,7 +2,7 @@
   "assets": {
     "avatar_bytes": 245608,
     "avatar_sha256": "fbc5de744fdcc55f2c300c3bf102670bba6da76acbc63f80e01be27cf9382a14",
-    "client_sha256": "86df556964d03b99c0acae62b1de1ea66b68e1657d09a2fb0a51c127a75bb66a",
+    "client_sha256": "0e5514448e92d18ea4fd8a28ef0b1e8dbff61966d39a6a03122a9606d4966cb7",
     "region_credit": "USGS, USDA, The National Map: Orthoimagery. January 09, 2025.",
     "region_layers": 3,
     "region_manifest_sha256": "1adf86f3ce51d41ed22288a68560d641d7d371fc5da444f2e42ab5a25446d1d8",
@@ -13,7 +13,7 @@
     "region_has_credit": true,
     "region_has_three_lods": true
   },
-  "generated_unix_s": 1795589684,
+  "generated_unix_s": 1795617619,
   "pending_acceptance": [
     "Android frame time and memory",
     "Quest 3 frame time and input",
@@ -29,6 +29,10 @@
     },
     "goose/heavenlybound_audit.goose": {
       "output": "{\"policy\":\"KUROSHIO_ZERO_JS_PY_RUST_GOOSE_V1\",\"stations\":11,\"clubs\":4,\"zero_python\":true,\"passed\":true}",
+      "passed": true
+    },
+    "local_browser_route": {
+      "output": "{\"ready\":\"complete\",\"title\":\"TR7N7T7 // REINCARNATED IN A DIFFERENT WORLD (NAUTILUS 3D)\",\"hasCanvas\":true,\"w\":1280,\"h\":657} (png_bytes=300773, exceptions=[])",
       "passed": true
     },
     "zero_flutter_invariant": {
