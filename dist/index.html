@@ -1917,7 +1917,7 @@
         <div id="pos-qr-box" style="display:none; margin-top:10px; padding:10px; background:#020913; border:1px dashed #00f2fe; border-radius:6px; text-align:center;">
           <div style="font-size:11px; font-weight:800; color:#00f2fe; margin-bottom:6px;">📲 SCAN ON PHONE TO PAY WITH GOOGLE PAY / APPLE PAY</div>
           <div style="display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap;">
-            <img id="pos-qr-img" src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=https%3A%2F%2Ftr7n7t7.com%3Fmode%3Dpos" alt="Scan QR Code to Pay" style="border:3px solid #00ff9d; border-radius:8px; width:140px; height:140px; background:#fff;" />
+            <img id="pos-qr-img" src="assets/pos_qr_code.png" alt="Scan QR Code to Pay" style="border:3px solid #00ff9d; border-radius:8px; width:140px; height:140px; background:#fff;" />
             <div style="text-align:left; max-width:280px; font-size:9.5px; color:#c7ecff; line-height:1.4;">
               <b>No card reader needed on the Pi!</b><br/>
               Customers simply point their iPhone or Android camera at this QR code to open this exact checkout cart on their own phone, where 1-tap Google Pay / Apple Pay processes instantly.
@@ -4428,7 +4428,75 @@ function fireElementalProjectile() {
       return tex;
     }
 
-    const globeRenderSpec = { version: 1, sunDirection: [0.55, 0.70, -0.45], cloudDriftTurnsPerSecond: 0.028 };
+    // Astronomical Real-Time Sun Calculation (Low-precision solar coordinates, J2000 epoch)
+    function computeSolarVector(date = new Date()) {
+      const year = date.getUTCFullYear();
+      const month = date.getUTCMonth() + 1;
+      const day = date.getUTCDate();
+      const hour = date.getUTCHours() + date.getUTCMinutes() / 60.0 + date.getUTCSeconds() / 3600.0;
+      const a = Math.floor((14 - month) / 12);
+      const y = year + 4800 - a;
+      const m = month + 12 * a - 3;
+      const jdn = day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045;
+      const jd = jdn + (hour - 12.0) / 24.0;
+      const d = jd - 2451545.0; // days since J2000.0
+
+      const M = ((357.5291 + 0.98560028 * d) % 360) * Math.PI / 180.0;
+      const C = (1.9148 * Math.sin(M) + 0.0200 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) * Math.PI / 180.0;
+      const L_sun = (((280.4665 + 0.98560028 * d) * Math.PI / 180.0) + C) % (2 * Math.PI);
+      const eps = (23.439 - 0.00000036 * d) * Math.PI / 180.0;
+
+      const sin_dec = Math.sin(eps) * Math.sin(L_sun);
+      const dec = Math.asin(sin_dec);
+      const ra = Math.atan2(Math.cos(eps) * Math.sin(L_sun), Math.cos(L_sun));
+      const gmst = (((280.46061837 + 360.98564736629 * d) % 360) * Math.PI / 180.0);
+
+      const subLatDeg = dec * 180.0 / Math.PI;
+      const subLonDeg = ((ra - gmst) * 180.0 / Math.PI + 180.0) % 360.0 - 180.0;
+
+      const latRad = subLatDeg * Math.PI / 180.0;
+      const lonRad = subLonDeg * Math.PI / 180.0;
+      const globeSun = [
+        Math.cos(latRad) * Math.cos(lonRad),
+        Math.sin(latRad),
+        -Math.cos(latRad) * Math.sin(lonRad)
+      ];
+
+      return { subLatDeg, subLonDeg, globeSun };
+    }
+
+    // Convert ECEF / Globe Sun vector to Local Tangent Frame (East, Up, South)
+    function computeLocalSunVector(globeSun, latDeg, lonDeg) {
+      const lat = latDeg * Math.PI / 180.0;
+      const lon = lonDeg * Math.PI / 180.0;
+      const east = [-Math.sin(lon), 0, -Math.cos(lon)];
+      const up = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)];
+      const south = [Math.sin(lat) * Math.cos(lon), -Math.cos(lat), -Math.sin(lat) * Math.sin(lon)];
+
+      const lx = east[0] * globeSun[0] + east[2] * globeSun[2];
+      const ly = up[0] * globeSun[0] + up[1] * globeSun[1] + up[2] * globeSun[2];
+      const lz = south[0] * globeSun[0] + south[1] * globeSun[1] + south[2] * globeSun[2];
+
+      const len = Math.hypot(lx, ly, lz) || 1.0;
+      return [lx / len, ly / len, lz / len];
+    }
+
+    const globeRenderSpec = { 
+      version: 1, 
+      sunDirection: [0.55, 0.70, -0.45], 
+      cloudDriftTurnsPerSecond: 0.028,
+      lastSunUpdateMs: 0
+    };
+
+    function updateRealTimeSun() {
+      const now = Date.now();
+      if (now - globeRenderSpec.lastSunUpdateMs < 10000) return;
+      globeRenderSpec.lastSunUpdateMs = now;
+      const { globeSun } = computeSolarVector(new Date(now));
+      globeRenderSpec.sunDirection = globeSun;
+    }
+    updateRealTimeSun();
+
     fetch('assets/globe-render-v1.json').then(response => {
       if (!response.ok) throw new Error(`Globe contract HTTP ${response.status}`);
       return response.json();
@@ -4437,7 +4505,6 @@ function fireElementalProjectile() {
           !Array.isArray(spec.sunDirection) || spec.sunDirection.length !== 3 ||
           !spec.sunDirection.every(Number.isFinite) ||
           !Number.isFinite(spec.cloudDriftTurnsPerSecond)) throw new Error('Invalid globe contract');
-      globeRenderSpec.sunDirection = spec.sunDirection;
       globeRenderSpec.cloudDriftTurnsPerSecond = spec.cloudDriftTurnsPerSecond;
     }).catch(error => console.warn('Nautilus globe contract:', error));
     const earthTextures = {
@@ -4448,8 +4515,8 @@ function fireElementalProjectile() {
     };
 
     const totemReelUrl = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-      ? 'http://127.0.0.1:8080/media/latest_reel.mp4'
-      : 'https://radio.tr7n7t7.com/media/latest_reel.mp4';
+      ? 'http://127.0.0.1:8081/media/latest_reel.mp4'
+      : 'https://radio.tr7n7t7.com/media/latest_reel.mp4?v=2';
     const totemVideoEl = document.createElement('video');
     totemVideoEl.crossOrigin = 'anonymous';
     totemVideoEl.loop = true;
@@ -6827,20 +6894,13 @@ function fireElementalProjectile() {
       return createMeshVao(v);
     }
 
-    // High-Detail Directional Sun Disk in Space
+    // High-Detail Directional Sun Disk in Space (Anchored at unit distance, positioned dynamically in drawMesh)
     function buildSunDiskMesh() {
       const v = [];
-      const SUN_DIST = 2800.0;
-      // Directional Sun Vector: (0.55, 0.70, -0.45) normalized
-      const L = [0.55, 0.70, -0.45];
-      const len = Math.hypot(L[0], L[1], L[2]);
-      const sx = (L[0] / len) * SUN_DIST;
-      const sy = (L[1] / len) * SUN_DIST;
-      const sz = (L[2] / len) * SUN_DIST;
-      // Multi-layer glowing solar disk & corona halo
-      pushBox(v, sx, sy, sz, 140.0, 140.0, 140.0, 1.0, 1.0, 0.95, 0.99); // intense core
-      pushBox(v, sx, sy, sz, 260.0, 260.0, 260.0, 1.0, 0.88, 0.55, 0.98); // inner corona
-      pushBox(v, sx, sy, sz, 420.0, 420.0, 420.0, 0.95, 0.65, 0.25, 0.96); // outer atmospheric glow
+      // Multi-layer glowing solar disk & corona halo centered at origin
+      pushBox(v, 0, 0, 0, 140.0, 140.0, 140.0, 1.0, 1.0, 0.95, 0.99); // intense core
+      pushBox(v, 0, 0, 0, 260.0, 260.0, 260.0, 1.0, 0.88, 0.55, 0.98); // inner corona
+      pushBox(v, 0, 0, 0, 420.0, 420.0, 420.0, 0.95, 0.65, 0.25, 0.96); // outer atmospheric glow
       return createMeshVao(v);
     }
 
@@ -8326,15 +8386,49 @@ function fireElementalProjectile() {
       const now = Date.now();
       if (now < atlantisWeather.nextRequest) return;
       atlantisWeather.nextRequest = now + 5 * 60000;
+      // 1. Try Primary NOAA / NWS Aviation Station KHOU
       try {
         const response = await fetch('https://api.weather.gov/stations/KHOU/observations/latest', {
-          headers: { Accept: 'application/geo+json' }, signal: AbortSignal.timeout(8000),
+          headers: { Accept: 'application/geo+json' }, signal: AbortSignal.timeout(6000),
         });
-        if (!response.ok) return;
-        const observation = parseAtlantisObservation((await response.json()).properties, Date.now());
-        if (observation && observation.time >= (atlantisWeather.observation?.time ?? 0)) atlantisWeather.observation = observation;
-      } catch {
-        // The renderer uses the labeled simulation when the station feed is unavailable.
+        if (response.ok) {
+          const observation = parseAtlantisObservation((await response.json()).properties, Date.now());
+          if (observation && observation.time >= (atlantisWeather.observation?.time ?? 0)) {
+            atlantisWeather.observation = observation;
+            atlantisWeather.source = 'NOAA KHOU';
+            return;
+          }
+        }
+      } catch {}
+
+      // 2. High-Reliability Open-Meteo Global WMO Forecast & Observation Fallback (WGS84 ECEF Houston Anchor)
+      try {
+        const lat = atlantisGlobeAnchor?.lat ?? 29.61;
+        const lon = atlantisGlobeAnchor?.lon ?? -95.22;
+        const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=cloud_cover,wind_speed_10m,wind_direction_10m`;
+        const omResp = await fetch(omUrl, { signal: AbortSignal.timeout(6000) });
+        if (omResp.ok) {
+          const omData = await omResp.json();
+          const curr = omData.current;
+          if (curr && Number.isFinite(curr.cloud_cover)) {
+            const time = Date.parse(curr.time + 'Z') || Date.now();
+            const cover = Math.max(0.0, Math.min(1.0, curr.cloud_cover / 100.0));
+            const speedMps = (curr.wind_speed_10m ?? 10) / 3.6;
+            const headingDeg = curr.wind_direction_10m ?? 180;
+            const rad = headingDeg * Math.PI / 180.0;
+            const drift = Math.min(60, speedMps) * 0.0007;
+            atlantisWeather.observation = {
+              time,
+              cover,
+              hasWind: true,
+              vx: drift * Math.sin(rad),
+              vz: -drift * Math.cos(rad)
+            };
+            atlantisWeather.source = 'Open-Meteo';
+          }
+        }
+      } catch (err) {
+        // Fallback to graceful labeled simulation if WAN partition occurs
       }
     }
 
@@ -8353,20 +8447,29 @@ function fireElementalProjectile() {
       weather.offsetX = (weather.offsetX + weather.vx * dt) % 1;
       weather.offsetZ = (weather.offsetZ + weather.vz * dt) % 1;
       const status = document.getElementById('atlantis-weather-status');
-      const label = fresh ? 'KHOU ' + new Date(observation.time).toISOString().slice(11, 16) + ' UTC' +
+      const srcName = weather.source || 'NOAA KHOU';
+      const label = fresh ? `${srcName} ` + new Date(observation.time).toISOString().slice(11, 16) + ' UTC · Cloud ' + Math.round(weather.cover * 100) + '%' +
         (observation.hasWind ? '' : ' · simulated wind') : 'Sky simulated · observation unavailable';
       if (status.textContent !== label) status.textContent = label;
       status.hidden = Boolean(atlantisDart);
+    }
+
+    function getLocalSunDirection() {
+      const lat = atlantisGlobeAnchor?.lat ?? 29.61;
+      const lon = atlantisGlobeAnchor?.lon ?? -95.22;
+      return computeLocalSunVector(globeRenderSpec.sunDirection, lat, lon);
     }
 
     function drawDaySky(viewProj, eyePosition, now, opacity, atlantis = false, fullSky = false) {
       const sky = fullSky ? meshes.flightSkydome : meshes.daySkydome;
       if (!sky || opacity <= 0) return;
       if (atlantis) updateAtlantisSky(now);
+      updateRealTimeSun();
+      const localSun = getLocalSunDirection();
       gl.useProgram(skydomeProg);
       gl.uniformMatrix4fv(uSkydomeViewProj, false, viewProj);
       gl.uniform3fv(uSkydomeCamPos, eyePosition);
-      gl.uniform3f(uSkydomeSunDir, 0.52, 0.78, -0.34);
+      gl.uniform3fv(uSkydomeSunDir, localSun);
       gl.uniform1f(uSkydomeTime, now * 0.001);
       gl.uniform1f(uSkydomeOpacity, opacity);
       const baseCover = atlantis ? atlantisWeather.cover : 0.45;
@@ -8446,6 +8549,7 @@ function fireElementalProjectile() {
     }
 
     function drawEarth(viewProj, eyePosition, now, localFlight = false) {
+      updateRealTimeSun();
       gl.useProgram(earthProg);
       gl.uniformMatrix4fv(uEarthViewProj, false, viewProj);
       const earthModelMat = mat4Model(0, 0, 0, 0, 1.0, 1.0, 1.0);
@@ -10452,7 +10556,8 @@ function fireElementalProjectile() {
               gl.uniformMatrix4fv(uWaterViewProj, false, viewProj);
               gl.uniformMatrix4fv(uWaterModel, false, mat4Model(0, 0, 0));
               gl.uniform3fv(uWaterCamPos, eyePosition);
-              gl.uniform3f(uWaterSunDir, 0.52, 0.78, -0.34);
+              const localSun = getLocalSunDirection();
+              gl.uniform3fv(uWaterSunDir, localSun);
               gl.uniform1f(uWaterTime, now * 0.001);
 
               gl.bindVertexArray(meshes.riverWater.vao);
@@ -10758,10 +10863,18 @@ function fireElementalProjectile() {
             // =========================================================================
             // PLANETARY GLOBE ORBITAL OVERVIEW MODE
             // =========================================================================
-            // 1. Draw Directional Glowing Sun Disk & Starfield in Space
+            // 1. Draw Directional Glowing Sun Disk & Starfield in Space at Real Astronomical Coordinates
             gl.useProgram(prog);
             if (meshes.sunDisk) {
-              drawMesh(meshes.sunDisk, mat4Model(0, 0, 0));
+              const sunDist = 2800.0;
+              const sDir = globeRenderSpec.sunDirection;
+              const sLen = Math.hypot(sDir[0], sDir[1], sDir[2]) || 1.0;
+              const sunMat = mat4Model(
+                (sDir[0] / sLen) * sunDist,
+                (sDir[1] / sLen) * sunDist,
+                (sDir[2] / sLen) * sunDist
+              );
+              drawMesh(meshes.sunDisk, sunMat);
             }
 
             // 2. Draw Photorealistic NASA Blue Marble Earth with Specular Ocean, City Lights & Rayleigh Limb Glow
