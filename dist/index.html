@@ -4162,9 +4162,9 @@ function fireElementalProjectile() {
         vec4 specTex = texture(u_specMap, v_uv);
         vec4 lightsTex = texture(u_lightsMap, v_uv);
 
-        // Volumetric drifting cloud deck with slow orbital rotation
+        // Volumetric drifting cloud deck with real-time planetary eastward jet-stream drift (~1.15e-6 turns/sec)
         vec2 cloudUv1 = vec2(v_uv.x + u_time * u_cloudDrift * 0.001, v_uv.y);
-        vec2 cloudUv2 = vec2(v_uv.x + u_time * u_cloudDrift * 0.0015 + 0.12, v_uv.y);
+        vec2 cloudUv2 = vec2(v_uv.x + u_time * u_cloudDrift * 0.0013 + 0.12, v_uv.y);
         vec4 cloudTex1 = texture(u_cloudsMap, cloudUv1);
         vec4 cloudTex2 = texture(u_cloudsMap, cloudUv2);
         float cloudAlpha = clamp(cloudTex1.r * 1.05 + cloudTex2.r * 0.25, 0.0, 1.0);
@@ -4478,10 +4478,17 @@ function fireElementalProjectile() {
       return [lx / len, ly / len, lz / len];
     }
 
+    // Real-Time Planetary Cloud Drift:
+    // Earth's global atmospheric zonal wind moves at an average relative eastward speed of ~45 km/h (12.5 m/s)
+    // Relative to Earth's circumference (40,075 km), one full atmospheric rotation relative to ground takes ~37.1 days.
+    // That equals ~3.11e-7 revolutions per second (0.000000311 rev/s).
+    // In shader: u_time (seconds) * u_cloudDrift * 0.001 -> u_cloudDrift = 0.000311
+    const REAL_TIME_GLOBE_CLOUD_DRIFT = 0.000311;
+
     const globeRenderSpec = { 
       version: 1, 
       sunDirection: [0.55, 0.70, -0.45], 
-      cloudDriftTurnsPerSecond: 0.028,
+      cloudDriftTurnsPerSecond: REAL_TIME_GLOBE_CLOUD_DRIFT,
       lastSunUpdateMs: 0
     };
 

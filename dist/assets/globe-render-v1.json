@@ -4,7 +4,7 @@
   "equatorialRadiusMeters": 6378137,
   "inverseFlattening": 298.257223563,
   "sunDirection": [0.55, 0.70, -0.45],
-  "cloudDriftTurnsPerSecond": 0.028,
+  "cloudDriftTurnsPerSecond": 0.000311,
   "textures": {
     "day": "assets/earth_atmos_2048.jpg",
     "specular": "assets/earth_specular_2048.jpg",
