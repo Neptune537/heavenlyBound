@@ -4425,7 +4425,8 @@ function fireElementalProjectile() {
       return tex;
     }
 
-    // Astronomical Real-Time Sun Calculation (Low-precision solar coordinates, J2000 epoch)
+    // Astronomical Real-Time Ephemeris Calculation (Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn)
+    // Low-precision Keplerian/Brown orbits referenced to J2000.0 epoch
     function computeSolarVector(date = new Date()) {
       const year = date.getUTCFullYear();
       const month = date.getUTCMonth() + 1;
@@ -4438,28 +4439,125 @@ function fireElementalProjectile() {
       const jd = jdn + (hour - 12.0) / 24.0;
       const d = jd - 2451545.0; // days since J2000.0
 
-      const M = ((357.5291 + 0.98560028 * d) % 360) * Math.PI / 180.0;
-      const C = (1.9148 * Math.sin(M) + 0.0200 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) * Math.PI / 180.0;
-      const L_sun = (((280.4665 + 0.98560028 * d) * Math.PI / 180.0) + C) % (2 * Math.PI);
+      // GMST and Obliquity
+      const gmst = (((280.46061837 + 360.98564736629 * d) % 360) * Math.PI / 180.0);
       const eps = (23.439 - 0.00000036 * d) * Math.PI / 180.0;
 
-      const sin_dec = Math.sin(eps) * Math.sin(L_sun);
-      const dec = Math.asin(sin_dec);
-      const ra = Math.atan2(Math.cos(eps) * Math.sin(L_sun), Math.cos(L_sun));
-      const gmst = (((280.46061837 + 360.98564736629 * d) % 360) * Math.PI / 180.0);
+      // 1. Sun
+      const M_sun = ((357.5291 + 0.98560028 * d) % 360) * Math.PI / 180.0;
+      const C_sun = (1.9148 * Math.sin(M_sun) + 0.0200 * Math.sin(2 * M_sun) + 0.0003 * Math.sin(3 * M_sun)) * Math.PI / 180.0;
+      const L_sun = (((280.4665 + 0.98560028 * d) * Math.PI / 180.0) + C_sun) % (2 * Math.PI);
 
-      const subLatDeg = dec * 180.0 / Math.PI;
-      const subLonDeg = ((ra - gmst) * 180.0 / Math.PI + 180.0) % 360.0 - 180.0;
+      const sin_dec_sun = Math.sin(eps) * Math.sin(L_sun);
+      const dec_sun = Math.asin(sin_dec_sun);
+      const ra_sun = Math.atan2(Math.cos(eps) * Math.sin(L_sun), Math.cos(L_sun));
 
-      const latRad = subLatDeg * Math.PI / 180.0;
-      const lonRad = subLonDeg * Math.PI / 180.0;
+      const subLatSunDeg = dec_sun * 180.0 / Math.PI;
+      const subLonSunDeg = ((ra_sun - gmst) * 180.0 / Math.PI + 180.0) % 360.0 - 180.0;
+      const latSunRad = subLatSunDeg * Math.PI / 180.0;
+      const lonSunRad = subLonSunDeg * Math.PI / 180.0;
       const globeSun = [
-        Math.cos(latRad) * Math.cos(lonRad),
-        Math.sin(latRad),
-        -Math.cos(latRad) * Math.sin(lonRad)
+        Math.cos(latSunRad) * Math.cos(lonSunRad),
+        Math.sin(latSunRad),
+        -Math.cos(latSunRad) * Math.sin(lonSunRad)
       ];
 
-      return { subLatDeg, subLonDeg, globeSun };
+      // 2. Moon (Brown/Schlyter fundamental arguments)
+      const L_moon = ((218.316 + 13.176396 * d) % 360) * Math.PI / 180.0;
+      const M_moon = ((134.963 + 13.064993 * d) % 360) * Math.PI / 180.0;
+      const F_moon = ((93.272 + 13.229350 * d) % 360) * Math.PI / 180.0;
+      const D_moon = ((297.850 + 12.190749 * d) % 360) * Math.PI / 180.0;
+
+      const lon_moon = L_moon + (6.289 * Math.sin(M_moon) - 1.274 * Math.sin(M_moon - 2*D_moon) + 0.658 * Math.sin(2*D_moon) - 0.186 * Math.sin(M_sun)) * Math.PI / 180.0;
+      const lat_moon = (5.128 * Math.sin(F_moon) + 0.280 * Math.sin(M_moon + F_moon) + 0.277 * Math.sin(M_moon - F_moon)) * Math.PI / 180.0;
+
+      const sin_dec_m = Math.sin(lat_moon) * Math.cos(eps) + Math.cos(lat_moon) * Math.sin(eps) * Math.sin(lon_moon);
+      const dec_m = Math.asin(sin_dec_m);
+      const y_ra_m = Math.cos(lat_moon) * Math.sin(lon_moon) * Math.cos(eps) - Math.sin(lat_moon) * Math.sin(eps);
+      const x_ra_m = Math.cos(lat_moon) * Math.cos(lon_moon);
+      const ra_m = Math.atan2(y_ra_m, x_ra_m);
+
+      const subLatMoonDeg = dec_m * 180.0 / Math.PI;
+      const subLonMoonDeg = ((ra_m - gmst) * 180.0 / Math.PI + 180.0) % 360.0 - 180.0;
+      const latMoonRad = subLatMoonDeg * Math.PI / 180.0;
+      const lonMoonRad = subLonMoonDeg * Math.PI / 180.0;
+      const globeMoon = [
+        Math.cos(latMoonRad) * Math.cos(lonMoonRad),
+        Math.sin(latMoonRad),
+        -Math.cos(latMoonRad) * Math.sin(lonMoonRad)
+      ];
+
+      // 3. Planets (Mercury, Venus, Mars, Jupiter, Saturn)
+      // Heliocentric to geocentric transformation
+      const x_earth = -Math.cos(L_sun);
+      const y_earth = -Math.sin(L_sun);
+      const z_earth = 0.0;
+
+      const planetKepler = {
+        mercury: { N: 48.3313, i: 7.0047, w: 29.1241, a: 0.387098, e: 0.205635, M0: 168.6562, dM: 4.0923344368 },
+        venus:   { N: 76.6799, i: 3.3946, w: 54.8910, a: 0.723330, e: 0.006773, M0: 48.0052,  dM: 1.6021302244 },
+        mars:    { N: 49.5574, i: 1.8497, w: 286.5016, a: 1.523688, e: 0.093405, M0: 18.6021,  dM: 0.5240207766 },
+        jupiter: { N: 100.4542, i: 1.3030, w: 273.8777, a: 5.20256, e: 0.048498, M0: 19.8950,  dM: 0.0830853001 },
+        saturn:  { N: 113.6634, i: 2.4886, w: 339.3939, a: 9.55475, e: 0.055546, M0: 316.9670, dM: 0.0334442282 }
+      };
+
+      const planets = {};
+      for (const [pname, p] of Object.entries(planetKepler)) {
+        const Mp = ((p.M0 + p.dM * d) % 360) * Math.PI / 180.0;
+        const Ep = Mp + p.e * Math.sin(Mp) * (1.0 + p.e * Math.cos(Mp));
+        const xv = p.a * (Math.cos(Ep) - p.e);
+        const yv = p.a * Math.sqrt(1.0 - p.e * p.e) * Math.sin(Ep);
+        const v = Math.atan2(yv, xv);
+        const r = Math.hypot(xv, yv);
+
+        const N_rad = p.N * Math.PI / 180.0;
+        const i_rad = p.i * Math.PI / 180.0;
+        const w_rad = p.w * Math.PI / 180.0;
+
+        const xh = r * (Math.cos(N_rad) * Math.cos(v + w_rad) - Math.sin(N_rad) * Math.sin(v + w_rad) * Math.cos(i_rad));
+        const yh = r * (Math.sin(N_rad) * Math.cos(v + w_rad) + Math.cos(N_rad) * Math.sin(v + w_rad) * Math.cos(i_rad));
+        const zh = r * (Math.sin(v + w_rad) * Math.sin(i_rad));
+
+        const xg = xh - x_earth;
+        const yg = yh - y_earth;
+        const zg = zh - z_earth;
+
+        const xe = xg;
+        const ye = yg * Math.cos(eps) - zg * Math.sin(eps);
+        const ze = yg * Math.sin(eps) + zg * Math.cos(eps);
+
+        const dist = Math.hypot(xe, ye, ze) || 1.0;
+        const ra_p = Math.atan2(ye, xe);
+        const dec_p = Math.asin(ze / dist);
+
+        const subLatP = dec_p * 180.0 / Math.PI;
+        const subLonP = ((ra_p - gmst) * 180.0 / Math.PI + 180.0) % 360.0 - 180.0;
+        const latPRad = subLatP * Math.PI / 180.0;
+        const lonPRad = subLonP * Math.PI / 180.0;
+
+        planets[pname] = {
+          subLat: subLatP,
+          subLon: subLonP,
+          distAU: dist,
+          direction: [
+            Math.cos(latPRad) * Math.cos(lonPRad),
+            Math.sin(latPRad),
+            -Math.cos(latPRad) * Math.sin(lonPRad)
+          ]
+        };
+      }
+
+      return {
+        subLatDeg: subLatSunDeg,
+        subLonDeg: subLonSunDeg,
+        globeSun,
+        moon: {
+          subLat: subLatMoonDeg,
+          subLon: subLonMoonDeg,
+          direction: globeMoon
+        },
+        planets
+      };
     }
 
     // Convert ECEF / Globe Sun vector to Local Tangent Frame (East, Up, South)
@@ -4496,8 +4594,10 @@ function fireElementalProjectile() {
       const now = Date.now();
       if (now - globeRenderSpec.lastSunUpdateMs < 10000) return;
       globeRenderSpec.lastSunUpdateMs = now;
-      const { globeSun } = computeSolarVector(new Date(now));
-      globeRenderSpec.sunDirection = globeSun;
+      const ephemeris = computeSolarVector(new Date(now));
+      globeRenderSpec.sunDirection = ephemeris.globeSun;
+      globeRenderSpec.moon = ephemeris.moon;
+      globeRenderSpec.planets = ephemeris.planets;
     }
     updateRealTimeSun();
 
@@ -6898,14 +6998,83 @@ function fireElementalProjectile() {
       return createMeshVao(v);
     }
 
-    // High-Detail Directional Sun Disk in Space (Anchored at unit distance, positioned dynamically in drawMesh)
+    // Procedural UV Sphere generator for celestial bodies (Sun, Moon, Planets)
+    // Uses 10 floats per vertex: [x, y, z, nx, ny, nz, r, g, b, a]
+    function buildSphereMesh(radius, lats = 24, lons = 36, r = 1.0, g = 1.0, b = 1.0, a = 0.23) {
+      const vertices = [];
+      for (let i = 0; i < lats; i++) {
+        const theta1 = (i / lats) * Math.PI;
+        const theta2 = ((i + 1) / lats) * Math.PI;
+        const sinT1 = Math.sin(theta1), cosT1 = Math.cos(theta1);
+        const sinT2 = Math.sin(theta2), cosT2 = Math.cos(theta2);
+
+        for (let j = 0; j < lons; j++) {
+          const phi1 = (j / lons) * Math.PI * 2;
+          const phi2 = ((j + 1) / lons) * Math.PI * 2;
+          const sinP1 = Math.sin(phi1), cosP1 = Math.cos(phi1);
+          const sinP2 = Math.sin(phi2), cosP2 = Math.cos(phi2);
+
+          // 4 quad corners
+          const n1 = [sinT1 * cosP1, cosT1, sinT1 * sinP1];
+          const n2 = [sinT2 * cosP1, cosT2, sinT2 * sinP1];
+          const n3 = [sinT2 * cosP2, cosT2, sinT2 * sinP2];
+          const n4 = [sinT1 * cosP2, cosT1, sinT1 * sinP2];
+
+          const p1 = [n1[0] * radius, n1[1] * radius, n1[2] * radius];
+          const p2 = [n2[0] * radius, n2[1] * radius, n2[2] * radius];
+          const p3 = [n3[0] * radius, n3[1] * radius, n3[2] * radius];
+          const p4 = [n4[0] * radius, n4[1] * radius, n4[2] * radius];
+
+          // Two triangles: (p1, p2, p3) and (p1, p3, p4)
+          for (const [p, n] of [[p1, n1], [p2, n2], [p3, n3], [p1, n1], [p3, n3], [p4, n4]]) {
+            vertices.push(p[0], p[1], p[2], n[0], n[1], n[2], r, g, b, a);
+          }
+        }
+      }
+      return createMeshVao(vertices);
+    }
+
+    // High-Detail Directional Sun Sphere with Radiant Corona (lightPanel emissive a=0.23)
     function buildSunDiskMesh() {
-      const v = [];
-      // Multi-layer glowing solar disk & corona halo centered at origin
-      pushBox(v, 0, 0, 0, 140.0, 140.0, 140.0, 1.0, 1.0, 0.95, 0.99); // intense core
-      pushBox(v, 0, 0, 0, 260.0, 260.0, 260.0, 1.0, 0.88, 0.55, 0.98); // inner corona
-      pushBox(v, 0, 0, 0, 420.0, 420.0, 420.0, 0.95, 0.65, 0.25, 0.96); // outer atmospheric glow
-      return createMeshVao(v);
+      // Photorealistic glowing solar photosphere (radius ~70.0 in orbital scale)
+      return buildSphereMesh(70.0, 32, 48, 1.0, 0.98, 0.92, 0.23);
+    }
+
+    // High-Detail Moon Sphere (Lunar regolith basalt grey/silver, radius ~19.0)
+    function buildMoonMesh() {
+      return buildSphereMesh(19.0, 24, 36, 0.82, 0.83, 0.85, 0.95);
+    }
+
+    // High-Detail Planet Sphere (custom radius and calibrated spectral albedo)
+    function buildPlanetMesh(radius, r, g, b) {
+      return buildSphereMesh(radius, 20, 32, r, g, b, 0.23);
+    }
+
+    // Saturn Ring System (circumstellar disk)
+    function buildSaturnRingMesh(innerRadius = 26.0, outerRadius = 45.0, segments = 64) {
+      const vertices = [];
+      const ny = 1.0;
+      for (let j = 0; j < segments; j++) {
+        const phi1 = (j / segments) * Math.PI * 2;
+        const phi2 = ((j + 1) / segments) * Math.PI * 2;
+        const c1 = Math.cos(phi1), s1 = Math.sin(phi1);
+        const c2 = Math.cos(phi2), s2 = Math.sin(phi2);
+
+        const p1 = [c1 * innerRadius, 0.0, s1 * innerRadius];
+        const p2 = [c1 * outerRadius, 0.0, s1 * outerRadius];
+        const p3 = [c2 * outerRadius, 0.0, s2 * outerRadius];
+        const p4 = [c2 * innerRadius, 0.0, s2 * innerRadius];
+
+        // Top face
+        for (const p of [p1, p2, p3, p1, p3, p4]) {
+          vertices.push(p[0], p[1], p[2], 0, 1, 0, 0.88, 0.82, 0.65, 0.85);
+        }
+        // Bottom face
+        for (const p of [p1, p3, p2, p1, p4, p3]) {
+          vertices.push(p[0], p[1], p[2], 0, -1, 0, 0.88, 0.82, 0.65, 0.85);
+        }
+      }
+      return createMeshVao(vertices);
     }
 
     // Builds SGP4 Orbital Satellite Trails & Snap Map Social Activity Heatmaps
@@ -7228,6 +7397,13 @@ function fireElementalProjectile() {
       surveillanceRingSat: buildSurveillanceRingMesh(0.0, 0.95, 1.0),
       orbitalPlatform: buildOrbitalStationMesh(),
       sunDisk: buildSunDiskMesh(),
+      moonMesh: buildMoonMesh(),
+      planetMercury: buildPlanetMesh(9.0, 0.78, 0.76, 0.74),
+      planetVenus: buildPlanetMesh(17.0, 1.0, 0.94, 0.80),
+      planetMars: buildPlanetMesh(12.0, 1.0, 0.44, 0.22),
+      planetJupiter: buildPlanetMesh(36.0, 0.92, 0.82, 0.68),
+      planetSaturn: buildPlanetMesh(25.0, 0.95, 0.88, 0.65),
+      saturnRing: buildSaturnRingMesh(30.0, 52.0),
       stealthBomber: buildStealthBomberMesh(),
       bombExplosion: buildBombExplosionMesh(),
       nautilusGlobe: buildPhotorealisticEarthMesh(180.0),
@@ -10867,9 +11043,10 @@ function fireElementalProjectile() {
             // =========================================================================
             // PLANETARY GLOBE ORBITAL OVERVIEW MODE
             // =========================================================================
-            // 1. Draw Directional Glowing Sun Disk & Starfield in Space at Real Astronomical Coordinates
+            // 1. Draw Celestial Sphere Bodies: Real Astronomical Sun, Moon & Solar System Planets
             gl.useProgram(prog);
-            if (meshes.sunDisk) {
+            // 1A. Glowing Sun Photosphere (high-emissive solar sphere at orbital distance)
+            if (meshes.sunDisk && globeRenderSpec.sunDirection) {
               const sunDist = 2800.0;
               const sDir = globeRenderSpec.sunDirection;
               const sLen = Math.hypot(sDir[0], sDir[1], sDir[2]) || 1.0;
@@ -10879,6 +11056,45 @@ function fireElementalProjectile() {
                 (sDir[2] / sLen) * sunDist
               );
               drawMesh(meshes.sunDisk, sunMat);
+            }
+
+            // 1B. Real-Time Moon at Geocentric Ephemeris Coordinates
+            if (meshes.moonMesh && globeRenderSpec.moon && globeRenderSpec.moon.direction) {
+              const moonDist = 580.0; // Realistic visible scale in orbital camera view
+              const mDir = globeRenderSpec.moon.direction;
+              const mLen = Math.hypot(mDir[0], mDir[1], mDir[2]) || 1.0;
+              const moonMat = mat4Model(
+                (mDir[0] / mLen) * moonDist,
+                (mDir[1] / mLen) * moonDist,
+                (mDir[2] / mLen) * moonDist
+              );
+              drawMesh(meshes.moonMesh, moonMat);
+            }
+
+            // 1C. Solar System Planets (Mercury, Venus, Mars, Jupiter, Saturn)
+            if (globeRenderSpec.planets) {
+              const pMap = [
+                { id: 'mercury', mesh: meshes.planetMercury, dist: 3100.0 },
+                { id: 'venus',   mesh: meshes.planetVenus,   dist: 3300.0 },
+                { id: 'mars',    mesh: meshes.planetMars,    dist: 3500.0 },
+                { id: 'jupiter', mesh: meshes.planetJupiter, dist: 4000.0 },
+                { id: 'saturn',  mesh: meshes.planetSaturn,  dist: 4400.0, ring: meshes.saturnRing }
+              ];
+              for (const p of pMap) {
+                const pData = globeRenderSpec.planets[p.id];
+                if (p.mesh && pData && pData.direction) {
+                  const pDir = pData.direction;
+                  const pLen = Math.hypot(pDir[0], pDir[1], pDir[2]) || 1.0;
+                  const px = (pDir[0] / pLen) * p.dist;
+                  const py = (pDir[1] / pLen) * p.dist;
+                  const pz = (pDir[2] / pLen) * p.dist;
+                  const pMat = mat4Model(px, py, pz);
+                  drawMesh(p.mesh, pMat);
+                  if (p.ring) {
+                    drawMesh(p.ring, pMat);
+                  }
+                }
+              }
             }
 
             // 2. Draw Photorealistic NASA Blue Marble Earth with Specular Ocean, City Lights & Rayleigh Limb Glow
