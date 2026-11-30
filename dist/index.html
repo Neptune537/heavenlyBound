@@ -3593,17 +3593,16 @@ function fireElementalProjectile() {
         if (!sirenAudioEl.src.includes('radio.tr7n7t7.com')) {
           sirenAudioEl.src = `https://radio.tr7n7t7.com/live.mp3?t=${Date.now()}`;
           sirenAudioEl.play().catch(() => {
-            globalThis.CelestialOracle?.startCyberChoirFallback?.();
-            if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+            if (st) st.textContent = 'Live radio stream reconnecting…';
           });
         } else {
-          globalThis.CelestialOracle?.startCyberChoirFallback?.();
-          if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+          if (st) st.textContent = 'Live radio stream reconnecting…';
         }
       });
     }
 
     function toggleRadioPlay() {
+      globalThis.CelestialOracle?.stopCyberChoirFallback?.();
       if (sirenAudioEl.paused) {
         userPausedRadio = false;
         sirenAudioEl.loop = false;
@@ -3617,14 +3616,12 @@ function fireElementalProjectile() {
           if (!sirenAudioEl.src.includes('radio.tr7n7t7.com')) {
             sirenAudioEl.src = `https://radio.tr7n7t7.com/live.mp3?t=${Date.now()}`;
             sirenAudioEl.play().catch(() => {
-              globalThis.CelestialOracle?.startCyberChoirFallback?.();
               const st = document.getElementById('station-status');
-              if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+              if (st) st.textContent = 'Live radio stream reconnecting…';
             });
           } else {
-            globalThis.CelestialOracle?.startCyberChoirFallback?.();
             const st = document.getElementById('station-status');
-            if (st) st.textContent = 'Live stream unavailable — Cyber-Choir ambient fallback active.';
+            if (st) st.textContent = 'Live radio stream reconnecting…';
           }
         });
       } else {
@@ -4511,7 +4508,7 @@ function fireElementalProjectile() {
       dayMap: createTexture('assets/earth_atmos_2048.jpg', 20, 50, 110),
       specMap: createTexture('assets/earth_specular_2048.jpg', 255, 255, 255),
       lightsMap: createTexture('assets/earth_lights_2048.png', 0, 0, 0),
-      cloudsMap: createTexture('assets/earth_clouds_1024.png', 200, 200, 200)
+      cloudsMap: createTexture('assets/earth_clouds_2048.png', 200, 200, 200)
     };
 
     const totemReelUrl = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)

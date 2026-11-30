@@ -9,6 +9,6 @@
     "day": "assets/earth_atmos_2048.jpg",
     "specular": "assets/earth_specular_2048.jpg",
     "lights": "assets/earth_lights_2048.png",
-    "clouds": "assets/earth_clouds_1024.png"
+    "clouds": "assets/earth_clouds_2048.png"
   }
 }
