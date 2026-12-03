@@ -1984,6 +1984,7 @@
   };
 
   root.HerdrOffice = exported;
+  root.CarouselOffice = exported;
   if (typeof module !== 'undefined') {
     module.exports = exported;
   }

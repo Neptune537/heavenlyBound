@@ -68,6 +68,25 @@ pub extern "C" fn lemuria_wasm_ingest_telemetry_track(len: usize, now_ms: f64) -
     })
 }
 
+/// Ingests the owner-authenticated venture spatial response from the host.
+/// The host copies JSON into `lemuria_wasm_telemetry_input_ptr()` before calling.
+#[no_mangle]
+pub extern "C" fn lemuria_wasm_ingest_venture_spatial(len: usize) -> u32 {
+    if len > 65_536 { return 0; }
+    TELEMETRY_RING_BUFFER.with(|buffer| {
+        let buffer = buffer.borrow();
+        let Ok(decoded) = venture_spatial::decode_territories(&buffer[..len]) else { return 0 };
+        with_runtime(|rt| {
+            if decoded.sequence <= rt.venture_spatial_sequence { return 0; }
+            rt.gods_eye.entities.retain(|entity| !matches!(entity.telemetry, nautilus_world::GodsEyeTelemetryKind::VentureTerritory { .. }));
+            let count = decoded.entities.len() as u32;
+            rt.gods_eye.entities.extend(decoded.entities);
+            rt.venture_spatial_sequence = decoded.sequence;
+            count
+        })
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn lemuria_wasm_expire_telemetry_tracks(now_ms: f64) {
     if now_ms.is_finite() && now_ms >= 0.0 {
@@ -82,6 +101,7 @@ pub mod celestial_oracle;
 pub mod components;
 mod continuity;
 pub mod herdr_office;
+pub mod venture_spatial;
 pub use components::{
     CinemaScheduleSlot, CinemaServerOption, CinemaTheaterState, MarketplaceItem, MarketplaceTab,
     SevenDaughtersRadioHost, TheaterRadioState,
@@ -1148,6 +1168,7 @@ struct GlobalLemuriaRuntime {
     grounded_venue_overlays: Vec<AnchoredSpatialOverlay>,
     vr_rig_pose_ecef: [f64; 3],
     gods_eye: GodsEyeGlobalState,
+    venture_spatial_sequence: u64,
     studio_workshop: StudioWorkshopTelemetry,
     cinema_theater: CinemaTheaterState,
     last_printable_stl: Vec<u8>,
@@ -1291,6 +1312,7 @@ where
             grounded_venue_overlays,
             vr_rig_pose_ecef: initial_rig_ecef,
             gods_eye: GodsEyeGlobalState::awaiting_live_feeds(),
+            venture_spatial_sequence: 0,
             studio_workshop,
             cinema_theater,
             last_printable_stl,

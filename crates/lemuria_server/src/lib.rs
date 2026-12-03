@@ -10,7 +10,7 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         Path as AxumPath, State,
     },
-    http::{header, HeaderValue, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
     Json, Router,
@@ -728,6 +728,39 @@ async fn proxy_office_metrics(State(state): State<Arc<ServerAppState>>) -> Respo
     proxy_office_upstream(&state, "/metrics", "text/plain; version=0.0.4; charset=utf-8").await
 }
 
+async fn proxy_venture_path(state: Arc<ServerAppState>, headers: HeaderMap, path: &'static str) -> Response {
+    let Some(auth) = headers.get(header::AUTHORIZATION) else { return StatusCode::UNAUTHORIZED.into_response() };
+    let Ok(office_url) = reqwest::Url::parse(&state.office_upstream) else { return StatusCode::SERVICE_UNAVAILABLE.into_response() };
+    if office_url.scheme() != "http" || !matches!(office_url.host_str(), Some("127.0.0.1" | "localhost" | "::1" | "[::1]")) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    let target = format!("{}/api/office/venture/{path}", state.office_upstream);
+    match state.http_client.get(target).header(header::AUTHORIZATION, auth.clone()).send().await {
+        Ok(upstream) => {
+            let status = upstream.status();
+            match upstream.bytes().await {
+                Ok(bytes) => {
+                    let mut response = Response::new(Body::from(bytes));
+                    *response.status_mut() = status;
+                    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                    response
+                }
+                Err(_) => StatusCode::BAD_GATEWAY.into_response(),
+            }
+        }
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
+async fn proxy_venture_strategic(State(state): State<Arc<ServerAppState>>, headers: HeaderMap) -> Response {
+    proxy_venture_path(state, headers, "strategic").await
+}
+
+async fn proxy_venture_spatial(State(state): State<Arc<ServerAppState>>, headers: HeaderMap) -> Response {
+    proxy_venture_path(state, headers, "spatial").await
+}
+
 async fn proxy_office_lite_app(State(state): State<Arc<ServerAppState>>) -> Response {
     proxy_office_upstream(&state, "/index.html?embed=heavenlybound", "text/html; charset=utf-8").await
 }
@@ -741,6 +774,8 @@ pub fn build_router(state: Arc<ServerAppState>) -> Router {
         .route("/api/office/blackboard-wall.png", get(proxy_office_blackboard_wall))
         .route("/api/office/grafana", get(proxy_office_grafana_page))
         .route("/api/office/metrics", get(proxy_office_metrics))
+        .route("/api/venture/strategic", get(proxy_venture_strategic))
+        .route("/api/venture/spatial", get(proxy_venture_spatial))
         .route("/lite", get(proxy_office_lite_app))
         .route("/lite/", get(proxy_office_lite_app))
         .route("/orbital-lab", get(orbital_lab::page))

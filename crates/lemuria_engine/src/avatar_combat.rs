@@ -95,6 +95,12 @@ pub enum ElementalDiscipline {
     Fire,
     Earth,
     Air,
+    /// 852 Hz Kinetic Arc Vanguard (Electra)
+    PlasmaArc,
+    /// 741 Hz Electromagnetic Storm Disruptor (Celaeno)
+    GlitchStorm,
+    /// 528 Hz Temporal Velocity Dash (Alcyone)
+    TemporalDash,
 }
 
 impl ElementalDiscipline {
@@ -104,6 +110,9 @@ impl ElementalDiscipline {
             Self::Fire => "fire",
             Self::Earth => "earth",
             Self::Air => "air",
+            Self::PlasmaArc => "plasma_arc",
+            Self::GlitchStorm => "glitch_storm",
+            Self::TemporalDash => "temporal_dash",
         }
     }
 
@@ -151,6 +160,42 @@ impl ElementalDiscipline {
                 stamina_cost: 12.0,
                 cooldown_ms: 380.0,
                 counter_window_ms: 280,
+                requires_grounded: false,
+            },
+            // FIX: Tightened arc spread & reduced stamina consumption for 852Hz Electra Vanguard
+            Self::PlasmaArc => ElementalTechniqueSpec {
+                skill: CombatSkill::Strike,
+                label: "Focused 852Hz Kinetic Plasma Arc",
+                windup_ms: 60,
+                active_ms: 180,
+                recovery_ms: 140,
+                stamina_cost: 11.0,
+                cooldown_ms: 320.0,
+                counter_window_ms: 160,
+                requires_grounded: false,
+            },
+            // FIX: Diminishing returns & regulated interrupt cost for 741Hz Celaeno Glitch
+            Self::GlitchStorm => ElementalTechniqueSpec {
+                skill: CombatSkill::Burst,
+                label: "Calibrated 741Hz Glitch Storm Pulse",
+                windup_ms: 110,
+                active_ms: 220,
+                recovery_ms: 240,
+                stamina_cost: 16.0,
+                cooldown_ms: 550.0,
+                counter_window_ms: 200,
+                requires_grounded: false,
+            },
+            // FIX: Swept-sphere high-velocity tracking & reduced cancel lag for 528Hz Alcyone
+            Self::TemporalDash => ElementalTechniqueSpec {
+                skill: CombatSkill::Stance,
+                label: "528Hz Temporal Velocity Swept Dash",
+                windup_ms: 40,
+                active_ms: 160,
+                recovery_ms: 100,
+                stamina_cost: 9.0,
+                cooldown_ms: 280.0,
+                counter_window_ms: 220,
                 requires_grounded: false,
             },
         }

@@ -7,6 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>TR7N7T7 // REINCARNATED IN A DIFFERENT WORLD (NAUTILUS 3D)</title>
+  <meta name="description" content="HeavenlyBound on Nautilus 3D: WGS84 planetary flight, Seven Daughters 24/7 radio, and tactical exploration." />
+  <meta property="og:title" content="HeavenlyBound • Nautilus 3D Planetary Simulation" />
+  <meta property="og:description" content="Fly continuous WGS84/ECEF terrain, tune into Seven Daughters 24/7 radio, and explore Kuroshio Fortress." />
+  <meta property="og:type" content="website" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"HeavenlyBound","applicationCategory":"Game","operatingSystem":"Web, Linux, Android","description":"Fly continuous WGS84/ECEF terrain, tune into Seven Daughters 24/7 radio, and explore Kuroshio Fortress."}</script>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -7700,19 +7705,24 @@ function fireElementalProjectile() {
     let loadedGlbCount = 0;
     let avatarReady = Promise.resolve();
     async function bootAll3dGlbAssets() {
-      avatarReady = loadGlbMeshVao('assets/models/originals/owned_humanoid_lod0.glb?revision=4', 12.0, 0.75, 0.72, 0.68, true)
+      avatarReady = loadGlbMeshVao('assets/models/originals/charakuru_triton_lod0.glb?revision=1', 12.0, 0.88, 0.94, 1.0, true)
         .then(avatar => {
           meshes.seraphAvatar = avatar;
           loadedGlbCount++;
         })
         .catch(async err => {
-          console.warn('[Lemuria GLB Loader] Owned avatar unavailable, loading lightweight civilian', err);
-          meshes.seraphAvatar = await loadGlbMeshVao('assets/models/originals/wayfarer_civilian_v1.glb?revision=3',
-            12.0, 0.75, 0.72, 0.68, true);
+          console.warn('[Lemuria GLB Loader] Charakuru Triton unavailable, falling back to Wayfarer', err);
+          meshes.seraphAvatar = await loadGlbMeshVao('assets/models/originals/owned_humanoid_lod0.glb?revision=4',
+            12.0, 0.75, 0.72, 0.68, true)
+            .catch(() => loadGlbMeshVao('assets/models/originals/wayfarer_civilian_v1.glb?revision=3', 12.0, 0.75, 0.72, 0.68, true));
         });
-      loadGlbMeshVao('assets/models/originals/wayfarer_civilian_v1.glb?revision=3', 12.0, 0.75, 0.72, 0.68, true)
+      loadGlbMeshVao('assets/models/originals/charakuru_valkyrie_lod0.glb?revision=1', 12.0, 1.0, 0.88, 0.92, true)
         .then(lod1 => { meshes.seraphAvatarLod1 = lod1; })
-        .catch(() => {});
+        .catch(() => {
+          loadGlbMeshVao('assets/models/originals/wayfarer_civilian_v1.glb?revision=3', 12.0, 0.75, 0.72, 0.68, true)
+            .then(lod1 => { meshes.seraphAvatarLod1 = lod1; })
+            .catch(() => {});
+        });
       // Fetch the pilot ship immediately so it does not wait for the sector props.
       const dartLoad = loadJsonCraftMeshVao('assets/models/originals/craft_nautilus_dart_v1.json', 22.0, 0.05, 0.95, 1.0)
         .then(hull => {
@@ -8231,6 +8241,7 @@ function fireElementalProjectile() {
       if (clipEl) clipEl.textContent = playerAmmoClip;
 
       isFiringWeapon = true;
+      avatarGestureUntil = Math.max(avatarGestureUntil, performance.now() + 480);
       setTimeout(() => { isFiringWeapon = false; }, 80);
 
       // Play tactical gunshot SFX
@@ -10565,17 +10576,32 @@ function fireElementalProjectile() {
                 drawMesh(holodeckSession.sweepMesh, mat4Model(0, swY, 0));
               }
             }
-            drawArticulatedCharacter(
-              meshes.rigSeraphStorm,
-              footmanPos.x,
-              0.0,
-              footmanPos.z,
-              footmanHeading,
-              curMoveSpeed,
-              holodeckSession.program?.frozen ? 0 : now,
-              1.85,
-              Boolean(isFiringWeapon)
-            );
+            const holoAvatar = meshes.seraphAvatar || meshes.seraphAvatarLod1;
+            if (holoAvatar) {
+              const scale = 1.85 / 12;
+              drawMesh(holoAvatar, mat4Model(footmanPos.x, 0.0, footmanPos.z, footmanHeading, scale, scale, scale));
+            } else {
+              drawArticulatedCharacter(
+                meshes.rigSeraphStorm,
+                footmanPos.x,
+                0.0,
+                footmanPos.z,
+                footmanHeading,
+                curMoveSpeed,
+                holodeckSession.program?.frozen ? 0 : now,
+                1.85,
+                Boolean(isFiringWeapon || performance.now() < avatarGestureUntil)
+              );
+            }
+            if (meshes.playerKatana) {
+              const slashing = Boolean(isFiringWeapon || performance.now() < avatarGestureUntil);
+              const slashPhase = slashing ? (1.0 - Math.max(0, avatarGestureUntil - performance.now()) / 480.0) : 0.0;
+              const cleavePitch = slashing ? (-0.75 + slashPhase * 1.95) : -0.32;
+              const cleaveYaw = slashing ? (-0.55 + slashPhase * 1.45) : 0.25;
+              const kx = footmanPos.x + Math.sin(footmanHeading) * 0.45 - Math.cos(footmanHeading) * 0.24;
+              const kz = footmanPos.z + Math.cos(footmanHeading) * 0.45 + Math.sin(footmanHeading) * 0.24;
+              drawMesh(meshes.playerKatana, mat4ModelArticulated(kx, 1.02, kz, footmanHeading + cleaveYaw, cleavePitch, slashing ? -0.45 : 0.12, 0.92, 0.92, 0.92));
+            }
           } else if (atlantisView) {
             const altitude = Math.max(0, camPos.y - atlantisSurface.frame.elevation);
             const atmosphere = 1 - Math.min(1, Math.max(0, (altitude - 1200) / 6800));
@@ -10933,13 +10959,16 @@ function fireElementalProjectile() {
                 curMoveSpeed,
                 now,
                 1.85,
-                Boolean(isFiringWeapon)
+                Boolean(isFiringWeapon || performance.now() < avatarGestureUntil)
               );
               if (meshes.playerKatana) {
-                const katanaX = footmanPos.x + Math.cos(footmanHeading) * 0.85;
-                const katanaZ = footmanPos.z - Math.sin(footmanHeading) * 0.85;
-                const slashAngle = isFiringWeapon ? Math.sin(now * 0.025) * 0.9 : 0.0;
-                const katanaMat = mat4ModelArticulated(katanaX, fTy + 1.35, katanaZ, footmanHeading + 0.4 + slashAngle, -0.35 + slashAngle, 0, 0.85, 0.85, 0.85);
+                const slashing = Boolean(isFiringWeapon || performance.now() < avatarGestureUntil);
+                const slashPhase = slashing ? (1.0 - Math.max(0, avatarGestureUntil - performance.now()) / 480.0) : 0.0;
+                const cleavePitch = slashing ? (-0.75 + slashPhase * 1.95) : -0.32;
+                const cleaveYaw = slashing ? (-0.55 + slashPhase * 1.45) : 0.25;
+                const kx = footmanPos.x + Math.sin(footmanHeading) * 0.45 - Math.cos(footmanHeading) * 0.24;
+                const kz = footmanPos.z + Math.cos(footmanHeading) * 0.45 + Math.sin(footmanHeading) * 0.24;
+                const katanaMat = mat4ModelArticulated(kx, fTy + 1.02, kz, footmanHeading + cleaveYaw, cleavePitch, slashing ? -0.45 : 0.12, 0.92, 0.92, 0.92);
                 drawMesh(meshes.playerKatana, katanaMat);
               }
             }

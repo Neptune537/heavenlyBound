@@ -1910,6 +1910,8 @@ impl GodsEyeLayerKind {
 /// Specific telemetry payload for an entity tracked by the God's-Eye-View globe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GodsEyeTelemetryKind {
+    /// Real venture footprint projected from the authoritative venture journal.
+    VentureTerritory { territory_id: String, digital: bool },
     /// Live aircraft (ADS-B / OpenSky / Tactical Flight) with Cockpit Ride-Along support.
     AircraftFlight {
         icao24_hex: String,

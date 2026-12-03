@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kuroshio 3D Battle Arena • Charakuru Skeletal Duel</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #020617;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+    .hud {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .card {
+      background: rgba(9, 14, 28, 0.90);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      padding: 12px 18px;
+      pointer-events: auto;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.65), inset 0 0 20px rgba(56, 189, 248, 0.08);
+    }
+    .fighter-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 325px;
+    }
+    .fighter-header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.6px;
+    }
+    .hp-track {
+      width: 100%;
+      height: 11px;
+      background: #0f172a;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .hp-fill-p1 {
+      height: 100%;
+      width: 92%;
+      background: linear-gradient(90deg, #0284c7, #00f2fe);
+      box-shadow: 0 0 12px #00f2fe;
+      transition: width 0.15s ease-out;
+    }
+    .hp-fill-p2 {
+      height: 100%;
+      width: 68%;
+      background: linear-gradient(90deg, #e11d48, #fb7185);
+      box-shadow: 0 0 12px #fb7185;
+      transition: width 0.15s ease-out;
+    }
+    .center-status {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 390px;
+    }
+    .action-text {
+      font-size: 15px;
+      font-weight: 900;
+      color: #00f2fe;
+      letter-spacing: 1px;
+      text-shadow: 0 0 10px rgba(0, 242, 254, 0.5);
+    }
+    .sub-text {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .combo-banner {
+      position: absolute;
+      top: 120px;
+      right: 36px;
+      font-size: 28px;
+      font-weight: 900;
+      font-style: italic;
+      color: #ffe259;
+      text-shadow: 0 0 18px rgba(255, 174, 0, 0.85), 2px 2px 0 #e11d48;
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 0.12s, transform 0.12s;
+      z-index: 12;
+    }
+    .combo-banner.show {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+    .controls-hint {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(9, 14, 28, 0.9);
+      padding: 8px 20px;
+      border-radius: 20px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      font-size: 12px;
+      color: #cbd5e1;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .pill-btn {
+      background: #0284c7;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 7px 13px;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 11px;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s, box-shadow 0.2s;
+    }
+    .pill-btn:hover {
+      background: #0369a1;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 242, 254, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="comboBanner" class="combo-banner">12 HIT COMBO! • BLADE CLASH</div>
+
+  <div class="hud">
+    <div class="card fighter-bar">
+      <div class="fighter-header">
+        <span style="color:#00f2fe;">🔱 TRITON • AEGIS VANGUARD</span>
+        <span id="p1-hp-text">92 / 100</span>
+      </div>
+      <div class="hp-track"><div id="p1-hp" class="hp-fill-p1"></div></div>
+      <div style="font-size:11px;color:#94a3b8;">Charakuru VRM 1.0 • Cyan Cyber-Samurai Rig • 432 Hz</div>
+    </div>
+
+    <div class="card center-status">
+      <div id="actionStatus" class="action-text">⚔️ KENJUTSU BLADE CLASH &amp; PARRY</div>
+      <div class="sub-text">Hand-Locked Dual Katana Combat • Forward-Facing VRM 1.0 IK</div>
+      <div class="btn-row">
+        <button class="pill-btn" onclick="triggerClash()">⚔️ Blade Clash</button>
+        <button class="pill-btn" style="background:#e11d48;" onclick="triggerKiBarrage()">🔥 Ki Beam Duel</button>
+        <button class="pill-btn" style="background:#059669;" onclick="triggerFinisher()">💥 Abyssal Finisher</button>
+        <button class="pill-btn" style="background:#6366f1;" onclick="toggleCineCam()" id="cineCamBtn">🎥 Action Cam: ON</button>
+      </div>
+    </div>
+
+    <div class="card fighter-bar" style="border-color: rgba(251, 113, 133, 0.35);">
+      <div class="fighter-header">
+        <span style="color:#fb7185;">⚡ ELECTRA • CRIMSON VALKYRIE</span>
+        <span id="p2-hp-text">68 / 100</span>
+      </div>
+      <div class="hp-track"><div id="p2-hp" class="hp-fill-p2"></div></div>
+      <div style="font-size:11px;color:#94a3b8;">Charakuru VRM 1.0 • Crimson Valkyrie Rig • 852 Hz</div>
+    </div>
+  </div>
+
+  <div class="controls-hint">🖱️ Drag to Orbit 360° • Scroll to Zoom • Toggle Action Cam for Dynamic Anime Angles</div>
+
+  <script>
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x040814);
+    scene.fog = new THREE.FogExp2(0x040814, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 1.85, 4.6);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.35;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 1.05, 0);
+    controls.minDistance = 1.6;
+    controls.maxDistance = 14.0;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+    let cineCamEnabled = true;
+    controls.addEventListener('start', () => {
+      cineCamEnabled = false;
+      const btn = document.getElementById('cineCamBtn');
+      if (btn) btn.textContent = '🎥 Action Cam: MANUAL';
+    });
+
+    function toggleCineCam() {
+      cineCamEnabled = !cineCamEnabled;
+      const btn = document.getElementById('cineCamBtn');
+      if (btn) btn.textContent = cineCamEnabled ? '🎥 Action Cam: ON' : '🎥 Action Cam: MANUAL';
+    }
+
+    // Studio Anime Multi-Point Lighting
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x090d16, 1.6);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff7ed, 2.8);
+    sunLight.position.set(6, 14, 8);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const frontFill = new THREE.DirectionalLight(0xe0f2fe, 1.4);
+    frontFill.position.set(0, 3, 8);
+    scene.add(frontFill);
+
+    const rimCyan = new THREE.DirectionalLight(0x00f2fe, 3.2);
+    rimCyan.position.set(-8, 6, -6);
+    scene.add(rimCyan);
+
+    const rimCrimson = new THREE.DirectionalLight(0xf43f5e, 3.2);
+    rimCrimson.position.set(8, 6, -6);
+    scene.add(rimCrimson);
+
+    const clashFlashLight = new THREE.PointLight(0xffe259, 0.0, 8);
+    clashFlashLight.position.set(0, 1.2, 0);
+    scene.add(clashFlashLight);
+
+    const p1AuraLight = new THREE.PointLight(0x00f2fe, 3.5, 6);
+    scene.add(p1AuraLight);
+
+    const p2AuraLight = new THREE.PointLight(0xf43f5e, 3.5, 6);
+    scene.add(p2AuraLight);
+
+    // Dark Cyberpunk Arena Floor
+    const floorGeo = new THREE.CylinderGeometry(14, 14.5, 0.4, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x091020,
+      roughness: 0.22,
+      metalness: 0.82
+    });
+    const arenaFloor = new THREE.Mesh(floorGeo, floorMat);
+    arenaFloor.position.y = -0.2;
+    arenaFloor.receiveShadow = true;
+    scene.add(arenaFloor);
+
+    // Outer Ring & Subtle Tactical Grid
+    const ring1 = new THREE.Mesh(
+      new THREE.TorusGeometry(13.8, 0.08, 16, 96),
+      new THREE.MeshBasicMaterial({ color: 0x00f2fe })
+    );
+    ring1.rotation.x = Math.PI / 2;
+    scene.add(ring1);
+
+    const innerRing = new THREE.Mesh(
+      new THREE.RingGeometry(3.8, 3.88, 64),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+    );
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.008;
+    scene.add(innerRing);
+
+    const grid = new THREE.GridHelper(26, 26, 0x1e3a5f, 0x0f1e36);
+    grid.position.y = 0.005;
+    scene.add(grid);
+
+    // Ground Energy Shockwave Ring
+    const shockwaveGeo = new THREE.RingGeometry(0.1, 0.35, 48);
+    const shockwaveMat = new THREE.MeshBasicMaterial({
+      color: 0xffe259,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.0
+    });
+    const shockwaveMesh = new THREE.Mesh(shockwaveGeo, shockwaveMat);
+    shockwaveMesh.rotation.x = -Math.PI / 2;
+    shockwaveMesh.position.y = 0.02;
+    scene.add(shockwaveMesh);
+    let shockwaveScale = 0.1;
+    let shockwaveAlpha = 0.0;
+
+    function triggerShockwave(x, z, colorHex) {
+      shockwaveMesh.position.set(x, 0.02, z);
+      shockwaveMat.color.setHex(colorHex);
+      shockwaveScale = 0.2;
+      shockwaveAlpha = 0.95;
+    }
+
+    // Background Cyberpunk City Skyline
+    const loader = new THREE.GLTFLoader();
+    loader.load('/assets/models/cyberpunk_city.glb', (cityGltf) => {
+      const city = cityGltf.scene;
+      city.scale.set(0.22, 0.22, 0.22);
+      city.position.set(0, -5.5, -24);
+      city.traverse(n => {
+        if (n.isMesh && n.material) {
+          n.material.roughness = 0.45;
+          n.material.metalness = 0.65;
+        }
+      });
+      scene.add(city);
+    }, undefined, () => {});
+
+    // Create Crescent Sword Slash Arc Mesh
+    function createSlashArc(colorHex) {
+      const arcGeo = new THREE.TorusGeometry(0.75, 0.045, 8, 32, Math.PI * 0.85);
+      const arcMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(arcGeo, arcMat);
+      scene.add(mesh);
+      return { mesh, mat: arcMat, alpha: 0 };
+    }
+    const p1SlashArc = createSlashArc(0x00f2fe);
+    const p2SlashArc = createSlashArc(0xfb7185);
+
+    // Map VRM 1.0 Humanoid Bones & Store Exact Rest Quaternions/Positions
+    function setupFighterRig(gltf, role) {
+      const rootGroup = new THREE.Group();
+      const model = gltf.scene;
+
+      // VRM 1.0 models face -Z natively. Wrapping inside rootGroup and rotating model by Math.PI
+      // makes model face +Z natively so rootGroup.lookAt(opponent) always faces the opponent!
+      model.rotation.y = Math.PI;
+      rootGroup.add(model);
+
+      const bones = {};
+      const restQuats = {};
+      let restHipsY = 0.908;
+      let faceMesh = null;
+
+      model.traverse(node => {
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+          if (node.name === 'Face' && node.morphTargetInfluences) {
+            faceMesh = node;
+          }
+
+          // Clone materials so Triton and Electra have distinct visual armor/hair identities
+          const origMats = Array.isArray(node.material) ? node.material : [node.material];
+          const clonedMats = origMats.map(orig => {
+            if (!orig) return orig;
+            // Convert unlit/mtoon fallback to rich cel-like standard material with rim & tint
+            const m = orig.clone();
+            if (m.map) m.map.encoding = THREE.sRGBEncoding;
+            const matName = (m.name || '').toUpperCase();
+
+            if (role === 'triton') {
+              if (matName.includes('TOPS')) {
+                m.color = new THREE.Color(0x0ea5e9); // Cyan/Cobalt Battle Jacket
+              } else if (matName.includes('BOTTOMS')) {
+                m.color = new THREE.Color(0x0f172a); // Tactical Dark Greaves
+              } else if (matName.includes('HAIR')) {
+                m.color = new THREE.Color(0x38bdf8); // Silver-Cyan Cyber Hair
+              } else if (matName.includes('SHOES')) {
+                m.color = new THREE.Color(0x0284c7);
+              }
+            } else if (role === 'electra') {
+              if (matName.includes('TOPS')) {
+                m.color = new THREE.Color(0xe11d48); // Crimson Valkyrie Vest
+              } else if (matName.includes('BOTTOMS')) {
+                m.color = new THREE.Color(0x1e1b4b);
+              } else if (matName.includes('HAIR')) {
+                m.color = new THREE.Color(0xfb7185); // Rose-Gold / Crimson Hair
+              } else if (matName.includes('SHOES')) {
+                m.color = new THREE.Color(0xbe123c);
+              }
+            }
+            m.needsUpdate = true;
+            return m;
+          });
+          node.material = Array.isArray(node.material) ? clonedMats : clonedMats[0];
+        }
+
+        const name = node.name;
+        const map = {
+          'J_Bip_C_Hips': 'hips',
+          'J_Bip_C_Spine': 'spine',
+          'J_Bip_C_Chest': 'chest',
+          'J_Bip_C_UpperChest': 'upperChest',
+          'J_Bip_C_Neck': 'neck',
+          'J_Bip_C_Head': 'head',
+          'J_Bip_L_Shoulder': 'leftShoulder',
+          'J_Bip_L_UpperArm': 'leftUpperArm',
+          'J_Bip_L_LowerArm': 'leftLowerArm',
+          'J_Bip_L_Hand': 'leftHand',
+          'J_Bip_R_Shoulder': 'rightShoulder',
+          'J_Bip_R_UpperArm': 'rightUpperArm',
+          'J_Bip_R_LowerArm': 'rightLowerArm',
+          'J_Bip_R_Hand': 'rightHand',
+          'J_Bip_L_UpperLeg': 'leftUpperLeg',
+          'J_Bip_L_LowerLeg': 'leftLowerLeg',
+          'J_Bip_L_Foot': 'leftFoot',
+          'J_Bip_R_UpperLeg': 'rightUpperLeg',
+          'J_Bip_R_LowerLeg': 'rightLowerLeg',
+          'J_Bip_R_Foot': 'rightFoot'
+        };
+
+        if (map[name]) {
+          const key = map[name];
+          bones[key] = node;
+          restQuats[key] = node.quaternion.clone();
+          if (key === 'hips') {
+            restHipsY = node.position.y;
+          }
+        }
+
+        // Curl fingers into tight sword grip
+        if (name.includes('Index') || name.includes('Middle') || name.includes('Ring') || name.includes('Little')) {
+          if (name.startsWith('J_Bip_R_')) {
+            node.rotation.z = 0.75;
+          } else if (name.startsWith('J_Bip_L_')) {
+            node.rotation.z = -0.65;
+          }
+        }
+      });
+
+      // Set Fierce Combat Facial Expression (Fcl_ALL_Angry = index 1, Fcl_MTH_Angry = index 27)
+      if (faceMesh && faceMesh.morphTargetInfluences) {
+        faceMesh.morphTargetInfluences[1] = 0.95; // Angry brows & eyes
+        if (role === 'triton') {
+          faceMesh.morphTargetInfluences[27] = 0.6;
+        } else {
+          faceMesh.morphTargetInfluences[36] = 0.5; // Battle shout
+        }
+      }
+
+      return { root: rootGroup, model, bones, restQuats, restHipsY, faceMesh, katanaBladeTip: null };
+    }
+
+    // Apply delta Euler rotation (rx, ry, rz) ON TOP of the bone's rest quaternion
+    const _tmpEuler = new THREE.Euler();
+    const _tmpQuat = new THREE.Quaternion();
+    function setBoneDelta(rig, boneName, rx, ry, rz, order = 'XYZ') {
+      const bone = rig.bones[boneName];
+      const rest = rig.restQuats[boneName];
+      if (!bone || !rest) return;
+      _tmpEuler.set(rx, ry, rz, order);
+      _tmpQuat.setFromEuler(_tmpEuler);
+      bone.quaternion.copy(rest).multiply(_tmpQuat);
+    }
+
+    // Attach Glowing Katana directly to Fighter's Right Hand Bone (`J_Bip_R_Hand`)
+    function attachKatanaToHand(rig, glowColorHex) {
+      if (!rig.bones.rightHand) return;
+      const weaponHolder = new THREE.Group();
+      // In VRM right hand: -X is along fingers, -Z is forward palm, +Y is thumb up
+      weaponHolder.position.set(-0.07, 0.02, -0.02);
+
+      loader.load('/assets/models/weapons/cyberpunk_katana.glb', (katanaGltf) => {
+        const katana = katanaGltf.scene;
+        katana.scale.set(0.85, 0.85, 0.85);
+        // Shift katana so the grip/hilt sits inside the hand instead of the blade middle
+        katana.position.set(0.32, 0.0, -0.25);
+        // Point blade forward (-Z) and slightly upward (+Y) out of the palm
+        katana.rotation.set(0, Math.PI / 2, 0.25);
+
+        katana.traverse(n => {
+          if (n.isMesh && n.material) {
+            n.material = n.material.clone();
+            n.material.emissive = new THREE.Color(glowColorHex);
+            n.material.emissiveIntensity = 0.75;
+          }
+        });
+        weaponHolder.add(katana);
+      });
+
+      // Glowing Energy Blade Edge for High-Visibility Slash Reads
+      const energyBlade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.018, 0.04, 0.92),
+        new THREE.MeshBasicMaterial({ color: glowColorHex, transparent: true, opacity: 0.85 })
+      );
+      energyBlade.position.set(0, 0.14, -0.52);
+      energyBlade.rotation.x = 0.22;
+      weaponHolder.add(energyBlade);
+
+      const bladeTip = new THREE.Object3D();
+      bladeTip.position.set(0, 0.22, -0.95);
+      weaponHolder.add(bladeTip);
+
+      rig.bones.rightHand.add(weaponHolder);
+      rig.katanaBladeTip = bladeTip;
+    }
+
+    let p1Rig = null;
+    let p2Rig = null;
+
+    // Load Triton (Cyan Cyber-Samurai)
+    loader.load('/assets/models/charakuru_sample.vrm', (gltf) => {
+      p1Rig = setupFighterRig(gltf, 'triton');
+      p1Rig.root.position.set(-1.1, 0, 0);
+      scene.add(p1Rig.root);
+      attachKatanaToHand(p1Rig, 0x00f2fe);
+    });
+
+    // Load Electra (Crimson Valkyrie)
+    loader.load('/assets/models/charakuru_roundtrip.vrm', (gltf) => {
+      p2Rig = setupFighterRig(gltf, 'electra');
+      p2Rig.root.position.set(1.1, 0, 0);
+      scene.add(p2Rig.root);
+      attachKatanaToHand(p2Rig, 0xfb7185);
+    });
+
+    // High-Velocity Spark Burst System
+    const sparkCount = 90;
+    const sparkGeo = new THREE.BufferGeometry();
+    const sparkPositions = new Float32Array(sparkCount * 3);
+    const sparkVelocities = [];
+    for (let i = 0; i < sparkCount; i++) {
+      sparkPositions[i * 3] = 0;
+      sparkPositions[i * 3 + 1] = -10;
+      sparkPositions[i * 3 + 2] = 0;
+      sparkVelocities.push(new THREE.Vector3());
+    }
+    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPositions, 3));
+    const sparkMat = new THREE.PointsMaterial({
+      color: 0xffe259,
+      size: 0.11,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending
+    });
+    const sparkSystem = new THREE.Points(sparkGeo, sparkMat);
+    scene.add(sparkSystem);
+
+    function emitClashSparks(origin) {
+      for (let i = 0; i < sparkCount; i++) {
+        sparkPositions[i * 3 + 0] = origin.x + (Math.random() - 0.5) * 0.18;
+        sparkPositions[i * 3 + 1] = origin.y + (Math.random() - 0.5) * 0.18;
+        sparkPositions[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 0.18;
+        sparkVelocities[i].set(
+          (Math.random() - 0.5) * 7.5,
+          Math.random() * 5.5 + 1.0,
+          (Math.random() - 0.5) * 7.5
+        );
+      }
+      sparkGeo.attributes.position.needsUpdate = true;
+    }
+
+    // Ki Blasts Pool
+    const activeBlasts = [];
+    const blastCoreGeo = new THREE.SphereGeometry(0.18, 16, 16);
+    const blastHaloGeo = new THREE.SphereGeometry(0.34, 16, 16);
+
+    function spawnKiBlast(fromPos, toPos, colHex) {
+      const b = new THREE.Mesh(blastCoreGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      const halo = new THREE.Mesh(
+        blastHaloGeo,
+        new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending })
+      );
+      b.add(halo);
+      b.position.copy(fromPos);
+      b.position.y += 1.15;
+      const target = toPos.clone();
+      target.y += 1.05;
+      const dir = new THREE.Vector3().subVectors(target, b.position).normalize();
+      scene.add(b);
+      activeBlasts.push({ mesh: b, dir, speed: 0.35, life: 24, color: colHex });
+    }
+
+    // Combat Modes & Combo Counter
+    let combatMode = 'clash';
+    let modeTime = 0;
+    let comboHits = 0;
+    let lastStage = -1;
+    let hitStopTimer = 0;
+    let cameraShake = 0;
+    let p1Hp = 92;
+    let p2Hp = 68;
+
+    function showComboBanner(text) {
+      const banner = document.getElementById('comboBanner');
+      if (!banner) return;
+      banner.textContent = text;
+      banner.classList.add('show');
+      clearTimeout(window._comboTimeout);
+      window._comboTimeout = setTimeout(() => banner.classList.remove('show'), 950);
+    }
+
+    function damageFighter(player, amount) {
+      if (player === 2) {
+        p2Hp = Math.max(8, p2Hp - amount);
+        if (p2Hp <= 12 && combatMode !== 'finisher') p2Hp = 68;
+        document.getElementById('p2-hp').style.width = p2Hp + '%';
+        document.getElementById('p2-hp-text').textContent = p2Hp + ' / 100';
+      } else {
+        p1Hp = Math.max(24, p1Hp - amount);
+        if (p1Hp <= 28) p1Hp = 92;
+        document.getElementById('p1-hp').style.width = p1Hp + '%';
+        document.getElementById('p1-hp-text').textContent = p1Hp + ' / 100';
+      }
+    }
+
+    function triggerClash() {
+      combatMode = 'clash';
+      modeTime = 0;
+      p2Hp = 68;
+      document.getElementById('p2-hp').style.width = '68%';
+      document.getElementById('p2-hp-text').textContent = '68 / 100';
+      document.getElementById('actionStatus').textContent = '⚔️ KENJUTSU BLADE CLASH & PARRY';
+      document.getElementById('actionStatus').style.color = '#00f2fe';
+    }
+
+    function triggerKiBarrage() {
+      combatMode = 'barrage';
+      modeTime = 0;
+      document.getElementById('actionStatus').textContent = '🔥 HIGH-SPEED KI BLAST BARRAGE';
+      document.getElementById('actionStatus').style.color = '#fb7185';
+    }
+
+    function triggerFinisher() {
+      combatMode = 'finisher';
+      modeTime = 0;
+      document.getElementById('actionStatus').textContent = '💥 ABYSSAL HEAVENLY SLASH FINISHER';
+      document.getElementById('actionStatus').style.color = '#34d399';
+    }
+
+    // Apply Complete Martial Arts Pose to a Fighter Rig
+    // Remember: in VRM 1.0 rest pose (facing -Z inside model):
+    // Left Arm (+X): Z = -1.1 brings arm down, Y = -1.1 swings arm forward (-Z), X rotates pitch
+    // Right Arm (-X): Z = +1.1 brings arm down, Y = +1.1 swings arm forward (-Z), X rotates pitch
+    // Upper Leg: X = -0.5 lifts thigh forward (-Z), Lower Leg: X = +0.8 bends knee backward (+Z)
+    function applyMartialPose(rig, p) {
+      if (!rig || !rig.bones.hips) return;
+
+      // Crouch depth & hip twist
+      const crouch = p.crouch || 0.14;
+      rig.bones.hips.position.y = rig.restHipsY - crouch;
+      setBoneDelta(rig, 'hips', p.hipPitch || 0.08, p.hipYaw || 0, 0);
+      setBoneDelta(rig, 'spine', p.spinePitch || 0.15, p.spineYaw || 0, 0);
+      setBoneDelta(rig, 'chest', p.chestPitch || 0.12, p.chestYaw || 0, 0);
+      setBoneDelta(rig, 'neck', p.neckPitch || -0.1, p.neckYaw || 0, 0);
+      setBoneDelta(rig, 'head', 0, 0, 0); // Keep head level and forward!
+
+      // Legs in grounded wide fighting stance (front leg bent, rear leg bracing)
+      setBoneDelta(rig, 'leftUpperLeg', p.lThighX ?? -0.52, 0.15, 0.12);
+      setBoneDelta(rig, 'leftLowerLeg', p.lKneeX ?? 0.82, 0, 0);
+      setBoneDelta(rig, 'leftFoot', p.lFootX ?? -0.25, 0, 0);
+
+      setBoneDelta(rig, 'rightUpperLeg', p.rThighX ?? 0.25, -0.18, -0.12);
+      setBoneDelta(rig, 'rightLowerLeg', p.rKneeX ?? 0.45, 0, 0);
+      setBoneDelta(rig, 'rightFoot', p.rFootX ?? -0.35, 0, 0);
+
+      // Right Sword Arm (Morote Two-Handed Kenjutsu Primary)
+      setBoneDelta(rig, 'rightUpperArm', p.rArmX ?? 0.25, p.rArmY ?? 1.22, p.rArmZ ?? 0.88, 'ZXY');
+      setBoneDelta(rig, 'rightLowerArm', p.rElbowX ?? 0.0, p.rElbowY ?? 0.85, p.rElbowZ ?? 0.0, 'ZXY');
+      setBoneDelta(rig, 'rightHand', p.rWristX ?? 0.0, p.rWristY ?? 0.2, p.rWristZ ?? 0.0);
+
+      // Left Tsuka Support Arm (reaches across chest to lock onto katana hilt)
+      setBoneDelta(rig, 'leftUpperArm', p.lArmX ?? 0.34, p.lArmY ?? -1.42, p.lArmZ ?? -0.78, 'ZXY');
+      setBoneDelta(rig, 'leftLowerArm', p.lElbowX ?? 0.0, p.lElbowY ?? -1.05, p.lElbowZ ?? 0.0, 'ZXY');
+    }
+
+    const clock = new THREE.Clock();
+    const _worldPosA = new THREE.Vector3();
+    const _worldPosB = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      let delta = Math.min(clock.getDelta(), 0.05);
+
+      // Anime Hit-Stop Freeze Frame (adds heavy impact feel on blade collision)
+      if (hitStopTimer > 0) {
+        hitStopTimer -= delta;
+        delta *= 0.12;
+      }
+
+      modeTime += delta;
+      const now = clock.getElapsedTime();
+
+      if (p1Rig && p2Rig) {
+        p1Rig.root.rotation.set(0, 0, 0);
+        p2Rig.root.rotation.set(0, 0, 0);
+
+        if (combatMode === 'clash') {
+          // 6-Stage Choreographed Anime Sword Fight Loop (4.8 seconds total cycle)
+          const cycleDur = 4.8;
+          const t = modeTime % cycleDur;
+          let stage = 0;
+
+          if (t < 0.65) {
+            // STAGE 0: High-Speed Dash-In with Low Two-Handed Kenjutsu Charge
+            stage = 0;
+            const k = t / 0.65;
+            const ease = 1 - Math.pow(1 - k, 3);
+            const dist = 2.4 * (1 - ease) + 0.46;
+            p1Rig.root.position.set(-dist, 0, 0);
+            p2Rig.root.position.set(dist, 0, 0);
+
+            applyMartialPose(p1Rig, {
+              crouch: 0.26, spinePitch: 0.32, chestYaw: -0.35,
+              rArmZ: 0.92, rArmY: 0.55, rArmX: -0.25, rElbowY: 0.62,
+              lArmZ: -0.78, lArmY: -1.40, lArmX: 0.30, lElbowY: -1.05,
+              lThighX: -0.78, lKneeX: 1.12, rThighX: 0.42, rKneeX: 0.58
+            });
+            applyMartialPose(p2Rig, {
+              crouch: 0.26, spinePitch: 0.32, chestYaw: 0.35,
+              rArmZ: 0.72, rArmY: 1.32, rArmX: 0.40, rElbowY: 0.88,
+              lArmZ: -0.76, lArmY: -1.42, lArmX: 0.36, lElbowY: -1.08,
+              lThighX: 0.38, lKneeX: 0.58, rThighX: -0.72, rKneeX: 1.05
+            });
+          } else if (t < 1.35) {
+            // STAGE 1: Triton Heavy Two-Handed Diagonal Overhead Slash vs Electra High Cross-Parry
+            stage = 1;
+            const k = (t - 0.65) / 0.7;
+            const strike = Math.min(1, k * 2.8);
+            const recoil = Math.sin(k * Math.PI * 6) * 0.035;
+
+            p1Rig.root.position.set(-0.46 + recoil, 0, 0);
+            p2Rig.root.position.set(0.46 - recoil, 0, 0);
+
+            applyMartialPose(p1Rig, {
+              crouch: 0.24, spinePitch: 0.28, chestYaw: -0.32 + strike * 0.78,
+              rArmZ: 0.35 + strike * 0.72, rArmY: 0.65 + strike * 0.72, rArmX: 0.52 - strike * 0.82,
+              rElbowY: 0.45,
+              lArmZ: -0.68 - strike * 0.16, lArmY: -1.35 - strike * 0.15, lArmX: 0.45 - strike * 0.25, lElbowY: -1.02,
+              lThighX: -0.74, lKneeX: 1.08, rThighX: 0.38, rKneeX: 0.54
+            });
+            applyMartialPose(p2Rig, {
+              crouch: 0.28, spinePitch: 0.16 - strike * 0.18, chestYaw: -0.25,
+              rArmZ: 0.48, rArmY: 1.28, rArmX: 0.55, rElbowY: 1.02, rWristZ: 0.4,
+              lArmZ: -0.72, lArmY: -1.44, lArmX: 0.42, lElbowY: -1.02,
+              lThighX: -0.64, lKneeX: 0.96, rThighX: 0.36, rKneeX: 0.62
+            });
+
+            if (lastStage !== 1) {
+              lastStage = 1;
+              comboHits++;
+              hitStopTimer = 0.09;
+              cameraShake = 0.09;
+              clashFlashLight.intensity = 10.0;
+              emitClashSparks(new THREE.Vector3(0, 1.18, 0));
+              triggerShockwave(0, 0, 0x00f2fe);
+              p1SlashArc.mesh.position.set(-0.1, 1.15, 0);
+              p1SlashArc.mesh.rotation.set(0.4, Math.PI / 2, -0.6);
+              p1SlashArc.alpha = 0.95;
+              damageFighter(2, 6);
+              showComboBanner(`${comboHits} HIT! • OVERHEAD BREAKER`);
+            }
+          } else if (t < 2.15) {
+            // STAGE 2: Electra Riposte Counter-Slash & Triton Lean-Back Two-Handed Block
+            stage = 2;
+            const k = (t - 1.35) / 0.8;
+            const riposte = Math.min(1, k * 2.5);
+
+            p1Rig.root.position.set(-0.50 - riposte * 0.06, 0, 0.06);
+            p2Rig.root.position.set(0.42 - riposte * 0.06, 0, 0.06);
+
+            applyMartialPose(p2Rig, {
+              crouch: 0.22, spinePitch: 0.28, chestYaw: -0.4 + riposte * 0.9,
+              rArmZ: 0.68, rArmY: 0.55 + riposte * 0.85, rArmX: -0.2 + riposte * 0.5,
+              rElbowY: 0.38,
+              lArmZ: -0.74, lArmY: -1.42, lArmX: 0.38, lElbowY: -1.04,
+              lThighX: -0.75, lKneeX: 1.08, rThighX: 0.4, rKneeX: 0.52
+            });
+            applyMartialPose(p1Rig, {
+              crouch: 0.26, spinePitch: 0.08, chestYaw: -0.22,
+              rArmZ: 0.58, rArmY: 1.24, rArmX: 0.45, rElbowY: 0.95,
+              lArmZ: -0.74, lArmY: -1.44, lArmX: 0.40, lElbowY: -1.04,
+              lThighX: -0.66, lKneeX: 0.98, rThighX: 0.34, rKneeX: 0.62
+            });
+
+            if (lastStage !== 2) {
+              lastStage = 2;
+              comboHits++;
+              hitStopTimer = 0.08;
+              cameraShake = 0.08;
+              clashFlashLight.intensity = 9.0;
+              emitClashSparks(new THREE.Vector3(-0.04, 1.12, 0.06));
+              triggerShockwave(-0.04, 0.06, 0xfb7185);
+              p2SlashArc.mesh.position.set(0.08, 1.12, 0.06);
+              p2SlashArc.mesh.rotation.set(-0.3, -Math.PI / 2, 0.4);
+              p2SlashArc.alpha = 0.95;
+              damageFighter(1, 4);
+              showComboBanner(`${comboHits} HIT! • CRIMSON RIPOSTE`);
+            }
+          } else if (t < 3.45) {
+            // STAGE 3: High-Speed 6-Strike Two-Handed Blade Flurry (Locked at 0.45m)
+            stage = 3;
+            const k = (t - 2.15) / 1.3;
+            const flurryWave = Math.sin(k * Math.PI * 10);
+            const flurryCos = Math.cos(k * Math.PI * 10);
+            const orbitAngle = k * 0.85;
+
+            const px = Math.cos(orbitAngle) * 0.45;
+            const pz = Math.sin(orbitAngle) * 0.45;
+            p1Rig.root.position.set(-px, 0, -pz);
+            p2Rig.root.position.set(px, 0, pz);
+
+            applyMartialPose(p1Rig, {
+              crouch: 0.24, spinePitch: 0.28, chestYaw: flurryWave * 0.48,
+              rArmZ: 0.68 + flurryCos * 0.35, rArmY: 1.02 + flurryWave * 0.42, rArmX: flurryCos * 0.5,
+              rElbowY: 0.58 + Math.abs(flurryWave) * 0.35,
+              lArmZ: -0.76, lArmY: -1.38 - flurryWave * 0.25, lArmX: 0.34, lElbowY: -1.04,
+              lThighX: -0.72, lKneeX: 1.05, rThighX: 0.38, rKneeX: 0.56
+            });
+            applyMartialPose(p2Rig, {
+              crouch: 0.24, spinePitch: 0.28, chestYaw: -flurryWave * 0.48,
+              rArmZ: 0.68 - flurryCos * 0.35, rArmY: 1.02 - flurryWave * 0.42, rArmX: -flurryCos * 0.5,
+              rElbowY: 0.58 + Math.abs(flurryCos) * 0.35,
+              lArmZ: -0.76, lArmY: -1.38 + flurryWave * 0.25, lArmX: 0.34, lElbowY: -1.04,
+              lThighX: -0.72, lKneeX: 1.05, rThighX: 0.38, rKneeX: 0.56
+            });
+
+            if (Math.random() < 0.45) {
+              emitClashSparks(new THREE.Vector3(0, 1.08 + flurryWave * 0.18, 0));
+              clashFlashLight.intensity = 7.5;
+              cameraShake = 0.045;
+            }
+            if (lastStage !== 3) {
+              lastStage = 3;
+              comboHits += 5;
+              damageFighter(2, 8);
+              showComboBanner(`${comboHits} HIT! • HYPER BLADE FLURRY`);
+            }
+          } else if (t < 4.15) {
+            // STAGE 4: Triton Spinning Jump Roundhouse Slash & Knockback
+            stage = 4;
+            const k = (t - 3.45) / 0.7;
+            const jumpArc = Math.sin(k * Math.PI);
+
+            p1Rig.root.position.set(-0.42, jumpArc * 0.85, 0);
+            p2Rig.root.position.set(0.48 + k * 0.85, 0, 0);
+
+            applyMartialPose(p1Rig, {
+              crouch: 0.14, spinePitch: 0.32, chestYaw: k * Math.PI * 2,
+              rArmZ: 0.55, rArmY: 1.32, rArmX: -0.4, rElbowY: 0.3,
+              lArmZ: -0.78, lArmY: -1.40, lArmX: 0.35, lElbowY: -1.0,
+              lThighX: -0.82, lKneeX: 1.18, rThighX: 0.44, rKneeX: 0.38
+            });
+            applyMartialPose(p2Rig, {
+              crouch: 0.28, spinePitch: -0.15, chestYaw: 0,
+              rArmZ: 0.65, rArmY: 1.15, rElbowY: 1.05,
+              lArmZ: -0.78, lArmY: -1.40, lArmX: 0.35, lElbowY: -1.0,
+              lThighX: -0.74, lKneeX: 1.06, rThighX: 0.4, rKneeX: 0.6
+            });
+
+            if (lastStage !== 4) {
+              lastStage = 4;
+              comboHits++;
+              hitStopTimer = 0.11;
+              cameraShake = 0.12;
+              clashFlashLight.intensity = 12.0;
+              emitClashSparks(new THREE.Vector3(0.25, 1.35, 0));
+              triggerShockwave(0.3, 0, 0xffe259);
+              p1SlashArc.mesh.position.set(0.1, 1.35, 0);
+              p1SlashArc.mesh.rotation.set(0.1, 0, 0.2);
+              p1SlashArc.alpha = 1.0;
+              damageFighter(2, 11);
+              showComboBanner(`${comboHits} HIT! • AERIAL VORTEX BREAKER`);
+            }
+          } else {
+            // STAGE 5: Tactical Backstep Recovery & Instant Transmission Reset
+            stage = 5;
+            const k = (t - 4.15) / 0.65;
+            p1Rig.root.position.set(-0.45 - k * 1.4, 0, 0);
+            p2Rig.root.position.set(1.4 + k * 0.45, 0, 0);
+
+            applyMartialPose(p1Rig, {
+              crouch: 0.16, spinePitch: 0.18, chestYaw: -0.25,
+              rArmZ: 0.85, rArmY: 1.05, rElbowY: 0.75
+            });
+            applyMartialPose(p2Rig, {
+              crouch: 0.16, spinePitch: 0.18, chestYaw: 0.25,
+              rArmZ: 0.85, rArmY: 1.05, rElbowY: 0.75
+            });
+            lastStage = 5;
+          }
+
+          // Keep fighters locked facing each other on the horizontal plane
+          p1Rig.root.lookAt(p2Rig.root.position.x, p1Rig.root.position.y, p2Rig.root.position.z);
+          p2Rig.root.lookAt(p1Rig.root.position.x, p2Rig.root.position.y, p1Rig.root.position.z);
+
+        } else if (combatMode === 'barrage') {
+          // Ki Barrage Mode: High-speed lateral strafing & palm energy blasts
+          const strafe = Math.sin(now * 3.8) * 1.85;
+          p1Rig.root.position.set(-2.2, 0, strafe);
+          p2Rig.root.position.set(2.2, 0, -strafe);
+
+          p1Rig.root.lookAt(p2Rig.root.position.x, 0, p2Rig.root.position.z);
+          p2Rig.root.lookAt(p1Rig.root.position.x, 0, p1Rig.root.position.z);
+
+          const firePulse = Math.sin(now * 18.0);
+          applyMartialPose(p1Rig, {
+            crouch: 0.16, spinePitch: 0.22, chestYaw: firePulse * 0.25,
+            rArmZ: 0.75, rArmY: 1.25, rElbowY: 0.25,
+            lArmZ: -0.75, lArmY: -1.25, lElbowY: -0.25
+          });
+          applyMartialPose(p2Rig, {
+            crouch: 0.16, spinePitch: 0.22, chestYaw: -firePulse * 0.25,
+            rArmZ: 0.75, rArmY: 1.25, rElbowY: 0.25,
+            lArmZ: -0.75, lArmY: -1.25, lElbowY: -0.25
+          });
+
+          if (Math.random() < 0.35) {
+            spawnKiBlast(p1Rig.root.position, p2Rig.root.position, 0x00f2fe);
+          }
+          if (Math.random() < 0.35) {
+            spawnKiBlast(p2Rig.root.position, p1Rig.root.position, 0xfb7185);
+          }
+        } else if (combatMode === 'finisher') {
+          // Abyssal Finisher Mode
+          if (modeTime < 0.9) {
+            const k = modeTime / 0.9;
+            p1Rig.root.position.set(-1.8 + k * 1.4, Math.sin(k * Math.PI) * 1.1, 0);
+            p2Rig.root.position.set(0.4, 0, 0);
+            p1Rig.root.lookAt(p2Rig.root.position.x, p1Rig.root.position.y, p2Rig.root.position.z);
+            p2Rig.root.lookAt(p1Rig.root.position.x, 0, p1Rig.root.position.z);
+
+            applyMartialPose(p1Rig, {
+              crouch: 0.1, spinePitch: 0.35, chestYaw: -0.4 + k * 1.1,
+              rArmZ: 0.2 + k * 0.8, rArmY: 1.35, rArmX: 0.7 - k * 1.2, rElbowY: 0.25
+            });
+            applyMartialPose(p2Rig, {
+              crouch: 0.22, spinePitch: -0.2,
+              rArmZ: 0.5, rArmY: 1.2, rElbowY: 1.0
+            });
+          } else {
+            if (modeTime - delta < 0.9) {
+              hitStopTimer = 0.14;
+              cameraShake = 0.16;
+              clashFlashLight.intensity = 15.0;
+              emitClashSparks(new THREE.Vector3(0.4, 1.1, 0));
+              triggerShockwave(0.4, 0, 0x34d399);
+              showComboBanner('SUPREME VICTORY! • ABYSSAL CLEAVE');
+              document.getElementById('p2-hp').style.width = '0%';
+              document.getElementById('p2-hp-text').textContent = '0 / 100 (DEFEATED)';
+            }
+            // Triton stands in samurai victory pose; Electra drops to one knee in defeat
+            p1Rig.root.position.set(-0.35, 0, 0);
+            p2Rig.root.position.set(1.25, 0, 0);
+            p1Rig.root.lookAt(p2Rig.root.position);
+            p2Rig.root.lookAt(p1Rig.root.position);
+
+            applyMartialPose(p1Rig, {
+              crouch: 0.08, spinePitch: 0.08, chestYaw: -0.3,
+              rArmZ: 0.95, rArmY: 0.65, rArmX: -0.25, rElbowY: 0.45,
+              lThighX: -0.35, lKneeX: 0.55, rThighX: 0.2, rKneeX: 0.35
+            });
+            // Kneeling defeat pose (never rigid sideways T-pose)
+            applyMartialPose(p2Rig, {
+              crouch: 0.42, spinePitch: 0.45, neckPitch: 0.25,
+              rArmZ: 1.05, rArmY: 0.7, rElbowY: 0.5,
+              lArmZ: -1.05, lArmY: -0.7, lElbowY: -0.5,
+              lThighX: -0.95, lKneeX: 1.45, rThighX: 0.15, rKneeX: 1.55
+            });
+          }
+        }
+
+        // Sync Point Lights to Fighters
+        p1AuraLight.position.copy(p1Rig.root.position).add(new THREE.Vector3(0, 1.2, 0));
+        p2AuraLight.position.copy(p2Rig.root.position).add(new THREE.Vector3(0, 1.2, 0));
+
+        // Dynamic Low-Angle Anime Action Camera Framing
+        if (cineCamEnabled) {
+          const midX = (p1Rig.root.position.x + p2Rig.root.position.x) * 0.5;
+          const midZ = (p1Rig.root.position.z + p2Rig.root.position.z) * 0.5;
+          const sep = p1Rig.root.position.distanceTo(p2Rig.root.position);
+          const camDist = THREE.MathUtils.clamp(2.15 + sep * 0.55, 2.3, 4.9);
+          const camAngle = Math.sin(now * 0.52) * 0.48;
+
+          const desiredCamX = midX + Math.sin(camAngle) * camDist;
+          const desiredCamZ = midZ + Math.cos(camAngle) * camDist;
+          const desiredCamY = THREE.MathUtils.clamp(0.98 + Math.sin(now * 0.85) * 0.14, 0.88, 1.18);
+
+          camera.position.lerp(new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ), 0.08);
+          controls.target.lerp(new THREE.Vector3(midX, 0.96, midZ), 0.12);
+        }
+      }
+
+      // Camera Impact Shake
+      if (cameraShake > 0.001) {
+        camera.position.x += (Math.random() - 0.5) * cameraShake;
+        camera.position.y += (Math.random() - 0.5) * cameraShake;
+        cameraShake *= 0.82;
+      }
+
+      // Decay Clash Flash & Slash Arcs
+      clashFlashLight.intensity *= 0.82;
+      if (p1SlashArc.alpha > 0.01) {
+        p1SlashArc.alpha *= 0.84;
+        p1SlashArc.mat.opacity = p1SlashArc.alpha;
+        p1SlashArc.mesh.scale.setScalar(1.0 + (1.0 - p1SlashArc.alpha) * 0.35);
+      } else {
+        p1SlashArc.mat.opacity = 0;
+      }
+      if (p2SlashArc.alpha > 0.01) {
+        p2SlashArc.alpha *= 0.84;
+        p2SlashArc.mat.opacity = p2SlashArc.alpha;
+        p2SlashArc.mesh.scale.setScalar(1.0 + (1.0 - p2SlashArc.alpha) * 0.35);
+      } else {
+        p2SlashArc.mat.opacity = 0;
+      }
+
+      // Expand & Fade Ground Shockwave
+      if (shockwaveAlpha > 0.01) {
+        shockwaveScale += delta * 6.5;
+        shockwaveAlpha *= 0.86;
+        shockwaveMesh.scale.setScalar(shockwaveScale);
+        shockwaveMat.opacity = shockwaveAlpha;
+      } else {
+        shockwaveMat.opacity = 0;
+      }
+
+      // Update Sparks Physics
+      for (let i = 0; i < sparkCount; i++) {
+        if (sparkPositions[i * 3 + 1] > 0.02) {
+          sparkPositions[i * 3 + 0] += sparkVelocities[i].x * delta;
+          sparkPositions[i * 3 + 1] += sparkVelocities[i].y * delta;
+          sparkPositions[i * 3 + 2] += sparkVelocities[i].z * delta;
+          sparkVelocities[i].y -= 14.0 * delta; // gravity
+        }
+      }
+      sparkGeo.attributes.position.needsUpdate = true;
+
+      // Update Ki Blasts
+      for (let i = activeBlasts.length - 1; i >= 0; i--) {
+        const b = activeBlasts[i];
+        b.mesh.position.addScaledVector(b.dir, b.speed);
+        b.life--;
+        if (b.life <= 0) {
+          emitClashSparks(b.mesh.position);
+          clashFlashLight.position.copy(b.mesh.position);
+          clashFlashLight.intensity = 6.0;
+          scene.remove(b.mesh);
+          activeBlasts.splice(i, 1);
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>

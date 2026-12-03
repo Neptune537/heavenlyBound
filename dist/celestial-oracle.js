@@ -610,45 +610,9 @@
     }
 
     startCyberChoirFallback() {
-      if (this.state.cyberChoirActive) return true;
-      const ctx = this._ensureAudioCtx();
-      if (!ctx) return false;
-      try {
-        const now = ctx.currentTime;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.14, now + 2.0);
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(420, now);
-        filter.Q.setValueAtTime(3.2, now);
-
-        const nodes = [];
-        [73.42, 110.0, 174.61, 261.63].forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
-          osc.frequency.setValueAtTime(freq, now);
-          const lfo = ctx.createOscillator();
-          const lfoGain = ctx.createGain();
-          lfo.frequency.setValueAtTime(0.12 + idx * 0.05, now);
-          lfoGain.gain.setValueAtTime(4.0, now);
-          lfo.connect(lfoGain);
-          lfoGain.connect(osc.detune);
-          osc.connect(filter);
-          lfo.start(now);
-          osc.start(now);
-          nodes.push(osc, lfo);
-        });
-        filter.connect(gain);
-        gain.connect(ctx.destination);
-        this._ambientGain = gain;
-        this._ambientNodes = nodes;
-        this.state.cyberChoirActive = true;
-        this._emit();
-        return true;
-      } catch (_) {
-        return false;
-      }
+      // Synthetic tone fallback permanently disabled per operator mandate: only real music from Siren Radio
+      this.stopCyberChoirFallback();
+      return false;
     }
 
     stopCyberChoirFallback() {
