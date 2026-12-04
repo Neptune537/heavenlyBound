@@ -129,6 +129,38 @@ pub struct ServerAppState {
     pub stream_client: reqwest::Client,
 }
 
+fn resolve_screen_pi_ip_from_arp() -> Option<String> {
+    let arp = std::fs::read_to_string("/proc/net/arp").ok()?;
+    for line in arp.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() >= 4
+            && cols[2] != "0x0"
+            && cols[3].eq_ignore_ascii_case("d8:3a:dd:6a:ca:c4")
+        {
+            return Some(cols[0].to_string());
+        }
+    }
+    None
+}
+
+fn default_radio_upstreams() -> Vec<String> {
+    let mut upstreams = Vec::new();
+    if let Some(ip) = resolve_screen_pi_ip_from_arp() {
+        upstreams.push(format!("http://{ip}:8082"));
+    }
+    for candidate in [
+        "http://10.0.0.59:8082",
+        "http://10.0.0.60:8082",
+        "https://radio.tr7n7t7.com",
+        "http://127.0.0.1:8082",
+    ] {
+        if !upstreams.iter().any(|u| u == candidate) {
+            upstreams.push(candidate.to_string());
+        }
+    }
+    upstreams
+}
+
 impl ServerAppState {
     pub fn new(dist_dir: PathBuf) -> Arc<Self> {
         let radio_upstreams = std::env::var("RADIO_UPSTREAM")
@@ -140,13 +172,7 @@ impl ServerAppState {
                     .collect::<Vec<_>>()
             })
             .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| {
-                vec![
-                    "http://10.0.0.60:8082".to_string(),
-                    "https://radio.tr7n7t7.com".to_string(),
-                    "http://127.0.0.1:8082".to_string(),
-                ]
-            });
+            .unwrap_or_else(default_radio_upstreams);
         let office_upstream = std::env::var("OFFICE_UPSTREAM")
             .unwrap_or_else(|_| "http://127.0.0.1:8899".to_string());
         Self::with_radio_upstreams(dist_dir, radio_upstreams, office_upstream)
@@ -171,12 +197,12 @@ impl ServerAppState {
         office_upstream: impl Into<String>,
     ) -> Arc<Self> {
         let http_client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_millis(1500))
+            .connect_timeout(std::time::Duration::from_millis(450))
             .timeout(std::time::Duration::from_secs(10))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         let stream_client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_millis(1500))
+            .connect_timeout(std::time::Duration::from_millis(450))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Arc::new(Self {

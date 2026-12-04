@@ -1,5 +1,7 @@
 # AGENTS.md — Reincarnated in a Different World: Forgotten Angels & Anime Guild Core (Lemuria V2 + Nautilus 3D)
 
+> **ARCHIVED REPO (2026-12-04).** This checkout (`heavenlyBound`) is the replaced JS/WebGL2 + Rust-server game. The current game is **Reincarnated in a Different World** at `/home/zero/projects/reincarnated-in-a-different-world`, on the engine in `/home/zero/projects/kuroshio-sdk`. Put new gameplay there; do not add features here. The notes below describe this archived repo only.
+
 ## Active runtime and validation
 
 ### Agent screenshots and gameplay clips
