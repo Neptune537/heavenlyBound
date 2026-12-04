@@ -3093,7 +3093,7 @@ mod tests {
         assert_eq!(lemuria_wasm_select_avatar_lod(45.0), 1);
         assert_eq!(lemuria_wasm_select_avatar_lod(100.0), 2);
         assert!(lemuria_wasm_dart_cockpit_vertex_count() > 200);
-        assert_eq!(lemuria_wasm_herdr_station_count(), 13);
+        assert_eq!(lemuria_wasm_herdr_station_count(), 14);
         assert_eq!(lemuria_wasm_oracle_persona_count(), 8);
 
         let encoded = nautilus_world::mesh_cache::encode_mesh_binary(&[1.0, 2.0, 3.0, 4.0]);

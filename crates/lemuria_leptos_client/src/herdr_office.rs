@@ -1,4 +1,4 @@
-//! Kuroshio Executive Office 13-station fortress layout, landmarks, and obstacle-free patrol paths.
+//! Kuroshio Executive Office 14-station fortress layout, landmarks, and obstacle-free patrol paths.
 //!
 //! Pure-Rust (`wasm32-unknown-unknown` friendly) port of `dist/herdr-office.js` core topology.
 
@@ -9,6 +9,7 @@ use std::f64::consts::FRAC_PI_2;
 pub struct FortressStation {
     pub id: &'static str,
     pub name: &'static str,
+    pub avatar: &'static str,
     pub role: &'static str,
     pub team: &'static str,
     pub x: f64,
@@ -21,20 +22,21 @@ pub struct FortressStation {
     pub is_leader: bool,
 }
 
-pub const FORTRESS_STATIONS: [FortressStation; 13] = [
-    FortressStation { id: "scuttle", name: "Scuttle", role: "Head Overseer • Herdr Orchestrator & Sovereign Tyler", team: "Command & Oversight", x: -1.7, z: -16.8, heading: 0.0, rig: "coop", zone: "Central Atrium · Sovereign Tyler Gate", node: "Olympus Root (:8899)", color: "#f59e0b", is_leader: true },
-    FortressStation { id: "triton", name: "Triton", role: "Chief of Staff & Core Verifier", team: "Executive & Consensus", x: -9.0, z: -32.4, heading: 0.0, rig: "storm", zone: "Executive & Marketing · Leader Desk", node: "Seed Pi (10.0.0.58)", color: "#38bdf8", is_leader: true },
-    FortressStation { id: "sebastian", name: "Sebastian", role: "Marketing Director & Edge Sentinel", team: "Executive & Consensus", x: -12.2, z: -29.0, heading: FRAC_PI_2, rig: "gold", zone: "Executive & Marketing · West Desk 1", node: "Screen Pi (10.0.0.60)", color: "#f43f5e", is_leader: false },
-    FortressStation { id: "siren", name: "Siren", role: "24/7 Audio Stream Producer", team: "Executive & Consensus", x: -12.2, z: -24.8, heading: FRAC_PI_2, rig: "violet", zone: "Executive & Marketing · West Desk 2 (Radio Wing)", node: "Audio Pi (10.0.0.61)", color: "#a855f7", is_leader: false },
-    FortressStation { id: "kael", name: "Kael", role: "Content & Narrative Architect", team: "Executive & Consensus", x: -12.2, z: -20.6, heading: FRAC_PI_2, rig: "gold", zone: "Executive & Marketing · West Desk 3", node: "Workstation Node 02", color: "#06b6d4", is_leader: false },
-    FortressStation { id: "nautilus", name: "Nautilus", role: "Community & Telemetry Analyst", team: "Executive & Consensus", x: -6.1, z: -29.0, heading: -FRAC_PI_2, rig: "storm", zone: "Executive & Marketing · East Desk 1", node: "Telemetry Relay (10.0.0.59)", color: "#eab308", is_leader: false },
-    FortressStation { id: "echo", name: "Echo", role: "Brand & Visual Designer", team: "Executive & Marketing", x: -6.1, z: -20.6, heading: -FRAC_PI_2, rig: "violet", zone: "Executive & Marketing · Design Studio Desk", node: "Design Workstation", color: "#ec4899", is_leader: false },
-    FortressStation { id: "ursula", name: "Ursula", role: "Chief Growth Strategist & Allocator", team: "Strategy & Trading", x: 9.5, z: -27.3, heading: 0.0, rig: "violet", zone: "Trading & Sales · East Wing Leader Desk", node: "Workstation Dual-GPU", color: "#c084fc", is_leader: true },
-    FortressStation { id: "herdr_arb", name: "tr7n7y7 Arb", role: "Jupiter DEX Liquidity Sentinel", team: "Strategy & Trading", x: 6.1, z: -21.5, heading: FRAC_PI_2, rig: "coop", zone: "Trading & Sales · DEX Arbitrage Desk", node: "Seed Pi (10.0.0.58)", color: "#22c55e", is_leader: false },
-    FortressStation { id: "aegis", name: "Aegis", role: "Risk & Treasury Invariant Guard", team: "Strategy & Trading", x: 6.1, z: -17.8, heading: FRAC_PI_2, rig: "storm", zone: "Trading & Sales · Vault Sentinel Desk", node: "Vault Sentinel", color: "#3b82f6", is_leader: false },
-    FortressStation { id: "kraken", name: "Kraken", role: "MEV & Spread Route Executor", team: "Strategy & Trading", x: 11.2, z: -15.8, heading: std::f64::consts::PI, rig: "flame", zone: "Lounge & Recreation · Break Lounge", node: "Execution Blade 01", color: "#14b8a6", is_leader: false },
-    FortressStation { id: "aquata", name: "Aquata", role: "Water Clan Princess • Diplomatic Healer & Alliance Envoy", team: "Executive & Consensus", x: 9.0, z: -39.0, heading: -FRAC_PI_2, rig: "coop", zone: "Executive & Marketing · East Arcade", node: "Sanctum Reservoir Node", color: "#67e8f9", is_leader: false },
-    FortressStation { id: "glacial_dreadnought", name: "Glacial Dreadnought", role: "Tri-Phase Hydro-Glacial Colossus • House of Tide Defense Titan", team: "Command & Field Operations", x: -24.0, z: 10.0, heading: 0.0, rig: "storm", zone: "Exterior • Glacial Harbor", node: "Glacial Harbor Relay", color: "#93c5fd", is_leader: false },
+pub const FORTRESS_STATIONS: [FortressStation; 14] = [
+    FortressStation { id: "scuttle", name: "Scuttle", avatar: "🦅", role: "Head Overseer • Herdr Orchestrator & Sovereign Tyler", team: "Command & Oversight", x: -1.7, z: -16.8, heading: 0.0, rig: "coop", zone: "Central Atrium · Sovereign Tyler Gate", node: "Olympus Root (:8899)", color: "#f59e0b", is_leader: true },
+    FortressStation { id: "triton", name: "Triton", avatar: "🔱", role: "Chief of Staff & Core Verifier", team: "Executive & Consensus", x: -9.0, z: -32.4, heading: 0.0, rig: "storm", zone: "Executive & Marketing · Leader Desk", node: "Seed Pi (10.0.0.58)", color: "#38bdf8", is_leader: true },
+    FortressStation { id: "sebastian", name: "Sebastian", avatar: "🦀", role: "Marketing Director & Edge Sentinel", team: "Executive & Consensus", x: -12.2, z: -29.0, heading: FRAC_PI_2, rig: "gold", zone: "Executive & Marketing · West Desk 1", node: "Screen Pi (10.0.0.60)", color: "#f43f5e", is_leader: false },
+    FortressStation { id: "siren", name: "Siren", avatar: "🎙️", role: "24/7 Audio Stream Producer", team: "Executive & Consensus", x: -12.2, z: -24.8, heading: FRAC_PI_2, rig: "violet", zone: "Executive & Marketing · West Desk 2 (Radio Wing)", node: "Audio Pi (10.0.0.61)", color: "#a855f7", is_leader: false },
+    FortressStation { id: "kael", name: "Kael", avatar: "✍️", role: "Content & Narrative Architect", team: "Executive & Consensus", x: -12.2, z: -20.6, heading: FRAC_PI_2, rig: "gold", zone: "Executive & Marketing · West Desk 3", node: "Workstation Node 02", color: "#06b6d4", is_leader: false },
+    FortressStation { id: "nautilus", name: "Nautilus", avatar: "📡", role: "Community & Telemetry Analyst", team: "Executive & Consensus", x: -6.1, z: -29.0, heading: -FRAC_PI_2, rig: "storm", zone: "Executive & Marketing · East Desk 1", node: "Telemetry Relay (10.0.0.59)", color: "#eab308", is_leader: false },
+    FortressStation { id: "echo", name: "Echo", avatar: "🎨", role: "Brand & Visual Designer", team: "Executive & Marketing", x: -6.1, z: -20.6, heading: -FRAC_PI_2, rig: "violet", zone: "Executive & Marketing · Design Studio Desk", node: "Design Workstation", color: "#ec4899", is_leader: false },
+    FortressStation { id: "ursula", name: "Ursula", avatar: "🔮", role: "Chief Growth Strategist & Allocator", team: "Strategy & Trading", x: 9.5, z: -27.3, heading: 0.0, rig: "violet", zone: "Trading & Sales · East Wing Leader Desk", node: "Workstation Dual-GPU", color: "#c084fc", is_leader: true },
+    FortressStation { id: "herdr_arb", name: "tr7n7y7 Arb", avatar: "⚡", role: "Jupiter DEX Liquidity Sentinel", team: "Strategy & Trading", x: 6.1, z: -21.5, heading: FRAC_PI_2, rig: "coop", zone: "Trading & Sales · DEX Arbitrage Desk", node: "Seed Pi (10.0.0.58)", color: "#22c55e", is_leader: false },
+    FortressStation { id: "aegis", name: "Aegis", avatar: "🛡️", role: "Risk & Treasury Invariant Guard", team: "Strategy & Trading", x: 6.1, z: -17.8, heading: FRAC_PI_2, rig: "storm", zone: "Trading & Sales · Vault Sentinel Desk", node: "Vault Sentinel", color: "#3b82f6", is_leader: false },
+    FortressStation { id: "kraken", name: "Kraken", avatar: "🐙", role: "MEV & Spread Route Executor", team: "Strategy & Trading", x: 11.2, z: -15.8, heading: std::f64::consts::PI, rig: "flame", zone: "Lounge & Recreation · Break Lounge", node: "Execution Blade 01", color: "#14b8a6", is_leader: false },
+    FortressStation { id: "aquata", name: "Aquata", avatar: "🌊", role: "Water Clan Princess • Diplomatic Healer & Alliance Envoy", team: "Executive & Consensus", x: 9.0, z: -39.0, heading: -FRAC_PI_2, rig: "coop", zone: "Executive & Marketing · East Arcade", node: "Sanctum Reservoir Node", color: "#67e8f9", is_leader: false },
+    FortressStation { id: "glacial_dreadnought", name: "Glacial Dreadnought", avatar: "🧊", role: "Tri-Phase Hydro-Glacial Colossus • House of Tide Defense Titan", team: "Command & Field Operations", x: -24.0, z: 10.0, heading: 0.0, rig: "storm", zone: "Exterior • Glacial Harbor", node: "Glacial Harbor Relay", color: "#93c5fd", is_leader: false },
+    FortressStation { id: "levi", name: "Levi ★", avatar: "🏎️", role: "Leviathan in Human Form • Main Agent & Office Manager • Sovereign Lead Orchestrator • Carousel & Revolver Head", team: "Command & Field Operations", x: -9.5, z: 4.5, heading: 0.0, rig: "storm", zone: "Southeast Campus · Garage", node: "Kuroshio", color: "#38bdf8", is_leader: true },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -230,7 +232,7 @@ mod tests {
 
     #[test]
     fn canonical_stations_and_obstacle_free_routing() {
-        assert_eq!(FORTRESS_STATIONS.len(), 13);
+        assert_eq!(FORTRESS_STATIONS.len(), 14);
         assert_eq!(GAME_PATROL_LANDMARKS.len(), 12);
         assert_eq!(classify_fortress_zone(-9.0, -32.4), FortressZone::West);
         assert_eq!(classify_fortress_zone(9.5, -27.3), FortressZone::East);

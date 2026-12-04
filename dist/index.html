@@ -1976,7 +1976,10 @@
   <script src="nautilus-cache.js"></script>
   <script src="atlantis-region.js"></script>
   <script src="avatar-animation.js"></script>
-  <script src="herdr-office.js"></script>
+  <script type="module">
+import init from "./herdr_office_ui.js";
+await init({ module_or_path: "./herdr_office_ui_bg.wasm" });
+</script>
   <script src="celestial-oracle.js"></script>
   <script>
     let wasmExports = null;

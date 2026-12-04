@@ -6,6 +6,7 @@ members = [
     "crates/nautilus_world",
     "crates/lemuria_leptos_client",
     "crates/lemuria_server",
+    "crates/herdr_office_ui",
 ]
 
 [workspace.package]
