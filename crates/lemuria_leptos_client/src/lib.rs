@@ -1321,7 +1321,7 @@ where
         rt.step_all_subsystems(0.016);
         Mutex::new(rt)
     });
-    let mut guard = mtx.lock().unwrap();
+    let mut guard = mtx.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     f(&mut guard)
 }
 
@@ -2604,11 +2604,22 @@ pub extern "C" fn lemuria_wasm_nautmesh_verify(ptr: *const u8, len: usize) -> u3
 }
 
 #[cfg(test)]
+static RUNTIME_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+pub(crate) fn runtime_test_guard() -> std::sync::MutexGuard<'static, ()> {
+    RUNTIME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_virtual_storefront_counter_proximity_routing() {
+        let _runtime = runtime_test_guard();
         let mut store = VirtualStorefrontState::new("store-neo-01", "Neo-Tokyo Mods");
         assert!(store.active_representative.is_none());
 
@@ -2643,6 +2654,7 @@ mod tests {
 
     #[test]
     fn test_kuroshio_transport_hook_lifecycle_and_backoff() {
+        let _runtime = runtime_test_guard();
         let mut hook = KuroshioTransportHook::new(
             "wss://gyre.atlantis.market/ws",
             KuroshioTransportProtocol::WebTransport,
@@ -2703,6 +2715,7 @@ mod tests {
 
     #[test]
     fn test_service_totem_hologram_card_checkout_intent() {
+        let _runtime = runtime_test_guard();
         let mut card = ServiceTotemHologramCard::new(
             Uuid::new_v4(),
             "neo-tokyo-mods",
@@ -2774,6 +2787,7 @@ mod tests {
 
     #[test]
     fn test_deep_link_store_router_parse_and_generate() {
+        let _runtime = runtime_test_guard();
         let url = "https://heavenlysent-680ac.web.app/store/neo-tokyo-mods?stall=4&mode=vr";
         let parsed = DeepLinkStoreRouter::parse_url(url).expect("valid deep link should parse");
         assert_eq!(parsed.store_slug, "neo-tokyo-mods");
@@ -2798,6 +2812,7 @@ mod tests {
 
     #[test]
     fn test_google_identity_login_widget_html_and_did_exchange() {
+        let _runtime = runtime_test_guard();
         let mut widget = GoogleIdentityLoginWidget::new(
             "123456789-atlantis.apps.googleusercontent.com",
             "https://atlantis.market/auth/google/callback",
@@ -2831,6 +2846,7 @@ mod tests {
 
     #[test]
     fn test_wasm_controls_and_character_action_translation() {
+        let _runtime = runtime_test_guard();
         // Initialize WASM runtime
         let sector_count = lemuria_wasm_init();
         assert_eq!(sector_count, 12);
@@ -2874,6 +2890,7 @@ mod tests {
 
     #[test]
     fn test_home_node_fortress_geo_and_shareable_client_store_url() {
+        let _runtime = runtime_test_guard();
         let store = VirtualStorefrontState::new("fortress-club-atlantis", "Atlantis Cyber Fortress Club");
         assert_eq!(store.products.len(), 4);
         assert_eq!(store.service_packages.len(), 9);
@@ -2883,6 +2900,7 @@ mod tests {
 
     #[test]
     fn test_vr_broadcaster_pipeline_and_1_to_1_site_grounding() {
+        let _runtime = runtime_test_guard();
         let raw_private = Wgs84GeoCoord::new(35.6528429, 139.7532184, 12.3);
         let disclosed = disclose_venue_beacon_geo(raw_private);
         // Ensure exact sub-meter GPS digits are scrubbed by Club disclosure policy
@@ -2903,6 +2921,7 @@ mod tests {
 
     #[test]
     fn test_stadium_arena_wasm_entrypoints() {
+        let _runtime = runtime_test_guard();
         let enter = lemuria_wasm_enter_stadium_arena(180.0, 350.0);
         assert_eq!(enter, 1);
 
@@ -2913,6 +2932,7 @@ mod tests {
 
     #[test]
     fn test_gods_eye_view_wasm_entrypoints() {
+        let _runtime = runtime_test_guard();
         with_runtime(|rt| {
             assert!(rt.gods_eye.entities.is_empty());
             rt.gods_eye = GodsEyeGlobalState::new_canonical_global_telemetry();
@@ -2934,6 +2954,7 @@ mod tests {
 
     #[test]
     fn test_simready_avatar_wasm_synchronization_and_elemental_combat() {
+        let _runtime = runtime_test_guard();
         // Move avatar away from station -> returns 0 (not docked)
         let undocked = lemuria_wasm_update_simready_avatar(-120.0, 2.0, -250.0, 0.5, 9.5, 1);
         assert_eq!(undocked, 0);
@@ -2948,6 +2969,7 @@ mod tests {
 
     #[test]
     fn test_zerocopy_ingest_and_wasi_cartridge_entrypoints() {
+        let _runtime = runtime_test_guard();
         // Test Zero-Copy Ingest Buffer write and C-ABI call
         let ptr = lemuria_wasm_zerocopy_input_ptr();
         assert!(!ptr.is_null());
@@ -2982,6 +3004,7 @@ mod tests {
 
     #[test]
     fn test_humanoid_default_mode_and_widebody_stl_fabrication_wasm() {
+        let _runtime = runtime_test_guard();
         lemuria_wasm_init();
         // Default mode is 0 (HumanoidDefault), NOT mech
         let mode_humanoid = lemuria_wasm_set_player_mode(0);
@@ -3005,6 +3028,7 @@ mod tests {
 
     #[test]
     fn test_wasm_totem_reel_buffer_export() {
+        let _runtime = runtime_test_guard();
         let len = lemuria_wasm_totem_frame_len();
         assert_eq!(len, 64 * 114 * 4);
         let written = lemuria_wasm_tick_totem_reel(2.5, 528.0, 1);
@@ -3018,6 +3042,7 @@ mod tests {
 
     #[test]
     fn test_wasm_dem_cache_ingest_and_stats() {
+        let _runtime = runtime_test_guard();
         lemuria_wasm_init();
         let before = lemuria_wasm_dem_cache_cached_tiles();
         let encoded = nautilus_world::dem_cache::encode_dem_binary(2, 1, &[5.0, 6.0, 7.0, 8.0]);
@@ -3041,6 +3066,7 @@ mod tests {
 
     #[test]
     fn test_cinema_theater_viewing_area_exports_and_snapshot() {
+        let _runtime = runtime_test_guard();
         lemuria_wasm_init();
         assert_eq!(lemuria_wasm_is_in_cinema_viewing_area(9.0, -39.5), 1);
         assert_eq!(lemuria_wasm_is_in_cinema_viewing_area(-9.5, -14.3), 0);
@@ -3062,11 +3088,12 @@ mod tests {
 
     #[test]
     fn test_dart_lod_office_oracle_and_nautmesh_wasm_exports() {
+        let _runtime = runtime_test_guard();
         assert_eq!(lemuria_wasm_select_avatar_lod(12.0), 0);
         assert_eq!(lemuria_wasm_select_avatar_lod(45.0), 1);
         assert_eq!(lemuria_wasm_select_avatar_lod(100.0), 2);
         assert!(lemuria_wasm_dart_cockpit_vertex_count() > 200);
-        assert_eq!(lemuria_wasm_herdr_station_count(), 11);
+        assert_eq!(lemuria_wasm_herdr_station_count(), 13);
         assert_eq!(lemuria_wasm_oracle_persona_count(), 8);
 
         let encoded = nautilus_world::mesh_cache::encode_mesh_binary(&[1.0, 2.0, 3.0, 4.0]);
@@ -3079,6 +3106,7 @@ mod tests {
 
     #[test]
     fn test_wasm_vr_node_screens_lifecycle_and_rgba_export() {
+        let _runtime = runtime_test_guard();
         lemuria_wasm_init();
         assert_eq!(lemuria_wasm_vr_screens_is_active(), 0);
 

@@ -1,4 +1,4 @@
-//! Kuroshio Executive Office 11-station fortress layout, landmarks, and obstacle-free patrol paths.
+//! Kuroshio Executive Office 13-station fortress layout, landmarks, and obstacle-free patrol paths.
 //!
 //! Pure-Rust (`wasm32-unknown-unknown` friendly) port of `dist/herdr-office.js` core topology.
 
@@ -21,7 +21,7 @@ pub struct FortressStation {
     pub is_leader: bool,
 }
 
-pub const FORTRESS_STATIONS: [FortressStation; 11] = [
+pub const FORTRESS_STATIONS: [FortressStation; 13] = [
     FortressStation { id: "scuttle", name: "Scuttle", role: "Head Overseer • Herdr Orchestrator & Sovereign Tyler", team: "Command & Oversight", x: -1.7, z: -16.8, heading: 0.0, rig: "coop", zone: "Central Atrium · Sovereign Tyler Gate", node: "Olympus Root (:8899)", color: "#f59e0b", is_leader: true },
     FortressStation { id: "triton", name: "Triton", role: "Chief of Staff & Core Verifier", team: "Executive & Consensus", x: -9.0, z: -32.4, heading: 0.0, rig: "storm", zone: "Executive & Marketing · Leader Desk", node: "Seed Pi (10.0.0.58)", color: "#38bdf8", is_leader: true },
     FortressStation { id: "sebastian", name: "Sebastian", role: "Marketing Director & Edge Sentinel", team: "Executive & Consensus", x: -12.2, z: -29.0, heading: FRAC_PI_2, rig: "gold", zone: "Executive & Marketing · West Desk 1", node: "Screen Pi (10.0.0.60)", color: "#f43f5e", is_leader: false },
@@ -33,6 +33,8 @@ pub const FORTRESS_STATIONS: [FortressStation; 11] = [
     FortressStation { id: "herdr_arb", name: "tr7n7y7 Arb", role: "Jupiter DEX Liquidity Sentinel", team: "Strategy & Trading", x: 6.1, z: -21.5, heading: FRAC_PI_2, rig: "coop", zone: "Trading & Sales · DEX Arbitrage Desk", node: "Seed Pi (10.0.0.58)", color: "#22c55e", is_leader: false },
     FortressStation { id: "aegis", name: "Aegis", role: "Risk & Treasury Invariant Guard", team: "Strategy & Trading", x: 6.1, z: -17.8, heading: FRAC_PI_2, rig: "storm", zone: "Trading & Sales · Vault Sentinel Desk", node: "Vault Sentinel", color: "#3b82f6", is_leader: false },
     FortressStation { id: "kraken", name: "Kraken", role: "MEV & Spread Route Executor", team: "Strategy & Trading", x: 11.2, z: -15.8, heading: std::f64::consts::PI, rig: "flame", zone: "Lounge & Recreation · Break Lounge", node: "Execution Blade 01", color: "#14b8a6", is_leader: false },
+    FortressStation { id: "aquata", name: "Aquata", role: "Water Clan Princess • Diplomatic Healer & Alliance Envoy", team: "Executive & Consensus", x: 9.0, z: -39.0, heading: -FRAC_PI_2, rig: "coop", zone: "Executive & Marketing · East Arcade", node: "Sanctum Reservoir Node", color: "#67e8f9", is_leader: false },
+    FortressStation { id: "glacial_dreadnought", name: "Glacial Dreadnought", role: "Tri-Phase Hydro-Glacial Colossus • House of Tide Defense Titan", team: "Command & Field Operations", x: -24.0, z: 10.0, heading: 0.0, rig: "storm", zone: "Exterior • Glacial Harbor", node: "Glacial Harbor Relay", color: "#93c5fd", is_leader: false },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -228,7 +230,7 @@ mod tests {
 
     #[test]
     fn canonical_stations_and_obstacle_free_routing() {
-        assert_eq!(FORTRESS_STATIONS.len(), 11);
+        assert_eq!(FORTRESS_STATIONS.len(), 13);
         assert_eq!(GAME_PATROL_LANDMARKS.len(), 12);
         assert_eq!(classify_fortress_zone(-9.0, -32.4), FortressZone::West);
         assert_eq!(classify_fortress_zone(9.5, -27.3), FortressZone::East);

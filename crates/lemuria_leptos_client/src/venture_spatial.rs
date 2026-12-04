@@ -79,6 +79,7 @@ mod tests {
     use super::*;
     #[test]
     fn maps_earth_anchor_and_rejects_untrusted_positions() {
+        let _runtime = crate::runtime_test_guard();
         let pos = Wgs84GeoCoord::new(29.5, -95.0, 0.0).to_ecef_dvec3();
         let payload = serde_json::json!({"sequence":1,"markers":[{"id":"office","title":"Bid office","ecef_m":[pos.x,pos.y,pos.z],"digital":false}]});
         let entities = decode_territories(payload.to_string().as_bytes())
@@ -96,6 +97,7 @@ mod tests {
 
     #[test]
     fn wasm_hook_places_territory_in_game_snapshot() {
+        let _runtime = crate::runtime_test_guard();
         let pos = Wgs84GeoCoord::new(29.5, -95.0, 0.0).to_ecef_dvec3();
         let payload = serde_json::json!({"sequence":1,"markers":[{"id":"office","title":"Bid office","ecef_m":[pos.x,pos.y,pos.z],"digital":false}],"routes":[]}).to_string();
         unsafe {

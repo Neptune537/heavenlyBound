@@ -223,6 +223,7 @@ mod tests {
 
     #[test]
     fn restores_tactical_progress_and_avatar_without_replaying_elapsed_time() {
+        let _runtime = crate::runtime_test_guard();
         let anchor = nautilus_world::ATLANTIS_HOME.to_ecef_dvec3();
         let mut campaign = FrontlineTacticalMatch::new(anchor);
         let building_id = campaign
@@ -281,6 +282,7 @@ mod tests {
 
     #[test]
     fn rejects_incompatible_or_partial_local_data() {
+        let _runtime = crate::runtime_test_guard();
         let anchor = nautilus_world::ATLANTIS_HOME.to_ecef_dvec3();
         let fresh = FrontlineTacticalMatch::new(anchor);
         let mut checkpoint = CampaignCheckpoint::capture(&fresh, &Default::default());
