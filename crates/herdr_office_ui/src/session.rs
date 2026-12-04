@@ -596,6 +596,12 @@ pub fn connect_stream() {
         let Ok(payload) = serde_json::from_str::<Value>(&text) else {
             return;
         };
+        if payload.get("type").and_then(Value::as_str) == Some("holodeck_updated") {
+            if let Some(holodeck) = payload.get("holodeck").cloned() {
+                store_holodeck(holodeck);
+            }
+            return;
+        }
         if let Some(status) = payload.get("status").filter(|v| v.is_object()).cloned() {
             DATA.with(|data| {
                 data.borrow_mut().herdr = status.clone();
@@ -642,6 +648,106 @@ pub fn on_console_open(agent_id: Option<String>) {
 
 pub fn on_console_close() {
     disconnect_stream();
+}
+
+fn default_holodeck() -> Value {
+    json!({
+        "preset_id": "holodeck_grid",
+        "program_name": "Holodeck Grid 00 — Standby",
+        "sky_top": [0.02, 0.024, 0.043],
+        "sky_bottom": [0.015, 0.018, 0.032],
+        "floor_color": [0.02, 0.025, 0.04],
+        "grid_color": [0.96, 0.62, 0.04],
+        "grid_opacity": 0.95,
+        "arch_visible": true,
+        "frozen": false,
+        "safety_protocols": true,
+        "gravity_g": 1.0,
+        "siren_hz": 432.0,
+        "rt60_s": 0.62,
+        "entities": []
+    })
+}
+
+thread_local! {
+    static HOLODECK: RefCell<Value> = RefCell::new(default_holodeck());
+}
+
+fn store_holodeck(value: Value) {
+    HOLODECK.with(|slot| *slot.borrow_mut() = value);
+}
+
+pub async fn get_holodeck_state() -> Value {
+    let base = base_url();
+    if !base.is_empty() {
+        if let Ok(state) = request_json(&base, "/api/studio/holodeck/state", None).await {
+            if state.get("program_name").and_then(Value::as_str).is_some() {
+                store_holodeck(state.clone());
+                return state;
+            }
+        }
+    }
+    HOLODECK.with(|slot| slot.borrow().clone())
+}
+
+pub async fn materialize_holodeck(payload: Value) -> Value {
+    let base = base_url();
+    if !base.is_empty() {
+        if let Ok(response) = request_json(
+            &base,
+            "/api/studio/holodeck/materialize",
+            Some(&payload),
+        )
+        .await
+        {
+            if let Some(holodeck) = response.get("holodeck").cloned() {
+                store_holodeck(holodeck);
+                let name = response
+                    .pointer("/holodeck/program_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("program");
+                let model = response
+                    .get("model_used")
+                    .and_then(Value::as_str)
+                    .unwrap_or("matrix");
+                set_notice(format!("Holodeck materialized: {name} ({model})"));
+                return response;
+            }
+        }
+    }
+    json!({
+        "success": false,
+        "holodeck": HOLODECK.with(|slot| slot.borrow().clone())
+    })
+}
+
+pub async fn update_holodeck_state(patch: Value) -> Value {
+    HOLODECK.with(|slot| {
+        let mut current = slot.borrow().clone();
+        if let (Some(dst), Some(src)) = (current.as_object_mut(), patch.as_object()) {
+            for (key, value) in src {
+                dst.insert(key.clone(), value.clone());
+            }
+        }
+        *slot.borrow_mut() = current;
+    });
+    let base = base_url();
+    if !base.is_empty() {
+        if let Ok(response) = request_json(&base, "/api/studio/holodeck/state", Some(&patch)).await {
+            if let Some(holodeck) = response.get("holodeck").cloned() {
+                store_holodeck(holodeck);
+            }
+            return response;
+        }
+    }
+    json!({
+        "success": true,
+        "holodeck": HOLODECK.with(|slot| slot.borrow().clone())
+    })
+}
+
+pub fn start_background_sync() {
+    leptos::task::spawn_local(refresh_all());
 }
 
 use wasm_bindgen::JsCast;

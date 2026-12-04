@@ -13,7 +13,10 @@ mod view;
 use std::cell::RefCell;
 
 use leptos::prelude::*;
-use session::{agents, on_console_close, on_console_open, tick_patrol};
+use session::{
+    agents, get_holodeck_state, materialize_holodeck, on_console_close, on_console_open,
+    start_background_sync, tick_patrol, update_holodeck_state,
+};
 use view::OfficeApp;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -27,6 +30,10 @@ struct Bridge {
     _tick: Closure<dyn Fn(f64, JsValue, JsValue)>,
     _open: Closure<dyn Fn(JsValue)>,
     _close: Closure<dyn FnMut()>,
+    _holodeck_get: Closure<dyn Fn() -> js_sys::Promise>,
+    _holodeck_materialize: Closure<dyn Fn(JsValue) -> js_sys::Promise>,
+    _holodeck_update: Closure<dyn Fn(JsValue) -> js_sys::Promise>,
+    _background: Closure<dyn Fn(JsValue)>,
 }
 
 #[wasm_bindgen(start)]
@@ -66,11 +73,41 @@ fn install_bridge() {
         on_console_open(agent.as_string().filter(|id| !id.is_empty()));
     }) as Box<dyn Fn(JsValue)>);
     let close_fn = Closure::wrap(Box::new(|| on_console_close()) as Box<dyn FnMut()>);
+    let holodeck_get = Closure::wrap(Box::new(|| {
+        promise_of(async { get_holodeck_state().await })
+    }) as Box<dyn Fn() -> js_sys::Promise>);
+    let holodeck_materialize = Closure::wrap(Box::new(|payload: JsValue| {
+        let payload = js_json(&payload);
+        promise_of(async move { materialize_holodeck(payload).await })
+    }) as Box<dyn Fn(JsValue) -> js_sys::Promise>);
+    let holodeck_update = Closure::wrap(Box::new(|patch: JsValue| {
+        let patch = js_json(&patch);
+        promise_of(async move { update_holodeck_state(patch).await })
+    }) as Box<dyn Fn(JsValue) -> js_sys::Promise>);
+    let background = Closure::wrap(Box::new(|_in_fortress: JsValue| {
+        start_background_sync();
+    }) as Box<dyn Fn(JsValue)>);
     let office = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&office, &JsValue::from_str("getFortressAgents"), agents_fn.as_ref());
     let _ = js_sys::Reflect::set(&office, &JsValue::from_str("tickGamePatrol"), tick_fn.as_ref());
     let _ = js_sys::Reflect::set(&office, &JsValue::from_str("onConsoleOpen"), open_fn.as_ref());
     let _ = js_sys::Reflect::set(&office, &JsValue::from_str("onConsoleClose"), close_fn.as_ref());
+    let _ = js_sys::Reflect::set(&office, &JsValue::from_str("getHolodeckState"), holodeck_get.as_ref());
+    let _ = js_sys::Reflect::set(
+        &office,
+        &JsValue::from_str("materializeHolodeck"),
+        holodeck_materialize.as_ref(),
+    );
+    let _ = js_sys::Reflect::set(
+        &office,
+        &JsValue::from_str("updateHolodeckState"),
+        holodeck_update.as_ref(),
+    );
+    let _ = js_sys::Reflect::set(
+        &office,
+        &JsValue::from_str("startBackgroundSync"),
+        background.as_ref(),
+    );
     let _ = js_sys::Reflect::set(&window, &JsValue::from_str("HerdrOffice"), &office);
     let _ = js_sys::Reflect::set(&window, &JsValue::from_str("CarouselOffice"), &office);
     BRIDGE.with(|slot| {
@@ -79,8 +116,26 @@ fn install_bridge() {
             _tick: tick_fn,
             _open: open_fn,
             _close: close_fn,
+            _holodeck_get: holodeck_get,
+            _holodeck_materialize: holodeck_materialize,
+            _holodeck_update: holodeck_update,
+            _background: background,
         });
     });
+}
+
+fn promise_of(future: impl std::future::Future<Output = serde_json::Value> + 'static) -> js_sys::Promise {
+    wasm_bindgen_futures::future_to_promise(async move {
+        js_sys::JSON::parse(&future.await.to_string()).map_err(|err| err)
+    })
+}
+
+fn js_json(value: &JsValue) -> serde_json::Value {
+    js_sys::JSON::stringify(value)
+        .ok()
+        .and_then(|text| text.as_string())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(serde_json::Value::Null)
 }
 
 fn agents_js() -> JsValue {
