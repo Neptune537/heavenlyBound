@@ -2,8 +2,8 @@
 //! `charakuru_valkyrie_lod0.glb`).
 //!
 //! Reads the unified single-skin VRM 1.0 rig (`dist/assets/models/charakuru_roundtrip.vrm`),
-//! wraps the scene root with a 180° Y rotation so both static bind vertices and GPU-skinned
-//! `AvatarAnimation` poses face +Z natively, applies distinct Triton & Valkyrie PBR tints,
+//! preserves VRM 1.0 (`VRMC_vrm`) native +Z forward orientation (applying `PlusZWrapper` 180° Y
+//! rotation only for legacy VRM 0.x `-Z` exports), applies distinct Triton & Valkyrie PBR tints,
 //! and bakes 6 full skeletal animation clips (`standing`, `Walk`, `Run`, `Cast`, `TurnLeft`,
 //! `TurnRight`) using rest-quaternion deltas on `J_Bip_*` humanoid bones.
 
@@ -411,29 +411,36 @@ fn append_f32s(bin: &mut Vec<u8>, vals: &[f32]) -> (usize, usize) {
     (offset, vals.len() * 4)
 }
 
-fn bake_variant(base_json: &Value, base_bin: &[u8], tint: VariantTint, out_path: &Path) {
+fn bake_variant_bytes(base_json: &Value, base_bin: &[u8], tint: VariantTint) -> (Vec<u8>, usize, usize, usize) {
     let mut gltf = base_json.clone();
     let mut bin = base_bin.to_vec();
     while bin.len() % 4 != 0 {
         bin.push(0);
     }
 
-    // 1. Wrap original scene0 nodes in a +Z facing parent node (`rotY(PI) = [0, 1, 0, 0]`)
-    let orig_scene_nodes = gltf["scenes"][0]["nodes"]
-        .as_array()
-        .expect("scene0 nodes")
-        .clone();
-    let wrapper_idx = {
-        let nodes = gltf["nodes"].as_array_mut().expect("nodes array");
-        let idx = nodes.len();
-        nodes.push(json!({
-            "name": "PlusZWrapper",
-            "rotation": [0.0, 1.0, 0.0, 0.0],
-            "children": orig_scene_nodes
-        }));
-        idx
-    };
-    gltf["scenes"][0]["nodes"] = json!([wrapper_idx]);
+    // 1. VRM 1.0 (`VRMC_vrm`) already exports +Z forward; only legacy VRM 0.x (`extensions.VRM`)
+    // exports -Z forward and needs a 180° Y wrapper node around the scene root.
+    let is_vrm0 = gltf
+        .get("extensions")
+        .and_then(|ext| ext.get("VRM"))
+        .is_some();
+    if is_vrm0 {
+        let orig_scene_nodes = gltf["scenes"][0]["nodes"]
+            .as_array()
+            .expect("scene0 nodes")
+            .clone();
+        let wrapper_idx = {
+            let nodes = gltf["nodes"].as_array_mut().expect("nodes array");
+            let idx = nodes.len();
+            nodes.push(json!({
+                "name": "PlusZWrapper",
+                "rotation": [0.0, 1.0, 0.0, 0.0],
+                "children": orig_scene_nodes
+            }));
+            idx
+        };
+        gltf["scenes"][0]["nodes"] = json!([wrapper_idx]);
+    }
 
     // 2. Build node lookup & extract rest transforms BEFORE baking animations
     let mut name_map = HashMap::new();
@@ -572,9 +579,19 @@ fn bake_variant(base_json: &Value, base_bin: &[u8], tint: VariantTint, out_path:
     out.extend_from_slice(&0x004E4942u32.to_le_bytes());
     out.extend_from_slice(&bin);
 
-    fs::write(out_path, &out).expect("write baked GLB");
     let nodes_len = gltf["nodes"].as_array().unwrap().len();
-    let joints_len = gltf["skins"][0]["joints"].as_array().unwrap().len();
+    let joints_len = gltf["skins"]
+        .as_array()
+        .and_then(|s| s.first())
+        .and_then(|s| s["joints"].as_array())
+        .map(|j| j.len())
+        .unwrap_or(0);
+    (out, nodes_len, joints_len, clips.len())
+}
+
+fn bake_variant(base_json: &Value, base_bin: &[u8], tint: VariantTint, out_path: &Path) {
+    let (out, nodes_len, joints_len, clips_len) = bake_variant_bytes(base_json, base_bin, tint);
+    fs::write(out_path, &out).expect("write baked GLB");
     println!(
         "[bake_charakuru_combat] Wrote {} ({} bytes, nodes={}, joints={}, sum={}, clips={})",
         out_path.display(),
@@ -582,8 +599,20 @@ fn bake_variant(base_json: &Value, base_bin: &[u8], tint: VariantTint, out_path:
         nodes_len,
         joints_len,
         nodes_len + joints_len,
-        clips.len()
+        clips_len
     );
+}
+
+fn parse_out_dir(repo_root: &Path) -> PathBuf {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--out-dir" {
+            if let Some(dir) = args.next() {
+                return PathBuf::from(dir);
+            }
+        }
+    }
+    repo_root.join("dist/assets/models/originals")
 }
 
 fn main() {
@@ -603,7 +632,7 @@ fn main() {
     assert_eq!(bin_type, 0x004E4942, "Expected BIN chunk 1");
     let base_bin = &raw[bin_hdr + 8..bin_hdr + 8 + bin_len];
 
-    let out_dir = repo_root.join("dist/assets/models/originals");
+    let out_dir = parse_out_dir(&repo_root);
     fs::create_dir_all(&out_dir).expect("create originals dir");
 
     let variants = [
@@ -627,5 +656,53 @@ fn main() {
 
     for variant in variants {
         bake_variant(&base_json, base_bin, variant, &out_dir.join(variant.filename));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn extract_glb_json(glb: &[u8]) -> Value {
+        let json_len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        serde_json::from_slice(&glb[20..20 + json_len]).unwrap()
+    }
+
+    #[test]
+    fn vrm1_does_not_add_backwards_plus_z_wrapper_while_vrm0_does() {
+        let tint = VariantTint {
+            filename: "test.glb",
+            tops: [0.1, 0.6, 0.9, 1.0],
+            bottoms: [0.1, 0.1, 0.2, 1.0],
+            shoes: [0.1, 0.4, 0.8, 1.0],
+            hair: None,
+            emissive: [0.0, 0.1, 0.2],
+        };
+        let vrm1 = json!({
+            "asset": { "version": "2.0" },
+            "scenes": [{ "nodes": [0] }],
+            "nodes": [{ "name": "Root" }, { "name": "J_Bip_C_Hips" }],
+            "materials": [{ "name": "TOPS", "pbrMetallicRoughness": {} }],
+            "skins": [{ "joints": [1] }],
+            "buffers": [{ "byteLength": 4 }],
+            "bufferViews": [],
+            "accessors": [],
+            "extensions": { "VRMC_vrm": { "specVersion": "1.0" } }
+        });
+        let (glb1, _, _, _) = bake_variant_bytes(&vrm1, &[0u8; 4], tint);
+        let parsed1 = extract_glb_json(&glb1);
+        assert!(
+            !parsed1["nodes"].as_array().unwrap().iter().any(|n| n["name"] == "PlusZWrapper"),
+            "VRM 1.0 must stay +Z forward without PlusZWrapper"
+        );
+
+        let mut vrm0 = vrm1.clone();
+        vrm0["extensions"] = json!({ "VRM": { "specVersion": "0.0" } });
+        let (glb0, _, _, _) = bake_variant_bytes(&vrm0, &[0u8; 4], tint);
+        let parsed0 = extract_glb_json(&glb0);
+        assert!(
+            parsed0["nodes"].as_array().unwrap().iter().any(|n| n["name"] == "PlusZWrapper"),
+            "Legacy VRM 0.x should still get PlusZWrapper"
+        );
     }
 }

@@ -7708,7 +7708,7 @@ function fireElementalProjectile() {
     let loadedGlbCount = 0;
     let avatarReady = Promise.resolve();
     async function bootAll3dGlbAssets() {
-      avatarReady = loadGlbMeshVao('assets/models/originals/charakuru_triton_lod0.glb?revision=1', 12.0, 0.88, 0.94, 1.0, true)
+      avatarReady = loadGlbMeshVao('assets/models/originals/levi_knight_lod0.glb?revision=1', 12.0, 0.88, 0.94, 1.0, true)
         .then(avatar => {
           meshes.seraphAvatar = avatar;
           loadedGlbCount++;
@@ -7719,7 +7719,7 @@ function fireElementalProjectile() {
             12.0, 0.75, 0.72, 0.68, true)
             .catch(() => loadGlbMeshVao('assets/models/originals/wayfarer_civilian_v1.glb?revision=3', 12.0, 0.75, 0.72, 0.68, true));
         });
-      loadGlbMeshVao('assets/models/originals/charakuru_valkyrie_lod0.glb?revision=1', 12.0, 1.0, 0.88, 0.92, true)
+      loadGlbMeshVao('assets/models/originals/levi_knight_lod0.glb?revision=1', 12.0, 1.0, 0.88, 0.92, true)
         .then(lod1 => { meshes.seraphAvatarLod1 = lod1; })
         .catch(() => {
           loadGlbMeshVao('assets/models/originals/wayfarer_civilian_v1.glb?revision=3', 12.0, 0.75, 0.72, 0.68, true)
@@ -7882,7 +7882,11 @@ function fireElementalProjectile() {
       return { leftFootY, rightFootY, footClearance, hipOffset, pitch, roll };
     }
 
+    // The Celestial Rune Knight GLB is authored facing local -Z; heading forward is local +Z.
+    const AVATAR_MODEL_YAW_OFFSET = Math.PI;
+
     function avatarGroundModel(x, z, yaw, scale, speedMps = 0, timeMs = 0) {
+      yaw += AVATAR_MODEL_YAW_OFFSET;
       if (atlantisDungeonFloor) return mat4Model(x, terrainHeight(x, z), z, yaw, scale, scale, scale);
       const ik = computeAvatarFootIk(x, z, yaw, speedMps, timeMs);
       return mat4ModelArticulated(x, ik.footClearance, z, yaw, ik.pitch, ik.roll,

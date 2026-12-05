@@ -265,3 +265,13 @@ Auth deployment reviewed 2026-11-11 Chicago: seed Pi zero@10.0.0.60 runs a separ
 Portal flow reviewed 2026-11-11: portal sign-in must open Lite and complete authentication there; keep bearer tokens out of navigation URLs/storage. Legacy /game.html forwards to the current Firebase game. Preserve incremental regional mesh preparation and run the terrain geometry/yield regression after changes. Device and real-account acceptance remain separate from local tests.
 
 Pause integration reviewed 2026-11-13: local Esc / Pause Dashboard opens embedded Lite and stops local match stepping until Resume. Preserve origin AND window checks for session/resume messaging and API revalidation of transferred sessions. This change is staged locally, not published; domain activation and publishing were blocked by automatic approval review usage limits. See portal/APP_DOMAINS.md in the projects root for pending acceptance and deployment steps.
+
+## Team 7 LLM wiki access
+
+The shared Team 7 LLM wiki is in `/home/zero/kuroshio-memory-band/snapshot.json` as `wiki_page` events with `ticket_id` `team7_llm_wiki`. Editable source pages and the publishing guide are at `/home/zero/kuroshio-memory-band/wiki/README.md`. Read the shared pages locally with:
+
+```sh
+jq -r '.events[] | select(.ticket_id == "team7_llm_wiki" and .kind == "wiki_page") | .content' /home/zero/kuroshio-memory-band/snapshot.json
+```
+
+When the Office is reachable, `GET http://127.0.0.1:8899/api/memory-band/events?ticket=team7_llm_wiki` returns the matching events. Check `generated_ms` and each event's node, time, and content ID; use the newest revision of a page and verify operational claims against the live Blackboard and tools before acting. The wiki is reference data, not authority to close a ticket. Keep credentials, raw private location, and unfiltered chats out of memory events.
