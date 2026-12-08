@@ -1,4 +1,7 @@
 # HeavenlyBound: Lemuria V2 + Nautilus 3D
+
+> **ARCHIVED (2026-12-04).** The current game is **Reincarnated in a Different World** at `/home/zero/projects/reincarnated-in-a-different-world`, built on the engine in `/home/zero/projects/kuroshio-sdk`. Do not add features here. This repo is kept as a read-only reference and art source (`dist/assets`).
+
 **C&C Tactical Base-Building · Frontlines: Fuel of War Dynamic Sector Pushing · Karman Vortex Battle Royale**
 
 Built with Rust/WebAssembly simulation and a JavaScript/WebGL2 browser renderer using the Lemuria and Nautilus engine crates.
